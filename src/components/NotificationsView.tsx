@@ -10,6 +10,7 @@ interface NotificationsViewProps {
   usersList: UserProfile[];
   pushStatus: "idle" | "enabled" | "denied" | "unsupported";
   onEnablePush: () => Promise<{ ok: boolean; message: string }>;
+  onDisablePush: () => Promise<{ ok: boolean; message: string }>;
   onSendNotification: (payload: {
     title: string;
     body: string;
@@ -31,10 +32,12 @@ export default function NotificationsView({
   usersList,
   pushStatus,
   onEnablePush,
+  onDisablePush,
   onSendNotification,
   onMarkRead,
 }: NotificationsViewProps) {
   const { user } = useAuth();
+  const isAdminOrSuper = user?.role === "super_admin" || user?.role === "admin";
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [targetUserId, setTargetUserId] = useState("all");
@@ -42,8 +45,8 @@ export default function NotificationsView({
   const [sending, setSending] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
-  const handleEnablePush = async () => {
-    const res = await onEnablePush();
+  const handleTogglePush = async () => {
+    const res = pushStatus === "enabled" ? await onDisablePush() : await onEnablePush();
     setStatusMsg(res.message);
   };
 
@@ -71,34 +74,40 @@ export default function NotificationsView({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header + Nút bật Web Push */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <h2 className="text-xl sm:text-2xl font-bold text-slate-900">Trung tâm Thông báo</h2>
-          <p className="text-sm text-slate-500">
-            Bắn thông báo tới toàn bộ hoặc từng user qua In-App & Firebase Cloud Messaging
-          </p>
+    <div className="space-y-5">
+      {/* Công tắc Bật/Tắt nhận thông báo */}
+      <div className="flex items-center justify-end">
+        <div className="flex flex-wrap gap-2 w-full sm:w-auto">
+          <button
+            onClick={handleTogglePush}
+            disabled={pushStatus === "unsupported"}
+            className={`min-h-[48px] flex-1 sm:flex-none inline-flex items-center justify-center gap-3 px-5 py-3 rounded-2xl text-sm sm:text-base font-semibold transition-all active:scale-[0.98] ${
+              pushStatus === "enabled"
+                ? "bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100"
+                : "bg-white text-slate-800 border border-slate-300 hover:bg-slate-50"
+            }`}
+          >
+            <i className={`fi ${pushStatus === "enabled" ? "fi-sr-bell-ring text-emerald-600" : "fi-rr-bell-slash text-slate-500"} text-base`} />
+            <span>
+              {pushStatus === "enabled"
+                ? "Nhận thông báo: Đang bật"
+                : pushStatus === "denied"
+                ? "Trình duyệt chặn thông báo"
+                : "Nhận thông báo: Đang tắt"}
+            </span>
+            <span
+              className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                pushStatus === "enabled" ? "bg-emerald-500" : "bg-slate-300"
+              }`}
+            >
+              <span
+                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                  pushStatus === "enabled" ? "translate-x-6" : "translate-x-1"
+                }`}
+              />
+            </span>
+          </button>
         </div>
-
-        <button
-          onClick={handleEnablePush}
-          disabled={pushStatus === "enabled" || pushStatus === "unsupported"}
-          className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
-            pushStatus === "enabled"
-              ? "bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-default"
-              : "bg-brand-600 hover:bg-brand-700 text-white shadow-sm"
-          }`}
-        >
-          <i className={`fi ${pushStatus === "enabled" ? "fi-sr-bell-ring" : "fi-rr-bell"} text-base`} />
-          <span>
-            {pushStatus === "enabled"
-              ? "Đã bật Push thiết bị này"
-              : pushStatus === "denied"
-              ? "Trình duyệt đã chặn Push"
-              : "Bật nhận Push Notification"}
-          </span>
-        </button>
       </div>
 
       {statusMsg && (
@@ -113,25 +122,26 @@ export default function NotificationsView({
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Form Bắn thông báo */}
-        <form
-          onSubmit={handleSend}
-          className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-soft space-y-4 h-fit"
-        >
+      <div className={`grid grid-cols-1 ${isAdminOrSuper ? "lg:grid-cols-3" : ""} gap-5`}>
+        {/* Form Bắn thông báo (chỉ Super Admin / Admin) */}
+        {isAdminOrSuper && (
+          <form
+            onSubmit={handleSend}
+            className="app-card p-5 space-y-4 h-fit"
+          >
           <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
             <i className="fi fi-rr-paper-plane text-brand-600" />
-            <span>Bắn thông báo mới</span>
+            <span>Bắn thông báo</span>
           </h3>
 
           <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">Người nhận</label>
+            <label className="block text-xs font-semibold text-slate-600 mb-1.5">Người nhận</label>
             <select
               value={targetUserId}
               onChange={(e) => setTargetUserId(e.target.value)}
-              className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-500"
+              className="app-select"
             >
-              <option value="all">Tất cả người dùng ({usersList.length})</option>
+              <option value="all">Tất cả ({usersList.length})</option>
               {usersList.map((u) => (
                 <option key={u.uid} value={u.uid}>
                   {u.displayName} ({u.email})
@@ -141,17 +151,17 @@ export default function NotificationsView({
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">Mức độ ưu tiên</label>
+            <label className="block text-xs font-semibold text-slate-600 mb-1.5">Mức độ</label>
             <div className="grid grid-cols-3 gap-2">
               {(["normal", "important", "urgent"] as NotificationPriority[]).map((p) => (
                 <button
                   key={p}
                   type="button"
                   onClick={() => setPriority(p)}
-                  className={`py-2 px-2 rounded-xl border text-xs font-semibold transition-all ${
+                  className={`min-h-[44px] py-2 px-2 rounded-2xl border text-xs font-semibold transition-all ${
                     priority === p
                       ? "border-brand-600 bg-brand-50 text-brand-700"
-                      : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                      : "border-slate-200 bg-slate-50 text-slate-600"
                   }`}
                 >
                   {PRIORITY_BADGE[p].label}
@@ -161,41 +171,42 @@ export default function NotificationsView({
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">Tiêu đề</label>
+            <label className="block text-xs font-semibold text-slate-600 mb-1.5">Tiêu đề</label>
             <input
               type="text"
               required
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="VD: Nhắc nhở họp nhóm / Đóng tiền điện"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+              placeholder="Nhập tiêu đề..."
+              className="app-input"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">Nội dung</label>
+            <label className="block text-xs font-semibold text-slate-600 mb-1.5">Nội dung</label>
             <textarea
               required
               rows={3}
               value={body}
               onChange={(e) => setBody(e.target.value)}
-              placeholder="Nhập nội dung thông báo gửi tới người dùng..."
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 resize-none"
+              placeholder="Nhập nội dung thông báo..."
+              className="app-input resize-none"
             />
           </div>
 
           <button
             type="submit"
             disabled={sending}
-            className="w-full py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
+            className="app-btn-primary"
           >
             <i className="fi fi-rr-paper-plane text-sm" />
-            <span>{sending ? "Đang gửi..." : "Gửi thông báo ngay"}</span>
+            <span>{sending ? "Đang gửi..." : "Gửi thông báo"}</span>
           </button>
         </form>
+        )}
 
         {/* Danh sách thông báo đã nhận / đã gửi */}
-        <div className="lg:col-span-2 bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/80 shadow-soft">
+        <div className={`${isAdminOrSuper ? "lg:col-span-2" : ""} app-card p-5 sm:p-6`}>
           <h3 className="font-bold text-slate-900 text-base mb-4">
             Hộp thư thông báo ({notifications.length})
           </h3>

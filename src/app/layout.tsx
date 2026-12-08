@@ -13,8 +13,12 @@ const inter = Inter({
 export const metadata: Metadata = {
   title: "iSimple — Lịch Âm Dương, Thu Chi & Thông Báo",
   description:
-    "Ứng dụng web đa nền tảng (Desktop & Mobile) xem Lịch Âm Dương Việt Nam, Quản lý Thu Chi hàng ngày và Bắn thông báo cho người dùng.",
+    "Ứng dụng web PWA đa nền tảng (Desktop & Mobile) xem Lịch Âm Dương Việt Nam, Quản lý Thu Chi hàng ngày và Bắn thông báo.",
   manifest: "/manifest.json",
+  icons: {
+    icon: "/icon-192.png",
+    apple: "/apple-touch-icon.png",
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",

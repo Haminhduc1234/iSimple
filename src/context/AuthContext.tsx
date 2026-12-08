@@ -11,9 +11,9 @@ import {
   signOut as firebaseSignOut,
   updateProfile,
 } from "firebase/auth";
-import { doc, setDoc } from "firebase/firestore";
+import { doc, getDoc, setDoc } from "firebase/firestore";
 import { auth, db, isFirebaseConfigured } from "@/lib/firebase";
-import { UserProfile } from "@/types";
+import { UserProfile, UserRole } from "@/types";
 
 interface AuthContextType {
   user: UserProfile | null;
@@ -23,6 +23,7 @@ interface AuthContextType {
   signInWithEmail: (email: string, password: string) => Promise<void>;
   registerWithEmail: (email: string, password: string, name: string) => Promise<void>;
   enterDemoMode: (name?: string) => void;
+  getIdToken: () => Promise<string | null>;
   signOut: () => Promise<void>;
 }
 
@@ -34,17 +35,29 @@ const AuthContext = createContext<AuthContextType>({
   signInWithEmail: async () => {},
   registerWithEmail: async () => {},
   enterDemoMode: () => {},
+  getIdToken: async () => null,
   signOut: async () => {},
 });
 
 const DEMO_USER_KEY = "isimple_demo_user";
 
-function mapFirebaseUser(fbUser: User): UserProfile {
+function isSuperAdminEmail(email?: string | null): boolean {
+  if (!email) return false;
+  const raw = process.env.NEXT_PUBLIC_ADMIN_EMAILS || "";
+  const adminList = raw
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  return adminList.includes(email.toLowerCase());
+}
+
+function mapFirebaseUser(fbUser: User, role: UserRole = "member"): UserProfile {
   return {
     uid: fbUser.uid,
     email: fbUser.email || "",
     displayName: fbUser.displayName || fbUser.email?.split("@")[0] || "Người dùng",
     photoURL: fbUser.photoURL || undefined,
+    role,
     updatedAt: Date.now(),
   };
 }
@@ -65,8 +78,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setUser({
             uid: "demo-user-01",
             email: "demo@isimple.app",
-            displayName: "Người dùng Demo",
-            role: "admin",
+            displayName: "Super Admin Demo",
+            role: "super_admin",
             updatedAt: Date.now(),
           });
         }
@@ -74,8 +87,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const defaultDemo: UserProfile = {
           uid: "demo-user-01",
           email: "demo@isimple.app",
-          displayName: "Người dùng Demo",
-          role: "admin",
+          displayName: "Super Admin Demo",
+          role: "super_admin",
           updatedAt: Date.now(),
         };
         setUser(defaultDemo);
@@ -89,25 +102,41 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
       if (fbUser) {
-        const profile = mapFirebaseUser(fbUser);
-        setUser(profile);
-        setIsDemoMode(false);
+        const isSuper = isSuperAdminEmail(fbUser.email);
+        let resolvedRole: UserRole = isSuper ? "super_admin" : "member";
         if (db) {
           try {
+            const userRef = doc(db, "users", fbUser.uid);
+            const snap = await getDoc(userRef);
+            const existingRole = snap.exists() ? (snap.data()?.role as UserRole | undefined) : undefined;
+            if (!isSuper && (existingRole === "admin" || existingRole === "super_admin")) {
+              resolvedRole = existingRole;
+            }
+
+            const profile = mapFirebaseUser(fbUser, resolvedRole);
+            setUser(profile);
+            setIsDemoMode(false);
+
             await setDoc(
-              doc(db, "users", fbUser.uid),
+              userRef,
               {
                 uid: profile.uid,
                 email: profile.email,
                 displayName: profile.displayName,
                 photoURL: profile.photoURL || null,
+                ...(!snap.exists() ? { role: resolvedRole } : {}),
                 updatedAt: Date.now(),
               },
               { merge: true }
             );
           } catch (err) {
             console.error("Không thể đồng bộ hồ sơ user lên Firestore:", err);
+            setUser(mapFirebaseUser(fbUser, resolvedRole));
+            setIsDemoMode(false);
           }
+        } else {
+          setUser(mapFirebaseUser(fbUser, resolvedRole));
+          setIsDemoMode(false);
         }
       } else {
         setUser(null);
@@ -136,12 +165,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(mapFirebaseUser(cred.user));
   };
 
-  const enterDemoMode = (name = "Người dùng Demo") => {
+  const enterDemoMode = (name = "Super Admin Demo") => {
     const demoUser: UserProfile = {
       uid: "demo-user-01",
       email: "demo@isimple.app",
       displayName: name,
-      role: "admin",
+      role: "super_admin",
       updatedAt: Date.now(),
     };
     setIsDemoMode(true);
@@ -149,6 +178,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (typeof window !== "undefined") {
       localStorage.setItem(DEMO_USER_KEY, JSON.stringify(demoUser));
     }
+  };
+
+  const getIdToken = async (): Promise<string | null> => {
+    if (!auth?.currentUser) return null;
+    return auth.currentUser.getIdToken();
   };
 
   const signOut = async () => {
@@ -174,6 +208,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         signInWithEmail,
         registerWithEmail,
         enterDemoMode,
+        getIdToken,
         signOut,
       }}
     >

@@ -9,6 +9,7 @@ import DashboardView from "@/components/DashboardView";
 import LunarCalendarView from "@/components/LunarCalendarView";
 import ExpenseTrackerView from "@/components/ExpenseTrackerView";
 import NotificationsView from "@/components/NotificationsView";
+import SettingsView from "@/components/SettingsView";
 
 export default function HomePage() {
   const { user, loading } = useAuth();
@@ -29,6 +30,10 @@ export default function HomePage() {
     sendNotification,
     markNotificationRead,
     enableWebPush,
+    disableWebPush,
+    createManagedUser,
+    updateManagedUser,
+    deleteManagedUser,
   } = useAppData();
 
   if (loading) {
@@ -49,7 +54,16 @@ export default function HomePage() {
   }
 
   return (
-    <AppShell activeTab={activeTab} onTabChange={setActiveTab} unreadCount={unreadCount}>
+    <AppShell
+      activeTab={activeTab}
+      onTabChange={setActiveTab}
+      unreadCount={unreadCount}
+      notifications={notifications}
+      pushStatus={pushStatus}
+      onEnablePush={enableWebPush}
+      onDisablePush={disableWebPush}
+      onMarkRead={markNotificationRead}
+    >
       {/* Toast thông báo nổi (Foreground FCM / In-app) */}
       {toastMessage && (
         <div className="fixed top-4 right-4 left-4 sm:left-auto sm:w-96 z-50 bg-slate-900 text-white rounded-2xl p-4 shadow-xl border border-slate-700 flex items-start gap-3">
@@ -74,7 +88,6 @@ export default function HomePage() {
         <DashboardView
           transactions={transactions}
           events={events}
-          notifications={notifications}
           onNavigate={setActiveTab}
         />
       )}
@@ -101,8 +114,21 @@ export default function HomePage() {
           usersList={usersList}
           pushStatus={pushStatus}
           onEnablePush={enableWebPush}
+          onDisablePush={disableWebPush}
           onSendNotification={sendNotification}
           onMarkRead={markNotificationRead}
+        />
+      )}
+
+      {activeTab === "settings" && (
+        <SettingsView
+          usersList={usersList}
+          pushStatus={pushStatus}
+          onEnablePush={enableWebPush}
+          onDisablePush={disableWebPush}
+          onCreateUser={createManagedUser}
+          onUpdateUser={updateManagedUser}
+          onDeleteUser={deleteManagedUser}
         />
       )}
     </AppShell>

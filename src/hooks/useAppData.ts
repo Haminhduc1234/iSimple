@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   addDoc,
+  arrayRemove,
   arrayUnion,
   collection,
   deleteDoc,
@@ -14,9 +15,9 @@ import {
   updateDoc,
   where,
 } from "firebase/firestore";
-import { getToken, onMessage } from "firebase/messaging";
+import { deleteToken, getToken, onMessage } from "firebase/messaging";
 import { db, getFirebaseMessaging, isFirebaseConfigured } from "@/lib/firebase";
-import { toISODateString } from "@/lib/format";
+import { formatVND, toISODateString } from "@/lib/format";
 import { useAuth } from "@/context/AuthContext";
 import {
   AppNotification,
@@ -24,6 +25,7 @@ import {
   NotificationPriority,
   Transaction,
   UserProfile,
+  UserRole,
 } from "@/types";
 
 const LS_TX = "isimple_demo_transactions";
@@ -97,18 +99,24 @@ function getInitialDemoNotifications(uid: string): AppNotification[] {
 }
 
 export function useAppData() {
-  const { user, isDemoMode } = useAuth();
+  const { user, isDemoMode, getIdToken } = useAuth();
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [usersList, setUsersList] = useState<UserProfile[]>([]);
   const [pushStatus, setPushStatus] = useState<"idle" | "enabled" | "denied" | "unsupported">("idle");
+  const [currentFcmToken, setCurrentFcmToken] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<{ title: string; body: string } | null>(null);
 
   // Kiểm tra trạng thái quyền thông báo trình duyệt
   useEffect(() => {
     if (typeof window === "undefined" || !("Notification" in window)) {
       setPushStatus("unsupported");
+      return;
+    }
+    const userDisabled = localStorage.getItem("isimple_push_disabled") === "true";
+    if (userDisabled) {
+      setPushStatus("idle");
       return;
     }
     if (Notification.permission === "granted") {
@@ -180,37 +188,45 @@ export function useAppData() {
       return;
     }
 
-    // Firestore real-time subscriptions
+    // Firestore real-time subscriptions (không dùng orderBy chung với where để tránh cần Composite Index)
     const txQuery = query(
       collection(db, "transactions"),
-      where("userId", "==", user.uid),
-      orderBy("createdAt", "desc")
+      where("userId", "==", user.uid)
     );
-    const unsubTx = onSnapshot(txQuery, (snap) => {
-      const list = snap.docs.map((d) => ({ id: d.id, ...d.data() } as Transaction));
-      setTransactions(list);
-    });
+    const unsubTx = onSnapshot(
+      txQuery,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...d.data() } as Transaction))
+          .sort((a, b) => b.createdAt - a.createdAt);
+        setTransactions(list);
+      },
+      (err) => console.error("Lỗi đọc transactions:", err)
+    );
 
     const evQuery = query(
       collection(db, "calendar_events"),
-      where("userId", "==", user.uid),
-      orderBy("createdAt", "desc")
+      where("userId", "==", user.uid)
     );
-    const unsubEv = onSnapshot(evQuery, (snap) => {
-      const list = snap.docs.map((d) => ({ id: d.id, ...d.data() } as CalendarEvent));
-      setEvents(list);
-    });
+    const unsubEv = onSnapshot(
+      evQuery,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...d.data() } as CalendarEvent))
+          .sort((a, b) => b.createdAt - a.createdAt);
+        setEvents(list);
+      },
+      (err) => console.error("Lỗi đọc calendar_events:", err)
+    );
 
-    const notifQuery = query(collection(db, "notifications"), orderBy("createdAt", "desc"));
+    const notifQuery = query(
+      collection(db, "notifications"),
+      where("targetUserId", "in", ["all", user.uid])
+    );
     const unsubNotif = onSnapshot(notifQuery, (snap) => {
       const list = snap.docs
         .map((d) => ({ id: d.id, ...d.data() } as AppNotification))
-        .filter(
-          (n) =>
-            n.targetUserId === "all" ||
-            n.targetUserId === user.uid ||
-            n.senderId === user.uid
-        );
+        .sort((a, b) => b.createdAt - a.createdAt);
       setNotifications(list);
     });
 
@@ -248,6 +264,77 @@ export function useAppData() {
     };
   }, [isDemoMode]);
 
+  const sendNotification = useCallback(
+    async (payload: {
+      title: string;
+      body: string;
+      targetUserId: string;
+      targetUserName?: string;
+      priority: NotificationPriority;
+      excludeSelfDevice?: boolean;
+    }) => {
+      if (!user) return { ok: false, message: "Chưa đăng nhập" };
+
+      let pushResult = "Đã lưu thông báo In-App";
+      let pushSent = false;
+
+      try {
+        const res = await fetch("/api/notifications/send", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            title: payload.title,
+            body: payload.body,
+            targetUserId: payload.targetUserId,
+            excludeToken: payload.excludeSelfDevice ? currentFcmToken || undefined : undefined,
+          }),
+        });
+        const json = await res.json();
+        if (json.message) pushResult = json.message;
+        pushSent = Boolean(json.pushSent);
+      } catch {
+        pushResult = "Đã lưu In-App (lỗi kết nối API Push)";
+      }
+
+      const notifDoc: Omit<AppNotification, "id"> = {
+        title: payload.title.trim(),
+        body: payload.body.trim(),
+        senderId: user.uid,
+        senderName: user.displayName,
+        targetUserId: payload.targetUserId,
+        targetUserName: payload.targetUserName || "Tất cả người dùng",
+        priority: payload.priority,
+        readBy: [user.uid],
+        createdAt: Date.now(),
+        pushSent,
+        pushResult,
+      };
+
+      if (isDemoMode || !isFirebaseConfigured || !db) {
+        const created: AppNotification = { id: `notif-${Date.now()}`, ...notifDoc };
+        setNotifications((prev) => {
+          const next = [created, ...prev];
+          localStorage.setItem(LS_NOTIFS, JSON.stringify(next));
+          return next;
+        });
+
+        if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
+          new Notification(payload.title, { body: payload.body, icon: "/icon-192.png" });
+        }
+
+        if (!payload.excludeSelfDevice) {
+          setToastMessage({ title: payload.title, body: payload.body });
+          setTimeout(() => setToastMessage(null), 4500);
+        }
+        return { ok: true, message: pushResult };
+      }
+
+      await addDoc(collection(db, "notifications"), notifDoc);
+      return { ok: true, message: pushResult };
+    },
+    [user, isDemoMode, currentFcmToken]
+  );
+
   const addTransaction = useCallback(
     async (data: Omit<Transaction, "id" | "userId" | "createdAt">) => {
       if (!user) return;
@@ -264,12 +351,22 @@ export function useAppData() {
           localStorage.setItem(LS_TX, JSON.stringify(next));
           return next;
         });
-        return;
+      } else {
+        await addDoc(collection(db, "transactions"), newTx);
       }
 
-      await addDoc(collection(db, "transactions"), newTx);
+      const typeLabel = data.type === "income" ? "Thu mới" : "Chi mới";
+      const sign = data.type === "income" ? "+" : "-";
+      await sendNotification({
+        title: `${typeLabel}: ${sign}${formatVND(data.amount)} (${data.category})`,
+        body: `${user.displayName} vừa tạo ${data.type === "income" ? "khoản thu" : "khoản chi"} ${formatVND(data.amount)}${data.note ? ` - ${data.note}` : ""}`,
+        targetUserId: "all",
+        targetUserName: "Tất cả thiết bị",
+        priority: "normal",
+        excludeSelfDevice: true,
+      });
     },
-    [user, isDemoMode]
+    [user, isDemoMode, sendNotification]
   );
 
   const deleteTransaction = useCallback(
@@ -303,11 +400,21 @@ export function useAppData() {
           localStorage.setItem(LS_EVENTS, JSON.stringify(next));
           return next;
         });
-        return;
+      } else {
+        await addDoc(collection(db, "calendar_events"), newEv);
       }
-      await addDoc(collection(db, "calendar_events"), newEv);
+
+      const displayDate = data.date.split("-").reverse().join("/");
+      await sendNotification({
+        title: `Sự kiện mới: ${data.title}`,
+        body: `${user.displayName} vừa thêm sự kiện ngày ${displayDate}${data.note ? ` - ${data.note}` : ""}`,
+        targetUserId: "all",
+        targetUserName: "Tất cả thiết bị",
+        priority: "important",
+        excludeSelfDevice: true,
+      });
     },
-    [user, isDemoMode]
+    [user, isDemoMode, sendNotification]
   );
 
   const deleteCalendarEvent = useCallback(
@@ -323,74 +430,6 @@ export function useAppData() {
       await deleteDoc(doc(db, "calendar_events", id));
     },
     [isDemoMode]
-  );
-
-  const sendNotification = useCallback(
-    async (payload: {
-      title: string;
-      body: string;
-      targetUserId: string;
-      targetUserName?: string;
-      priority: NotificationPriority;
-    }) => {
-      if (!user) return { ok: false, message: "Chưa đăng nhập" };
-
-      let pushResult = "Đã lưu thông báo In-App";
-      let pushSent = false;
-
-      try {
-        const res = await fetch("/api/notifications/send", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            title: payload.title,
-            body: payload.body,
-            targetUserId: payload.targetUserId,
-          }),
-        });
-        const json = await res.json();
-        if (json.message) pushResult = json.message;
-        pushSent = Boolean(json.pushSent);
-      } catch {
-        pushResult = "Đã lưu In-App (lỗi kết nối API Push)";
-      }
-
-      const notifDoc: Omit<AppNotification, "id"> = {
-        title: payload.title.trim(),
-        body: payload.body.trim(),
-        senderId: user.uid,
-        senderName: user.displayName,
-        targetUserId: payload.targetUserId,
-        targetUserName: payload.targetUserName || "Tất cả người dùng",
-        priority: payload.priority,
-        readBy: [user.uid],
-        createdAt: Date.now(),
-        pushSent,
-        pushResult,
-      };
-
-      if (isDemoMode || !isFirebaseConfigured || !db) {
-        const created: AppNotification = { id: `notif-${Date.now()}`, ...notifDoc };
-        setNotifications((prev) => {
-          const next = [created, ...prev];
-          localStorage.setItem(LS_NOTIFS, JSON.stringify(next));
-          return next;
-        });
-
-        // Hiển thị thông báo trình duyệt ngay nếu người dùng đã cấp quyền ở chế độ Demo
-        if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
-          new Notification(payload.title, { body: payload.body });
-        }
-
-        setToastMessage({ title: payload.title, body: payload.body });
-        setTimeout(() => setToastMessage(null), 4500);
-        return { ok: true, message: pushResult };
-      }
-
-      await addDoc(collection(db, "notifications"), notifDoc);
-      return { ok: true, message: pushResult };
-    },
-    [user, isDemoMode]
   );
 
   const markNotificationRead = useCallback(
@@ -416,25 +455,40 @@ export function useAppData() {
     [user, isDemoMode]
   );
 
-  const enableWebPush = useCallback(async () => {
-    if (typeof window === "undefined" || !("Notification" in window)) {
+  const showToast = useCallback((title: string, body: string) => {
+    setToastMessage({ title, body });
+    setTimeout(() => setToastMessage(null), 4500);
+  }, []);
+
+  const enableWebPush = useCallback(async (silent = false) => {
+    if (typeof window === "undefined" || !("Notification" in window) || !("serviceWorker" in navigator)) {
       setPushStatus("unsupported");
-      return { ok: false, message: "Trình duyệt không hỗ trợ Web Push Notification." };
+      const msg = "Trình duyệt không hỗ trợ hoặc cần chạy qua HTTPS / localhost để bật thông báo.";
+      if (!silent) showToast("Không thể bật thông báo", msg);
+      return { ok: false, message: msg };
     }
 
-    const permission = await Notification.requestPermission();
+    let permission = Notification.permission;
+    if (permission !== "granted") {
+      permission = await Notification.requestPermission();
+    }
+
     if (permission !== "granted") {
       setPushStatus("denied");
-      return { ok: false, message: "Bạn đã từ chối quyền nhận thông báo trên trình duyệt." };
+      const msg = "Trình duyệt đang chặn thông báo. Hãy vào Cài đặt trang web → Cho phép Thông báo.";
+      if (!silent) showToast("Bị chặn quyền thông báo", msg);
+      return { ok: false, message: msg };
     }
 
-    setPushStatus("enabled");
+    if (typeof window !== "undefined") {
+      localStorage.removeItem("isimple_push_disabled");
+    }
 
     if (isDemoMode || !isFirebaseConfigured || !db || !user) {
-      return {
-        ok: true,
-        message: "Đã bật thông báo trình duyệt (Chế độ Demo).",
-      };
+      setPushStatus("enabled");
+      const msg = "Đã bật thông báo trên thiết bị này.";
+      if (!silent) showToast("Thông báo", msg);
+      return { ok: true, message: msg };
     }
 
     try {
@@ -448,9 +502,14 @@ export function useAppData() {
       const registration = await navigator.serviceWorker.register(
         `/firebase-messaging-sw.js?${swParams.toString()}`
       );
+      await navigator.serviceWorker.ready;
+
       const messaging = await getFirebaseMessaging();
       if (!messaging) {
-        return { ok: false, message: "Thiết bị không hỗ trợ Firebase Messaging." };
+        setPushStatus("unsupported");
+        const msg = "Thiết bị không hỗ trợ Firebase Messaging.";
+        if (!silent) showToast("Không hỗ trợ Push", msg);
+        return { ok: false, message: msg };
       }
 
       const vapidKey = process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY;
@@ -460,19 +519,204 @@ export function useAppData() {
       });
 
       if (token) {
+        setCurrentFcmToken(token);
+        setPushStatus("enabled");
         await setDoc(
           doc(db, "users", user.uid),
-          { fcmToken: token, updatedAt: Date.now() },
+          {
+            fcmToken: token,
+            fcmTokens: arrayUnion(token),
+            updatedAt: Date.now(),
+          },
           { merge: true }
         );
-        return { ok: true, message: "Đã đăng ký thiết bị nhận Push Notification (FCM)!" };
+        const msg = "Đã bật nhận thông báo cho thiết bị này!";
+        if (!silent) showToast("Thông báo", msg);
+        return { ok: true, message: msg };
       }
-      return { ok: false, message: "Không lấy được FCM Token. Kiểm tra VAPID Key." };
+
+      setPushStatus("idle");
+      const msg = "Không lấy được FCM Token. Kiểm tra lại NEXT_PUBLIC_FIREBASE_VAPID_KEY.";
+      if (!silent) showToast("Lỗi cấu hình Push", msg);
+      return { ok: false, message: msg };
     } catch (err) {
       console.error("Lỗi đăng ký FCM:", err);
-      return { ok: false, message: "Không thể đăng ký FCM Token." };
+      setPushStatus("idle");
+      const msg = "Không thể đăng ký FCM Token. Kiểm tra kết nối hoặc VAPID Key.";
+      if (!silent) showToast("Lỗi bật thông báo", msg);
+      return { ok: false, message: msg };
     }
-  }, [user, isDemoMode]);
+  }, [user, isDemoMode, showToast]);
+
+  const disableWebPush = useCallback(async () => {
+    if (typeof window !== "undefined") {
+      localStorage.setItem("isimple_push_disabled", "true");
+    }
+    setPushStatus("idle");
+
+    if (isDemoMode || !isFirebaseConfigured || !db || !user) {
+      const msg = "Đã tắt nhận thông báo trên thiết bị này.";
+      showToast("Thông báo", msg);
+      return { ok: true, message: msg };
+    }
+
+    try {
+      const messaging = await getFirebaseMessaging();
+      if (messaging) {
+        await deleteToken(messaging).catch(() => {});
+      }
+      if (currentFcmToken) {
+        await setDoc(
+          doc(db, "users", user.uid),
+          {
+            fcmTokens: arrayRemove(currentFcmToken),
+            fcmToken: null,
+            updatedAt: Date.now(),
+          },
+          { merge: true }
+        );
+        setCurrentFcmToken(null);
+      } else {
+        await setDoc(
+          doc(db, "users", user.uid),
+          { fcmToken: null, updatedAt: Date.now() },
+          { merge: true }
+        );
+      }
+      const msg = "Đã tắt nhận thông báo trên thiết bị này.";
+      showToast("Thông báo", msg);
+      return { ok: true, message: msg };
+    } catch (err) {
+      console.error("Lỗi khi tắt FCM:", err);
+      const msg = "Đã tắt nhận thông báo trên thiết bị này.";
+      showToast("Thông báo", msg);
+      return { ok: true, message: msg };
+    }
+  }, [user, isDemoMode, currentFcmToken, showToast]);
+
+  const callAdminUsersApi = useCallback(
+    async (
+      method: "POST" | "PATCH" | "DELETE",
+      payload: Record<string, unknown>
+    ): Promise<{ ok: boolean; message: string }> => {
+      try {
+        const token = await getIdToken();
+        if (!token) return { ok: false, message: "Phiên đăng nhập hết hạn. Vui lòng đăng nhập lại." };
+
+        const res = await fetch("/api/admin/users", {
+          method,
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(payload),
+        });
+
+        const rawText = await res.text();
+        let data: { ok?: boolean; message?: string; error?: string } = {};
+        try {
+          data = JSON.parse(rawText);
+        } catch {
+          return {
+            ok: false,
+            message: `Lỗi máy chủ (${res.status}). Vui lòng kiểm tra log server hoặc khởi động lại dev server.`,
+          };
+        }
+
+        if (!res.ok || !data.ok) {
+          return {
+            ok: false,
+            message: data.error || `Yêu cầu thất bại (HTTP ${res.status}).`,
+          };
+        }
+
+        return { ok: true, message: data.message || "Thao tác thành công." };
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : "Không thể kết nối tới API quản lý người dùng.";
+        return { ok: false, message };
+      }
+    },
+    [getIdToken]
+  );
+
+  const createManagedUser = useCallback(
+    async (payload: {
+      displayName: string;
+      email: string;
+      password: string;
+      role: UserRole;
+    }): Promise<{ ok: boolean; message: string }> => {
+      if (isDemoMode || !isFirebaseConfigured) {
+        const newUser: UserProfile = {
+          uid: `demo-user-${Date.now()}`,
+          displayName: payload.displayName.trim(),
+          email: payload.email.trim(),
+          role: payload.role,
+          updatedAt: Date.now(),
+        };
+        setUsersList((prev) => [newUser, ...prev]);
+        return { ok: true, message: "Đã tạo người dùng mới (Chế độ Demo)." };
+      }
+
+      return callAdminUsersApi("POST", payload);
+    },
+    [isDemoMode, callAdminUsersApi]
+  );
+
+  const updateManagedUser = useCallback(
+    async (payload: {
+      uid: string;
+      displayName: string;
+      email?: string;
+      password?: string;
+      role: UserRole;
+    }): Promise<{ ok: boolean; message: string }> => {
+      if (isDemoMode || !isFirebaseConfigured) {
+        setUsersList((prev) =>
+          prev.map((u) =>
+            u.uid === payload.uid
+              ? {
+                  ...u,
+                  displayName: payload.displayName.trim(),
+                  email: payload.email?.trim() || u.email,
+                  role: payload.role,
+                  updatedAt: Date.now(),
+                }
+              : u
+          )
+        );
+        return { ok: true, message: "Đã cập nhật người dùng (Chế độ Demo)." };
+      }
+
+      return callAdminUsersApi("PATCH", payload);
+    },
+    [isDemoMode, callAdminUsersApi]
+  );
+
+  const deleteManagedUser = useCallback(
+    async (uid: string): Promise<{ ok: boolean; message: string }> => {
+      if (isDemoMode || !isFirebaseConfigured) {
+        setUsersList((prev) => prev.filter((u) => u.uid !== uid));
+        return { ok: true, message: "Đã xóa người dùng (Chế độ Demo)." };
+      }
+
+      return callAdminUsersApi("DELETE", { uid });
+    },
+    [isDemoMode, callAdminUsersApi]
+  );
+
+  // Đồng bộ FCM token 1 lần khi mở app nếu đã bật sẵn
+  useEffect(() => {
+    if (
+      pushStatus === "enabled" &&
+      !currentFcmToken &&
+      user &&
+      !isDemoMode &&
+      isFirebaseConfigured
+    ) {
+      enableWebPush(true).catch(() => {});
+    }
+  }, [pushStatus, currentFcmToken, user, isDemoMode, enableWebPush]);
 
   const unreadCount = user
     ? notifications.filter(
@@ -498,5 +742,9 @@ export function useAppData() {
     sendNotification,
     markNotificationRead,
     enableWebPush,
+    disableWebPush,
+    createManagedUser,
+    updateManagedUser,
+    deleteManagedUser,
   };
 }

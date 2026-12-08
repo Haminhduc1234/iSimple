@@ -40,13 +40,15 @@ export interface AppNotification {
   pushResult?: string;
 }
 
+export type UserRole = "super_admin" | "admin" | "member";
+
 export interface UserProfile {
   uid: string;
   email: string;
   displayName: string;
   photoURL?: string;
   fcmToken?: string;
-  role?: "admin" | "member";
+  role?: UserRole;
   updatedAt: number;
 }
 

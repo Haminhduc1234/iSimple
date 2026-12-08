@@ -5,8 +5,37 @@
 @layer base {
   html,
   body {
-    @apply bg-slate-50 text-slate-900 antialiased;
+    @apply bg-slate-100 text-slate-900 antialiased text-base;
     -webkit-tap-highlight-color: transparent;
+  }
+}
+
+@layer components {
+  /* Card nổi bật trên nền slate-100 */
+  .app-card {
+    @apply bg-white rounded-3xl border border-slate-200/90 shadow-soft;
+  }
+
+  /* Input, Textarea đồng bộ, to rõ, hiện đại */
+  .app-input {
+    @apply w-full min-h-[48px] px-4 py-3 rounded-2xl border border-slate-200 bg-slate-50/70 text-base text-slate-900 placeholder:text-slate-400 shadow-sm hover:border-slate-300 hover:bg-white focus:bg-white focus:outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-500/15 transition-all disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed;
+  }
+
+  /* Selectbox đồng bộ với mũi tên custom sắc nét trên mọi trình duyệt */
+  .app-select {
+    @apply app-input appearance-none pr-11 cursor-pointer bg-no-repeat;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke-width='2' stroke='%2364748b'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M19.5 8.25l-7.5 7.5-7.5-7.5'/%3E%3C/svg%3E");
+    background-position: right 14px center;
+    background-size: 18px 18px;
+  }
+
+  /* Nút bấm chính to, dễ chạm */
+  .app-btn-primary {
+    @apply w-full min-h-[48px] px-5 py-3 rounded-2xl bg-brand-600 hover:bg-brand-700 active:scale-[0.98] text-white font-semibold text-base shadow-sm flex items-center justify-center gap-2 transition-all disabled:opacity-60;
+  }
+
+  .app-btn-secondary {
+    @apply min-h-[48px] px-4 py-3 rounded-2xl bg-white border border-slate-300 hover:bg-slate-50 active:scale-[0.98] text-slate-800 font-semibold text-sm sm:text-base flex items-center justify-center gap-2 transition-all;
   }
 }
 

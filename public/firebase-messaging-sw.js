@@ -1,8 +1,7 @@
-/* Firebase Cloud Messaging Service Worker */
+/* Firebase Cloud Messaging & PWA Background Push Service Worker */
 importScripts("https://www.gstatic.com/firebasejs/11.1.0/firebase-app-compat.js");
 importScripts("https://www.gstatic.com/firebasejs/11.1.0/firebase-messaging-compat.js");
 
-// Service worker đọc config từ URL query params khi đăng ký hoặc fallback
 self.addEventListener("install", () => {
   self.skipWaiting();
 });
@@ -28,14 +27,17 @@ if (apiKey && projectId && messagingSenderId && appId) {
   const messaging = firebase.messaging();
 
   messaging.onBackgroundMessage((payload) => {
-    const title = payload.notification?.title || payload.data?.title || "Thông báo mới từ iSimple";
+    const title =
+      payload.notification?.title || payload.data?.title || "Thông báo mới từ iSimple";
     const options = {
       body: payload.notification?.body || payload.data?.body || "",
-      icon: "/favicon.ico",
-      badge: "/favicon.ico",
+      icon: "/icon-192.png",
+      badge: "/icon-192.png",
+      tag: payload.data?.tag || "isimple-push",
+      renotify: true,
       data: payload.data || {},
     };
-    self.registration.showNotification(title, options);
+    return self.registration.showNotification(title, options);
   });
 }
 

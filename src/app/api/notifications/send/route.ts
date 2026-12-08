@@ -6,12 +6,13 @@ interface SendNotificationBody {
   body: string;
   targetUserId: string; // "all" hoặc uid
   tokens?: string[];
+  excludeToken?: string;
 }
 
 export async function POST(request: NextRequest) {
   try {
     const payload = (await request.json()) as SendNotificationBody;
-    const { title, body, targetUserId, tokens } = payload;
+    const { title, body, targetUserId, tokens, excludeToken } = payload;
 
     if (!title?.trim() || !body?.trim()) {
       return NextResponse.json(
@@ -22,45 +23,54 @@ export async function POST(request: NextRequest) {
 
     const admin = getFirebaseAdmin();
     if (!admin) {
-      // Vẫn trả về 200 để client lưu thông báo In-App vào Firestore/Local
       return NextResponse.json({
         ok: true,
         pushSent: false,
         message:
-          "Đã lưu thông báo In-App. Chưa cấu hình FIREBASE_PRIVATE_KEY nên chưa gửi Web Push FCM.",
+          "Đã lưu thông báo In-App. Chưa cấu hình Firebase Admin SDK nên chưa gửi Web Push FCM.",
       });
     }
 
     const db = admin.firestore();
-    let targetTokens: string[] = Array.isArray(tokens) ? tokens.filter(Boolean) : [];
+    const collectedTokens = new Set<string>(
+      Array.isArray(tokens) ? tokens.filter(Boolean) : []
+    );
 
-    // Nếu client không truyền danh sách token, tự truy vấn từ collection users
-    if (targetTokens.length === 0) {
+    const addDocTokens = (data: FirebaseFirestore.DocumentData | undefined) => {
+      if (!data) return;
+      if (typeof data.fcmToken === "string" && data.fcmToken.length > 0) {
+        collectedTokens.add(data.fcmToken);
+      }
+      if (Array.isArray(data.fcmTokens)) {
+        for (const t of data.fcmTokens) {
+          if (typeof t === "string" && t.length > 0) {
+            collectedTokens.add(t);
+          }
+        }
+      }
+    };
+
+    if (collectedTokens.size === 0) {
       if (targetUserId === "all") {
         const snap = await db.collection("users").get();
-        snap.forEach((doc) => {
-          const data = doc.data();
-          if (typeof data.fcmToken === "string" && data.fcmToken.length > 0) {
-            targetTokens.push(data.fcmToken);
-          }
-        });
+        snap.forEach((doc) => addDocTokens(doc.data()));
       } else {
         const userDoc = await db.collection("users").doc(targetUserId).get();
-        const fcmToken = userDoc.data()?.fcmToken;
-        if (typeof fcmToken === "string" && fcmToken.length > 0) {
-          targetTokens.push(fcmToken);
-        }
+        addDocTokens(userDoc.data());
       }
     }
 
-    // Loại bỏ token trùng lặp
-    targetTokens = Array.from(new Set(targetTokens));
+    if (excludeToken) {
+      collectedTokens.delete(excludeToken);
+    }
+
+    const targetTokens = Array.from(collectedTokens);
 
     if (targetTokens.length === 0) {
       return NextResponse.json({
         ok: true,
         pushSent: false,
-        message: "Đã gửi thông báo In-App (chưa có thiết bị nào bật Push FCM).",
+        message: "Đã lưu thông báo (chưa có thiết bị khác bật nhận Push).",
       });
     }
 
@@ -74,15 +84,30 @@ export async function POST(request: NextRequest) {
         title: title.trim(),
         body: body.trim(),
         targetUserId,
+        tag: `isimple-${Date.now()}`,
+      },
+      webpush: {
+        headers: {
+          Urgency: "high",
+        },
+        notification: {
+          title: title.trim(),
+          body: body.trim(),
+          icon: "/icon-192.png",
+          badge: "/icon-192.png",
+        },
+        fcmOptions: {
+          link: "/",
+        },
       },
     });
 
     return NextResponse.json({
       ok: true,
-      pushSent: true,
+      pushSent: response.successCount > 0,
       successCount: response.successCount,
       failureCount: response.failureCount,
-      message: `Đã bắn Push FCM tới ${response.successCount}/${targetTokens.length} thiết bị.`,
+      message: `Đã gửi Push tới ${response.successCount}/${targetTokens.length} thiết bị.`,
     });
   } catch (error) {
     console.error("Lỗi API gửi thông báo:", error);
