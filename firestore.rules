@@ -1,0 +1,36 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Giao dịch thu chi cá nhân: chỉ chủ sở hữu được đọc/ghi
+    match /transactions/{docId} {
+      allow read, update, delete: if request.auth != null && resource.data.userId == request.auth.uid;
+      allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
+    }
+
+    // Ghi chú / sự kiện lịch âm dương cá nhân
+    match /calendar_events/{docId} {
+      allow read, update, delete: if request.auth != null && resource.data.userId == request.auth.uid;
+      allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
+    }
+
+    // Hồ sơ người dùng và FCM token
+    match /users/{userId} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // Thông báo gửi tới user hoặc toàn hệ thống
+    match /notifications/{docId} {
+      allow read: if request.auth != null && (
+        resource.data.targetUserId == 'all' ||
+        resource.data.targetUserId == request.auth.uid ||
+        resource.data.senderId == request.auth.uid
+      );
+      allow create: if request.auth != null;
+      allow update: if request.auth != null && (
+        resource.data.targetUserId == request.auth.uid ||
+        resource.data.targetUserId == 'all'
+      );
+    }
+  }
+}

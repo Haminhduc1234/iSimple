@@ -1,0 +1,10 @@
+{
+  "name": "iSimple — Lịch Âm Dương & Thu Chi",
+  "short_name": "iSimple",
+  "description": "Xem lịch âm dương, quản lý thu chi hàng ngày và nhận thông báo",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#2563eb",
+  "orientation": "any"
+}
