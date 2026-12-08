@@ -372,7 +372,7 @@ export default function AppShell({
       {/* Mobile Bottom Navigation - Hiệu ứng Liquid Glass, Thu Chi nổi bật chính giữa */}
       <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 px-3 pb-3 pt-2 pointer-events-none">
         <div
-          className={`relative pointer-events-auto mx-auto max-w-md h-[68px] rounded-[30px] bg-white/30 backdrop-blur-3xl backdrop-saturate-150 border border-white/60 shadow-[0_14px_38px_-6px_rgba(15,23,42,0.18),inset_0_1.5px_1px_rgba(255,255,255,0.85),inset_0_-1px_1px_rgba(148,163,184,0.15)] px-2 grid ${
+          className={`relative pointer-events-auto mx-auto max-w-md h-[68px] rounded-[30px] bg-white/30 backdrop-blur-3xl backdrop-saturate-150 shadow-[0_14px_38px_-6px_rgba(15,23,42,0.18)] px-2 grid ${
             isAdminOrSuper ? "grid-cols-5" : "grid-cols-3"
           } items-center`}
         >
@@ -391,7 +391,7 @@ export default function AppShell({
                   className="relative z-10 flex flex-col items-center justify-center -mt-6 active:scale-95 transition-transform"
                 >
                   <div
-                    className={`w-[54px] h-[54px] rounded-full flex items-center justify-center ring-[4px] ring-white/45 backdrop-blur-xl transition-all ${
+                    className={`w-[54px] h-[54px] rounded-full flex items-center justify-center backdrop-blur-xl transition-all ${
                       isActive
                         ? "bg-gradient-to-tr from-brand-700/95 via-brand-600/95 to-indigo-600/95 text-white shadow-[0_10px_24px_rgba(37,99,235,0.45),inset_0_2px_3px_rgba(255,255,255,0.55)] scale-105"
                         : "bg-gradient-to-tr from-brand-600/90 via-brand-500/90 to-indigo-500/90 text-white shadow-[0_8px_20px_rgba(37,99,235,0.35),inset_0_2px_3px_rgba(255,255,255,0.5)]"
@@ -416,8 +416,8 @@ export default function AppShell({
                 onClick={() => onTabChange(item.id)}
                 className={`relative z-10 flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-2xl transition-all active:scale-95 ${
                   isActive
-                    ? "bg-white/50 backdrop-blur-xl text-brand-700 shadow-[0_2px_10px_rgba(37,99,235,0.12),inset_0_1px_0_rgba(255,255,255,0.85)]"
-                    : "text-slate-700 hover:text-slate-900"
+                    ? "text-brand-700"
+                    : "text-slate-600 hover:text-slate-900"
                 }`}
               >
                 <div className="relative flex items-center justify-center">

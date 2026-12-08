@@ -74,6 +74,7 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    const pushTag = `isimple-${Date.now()}`;
     const response = await admin.messaging().sendEachForMulticast({
       tokens: targetTokens,
       notification: {
@@ -84,7 +85,7 @@ export async function POST(request: NextRequest) {
         title: title.trim(),
         body: body.trim(),
         targetUserId,
-        tag: `isimple-${Date.now()}`,
+        tag: pushTag,
       },
       webpush: {
         headers: {
@@ -95,6 +96,7 @@ export async function POST(request: NextRequest) {
           body: body.trim(),
           icon: "/icon-192.png",
           badge: "/icon-192.png",
+          tag: pushTag,
         },
         fcmOptions: {
           link: "/",

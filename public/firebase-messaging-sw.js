@@ -27,14 +27,18 @@ if (apiKey && projectId && messagingSenderId && appId) {
   const messaging = firebase.messaging();
 
   messaging.onBackgroundMessage((payload) => {
-    const title =
-      payload.notification?.title || payload.data?.title || "Thông báo mới từ iSimple";
+    // Nếu payload đã có notification thì trình duyệt/FCM tự hiển thị 1 lần, không gọi showNotification() nữa để tránh trùng lặp
+    if (payload.notification) {
+      return;
+    }
+
+    const title = payload.data?.title || "Thông báo mới từ iSimple";
     const options = {
-      body: payload.notification?.body || payload.data?.body || "",
+      body: payload.data?.body || "",
       icon: "/icon-192.png",
       badge: "/icon-192.png",
       tag: payload.data?.tag || "isimple-push",
-      renotify: true,
+      renotify: false,
       data: payload.data || {},
     };
     return self.registration.showNotification(title, options);
