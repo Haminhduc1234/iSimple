@@ -11,7 +11,7 @@ import {
   signOut as firebaseSignOut,
   updateProfile,
 } from "firebase/auth";
-import { doc, getDoc, onSnapshot, setDoc } from "firebase/firestore";
+import { doc, onSnapshot, setDoc } from "firebase/firestore";
 import { auth, db, isFirebaseConfigured } from "@/lib/firebase";
 import { UserProfile, UserRole } from "@/types";
 
@@ -40,6 +40,7 @@ const AuthContext = createContext<AuthContextType>({
 });
 
 const DEMO_USER_KEY = "isimple_demo_user";
+const USER_CACHE_KEY = "isimple_user_cache";
 
 function isSuperAdminEmail(email?: string | null): boolean {
   if (!email) return false;
@@ -123,75 +124,98 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (fbUser) {
         const isSuper = isSuperAdminEmail(fbUser.email);
         let resolvedRole: UserRole = isSuper ? "super_admin" : "member";
-        if (db) {
+
+        // Đọc cache nhẹ để hiển thị UI ngay lập tức, không chờ round-trip Firestore
+        let cached: Partial<UserProfile> = {};
+        if (typeof window !== "undefined") {
           try {
-            const userRef = doc(db, "users", fbUser.uid);
-            const snap = await getDoc(userRef);
-            const existingData = snap.exists() ? snap.data() : undefined;
-            const existingRole = existingData?.role as UserRole | undefined;
-            if (!isSuper && (existingRole === "admin" || existingRole === "super_admin")) {
-              resolvedRole = existingRole;
+            const rawCache = localStorage.getItem(USER_CACHE_KEY);
+            if (rawCache) {
+              const parsed = JSON.parse(rawCache) as UserProfile;
+              if (parsed.uid === fbUser.uid) cached = parsed;
             }
+          } catch {
+            // bỏ qua lỗi cache
+          }
+        }
 
-            const profile = mapFirebaseUser(
-              fbUser,
-              resolvedRole,
-              existingData?.familyId || undefined,
-              existingData?.familyName || undefined,
-              typeof existingData?.baseSalary === "number" ? existingData.baseSalary : undefined,
-              existingData?.displayName || undefined,
-              existingData?.email || undefined
-            );
-            setUser(profile);
-            setIsDemoMode(false);
+        if (!isSuper && (cached.role === "admin" || cached.role === "super_admin")) {
+          resolvedRole = cached.role;
+        }
 
-            await setDoc(
-              userRef,
-              {
-                uid: profile.uid,
-                email: profile.email,
-                displayName: profile.displayName,
-                photoURL: profile.photoURL || null,
-                ...(!snap.exists() ? { role: resolvedRole } : {}),
-                updatedAt: Date.now(),
-              },
-              { merge: true }
-            );
+        setUser(
+          mapFirebaseUser(
+            fbUser,
+            resolvedRole,
+            cached.familyId,
+            cached.familyName,
+            cached.baseSalary,
+            cached.displayName,
+            cached.email
+          )
+        );
+        setIsDemoMode(false);
+        setLoading(false);
 
-            // Lắng nghe thay đổi familyId / role realtime
-            unsubUserDoc = onSnapshot(userRef, (docSnap) => {
-              if (!docSnap.exists()) return;
-              const d = docSnap.data();
+        if (db) {
+          const userRef = doc(db, "users", fbUser.uid);
+          // Lắng nghe realtime (1 listener duy nhất thay cho getDoc + onSnapshot)
+          let didSyncMeta = false;
+          unsubUserDoc = onSnapshot(
+            userRef,
+            (docSnap) => {
+              const d = docSnap.exists() ? docSnap.data() : undefined;
               const nextRole: UserRole = isSuper
                 ? "super_admin"
-                : d.role === "admin" || d.role === "super_admin"
+                : d?.role === "admin" || d?.role === "super_admin"
                 ? d.role
                 : "member";
-              setUser(
-                mapFirebaseUser(
-                  fbUser,
-                  nextRole,
-                  d.familyId || undefined,
-                  d.familyName || undefined,
-                  typeof d.baseSalary === "number" ? d.baseSalary : undefined,
-                  d.displayName || undefined,
-                  d.email || undefined
-                )
+
+              const nextProfile = mapFirebaseUser(
+                fbUser,
+                nextRole,
+                d?.familyId || undefined,
+                d?.familyName || undefined,
+                typeof d?.baseSalary === "number" ? d.baseSalary : undefined,
+                d?.displayName || undefined,
+                d?.email || undefined
               );
-            });
-          } catch (err) {
-            console.error("Không thể đồng bộ hồ sơ user lên Firestore:", err);
-            setUser(mapFirebaseUser(fbUser, resolvedRole));
-            setIsDemoMode(false);
-          }
-        } else {
-          setUser(mapFirebaseUser(fbUser, resolvedRole));
-          setIsDemoMode(false);
+              setUser(nextProfile);
+
+              if (typeof window !== "undefined") {
+                try {
+                  localStorage.setItem(USER_CACHE_KEY, JSON.stringify(nextProfile));
+                } catch {
+                  // ignore quota error
+                }
+              }
+
+              if (!didSyncMeta) {
+                didSyncMeta = true;
+                setDoc(
+                  userRef,
+                  {
+                    uid: nextProfile.uid,
+                    email: nextProfile.email,
+                    displayName: nextProfile.displayName,
+                    photoURL: nextProfile.photoURL || null,
+                    ...(!docSnap.exists() ? { role: nextRole } : {}),
+                    updatedAt: Date.now(),
+                  },
+                  { merge: true }
+                ).catch((err) => console.error("Không thể đồng bộ hồ sơ user:", err));
+              }
+            },
+            (err) => console.error("Lỗi lắng nghe hồ sơ user:", err)
+          );
         }
       } else {
+        if (typeof window !== "undefined") {
+          localStorage.removeItem(USER_CACHE_KEY);
+        }
         setUser(null);
+        setLoading(false);
       }
-      setLoading(false);
     });
 
     return () => {

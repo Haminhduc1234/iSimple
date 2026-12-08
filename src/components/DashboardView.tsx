@@ -97,13 +97,13 @@ export default function DashboardView({
     return { days, totalEffectiveOt, maxHours, monthNumber: month + 1 };
   }, [workLogs, todayISO]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Tính tọa độ SVG cho biểu đồ (viewBox 560 x 190)
+  // Tính tọa độ SVG cho biểu đồ (viewBox 560 x 175 - fit sát khung trên mobile)
   const svgWidth = 560;
-  const svgHeight = 190;
-  const padTop = 20;
-  const padBottom = 30;
-  const padLeft = 16;
-  const padRight = 16;
+  const svgHeight = 175;
+  const padTop = 10;
+  const padBottom = 22;
+  const padLeft = 6;
+  const padRight = 6;
   const plotHeight = svgHeight - padTop - padBottom;
   const plotWidth = svgWidth - padLeft - padRight;
   const groupWidth = plotWidth / chartData.days.length;
@@ -179,8 +179,9 @@ export default function DashboardView({
 
           <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 mb-3">
             <div className="flex items-center gap-2">
-              <h3 className="font-bold text-slate-900 text-sm sm:text-base">
-                Biểu đồ OT (Tháng {otChart.monthNumber})
+              <h3 className="font-bold text-slate-900 text-sm sm:text-base flex items-center gap-2">
+                <i className="fi fi-rr-clock text-emerald-600" />
+                <span>Biểu đồ OT (Tháng {otChart.monthNumber})</span>
               </h3>
               <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[11px] font-bold">
                 Tổng: {otChart.totalEffectiveOt}h
@@ -256,22 +257,16 @@ export default function DashboardView({
       {/* Biểu đồ tăng trưởng Thu / Chi 7 ngày gần nhất */}
       <div
         onClick={() => onNavigate("expenses")}
-        className="relative overflow-hidden cursor-pointer app-card bg-gradient-to-br from-white via-white to-emerald-50/50 p-5"
+        className="relative overflow-hidden cursor-pointer app-card bg-gradient-to-br from-white via-white to-emerald-50/50 p-4 sm:p-5"
       >
         <div className="pointer-events-none absolute -left-10 -top-10 w-36 h-36 rounded-full bg-teal-400/15" />
         <div className="pointer-events-none absolute right-12 -bottom-10 w-32 h-32 rounded-full bg-rose-400/10" />
         <div className="pointer-events-none absolute right-5 top-4 w-8 h-8 rounded-xl rotate-45 border border-emerald-300/40 bg-emerald-200/20" />
         <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 mb-3">
-          <div className="flex items-center gap-2">
-            <h3 className="font-bold text-slate-900 text-sm sm:text-base">
-              Biểu đồ Thu / Chi (7 ngày)
-            </h3>
-            {user?.familyName && (
-              <span className="px-2.5 py-0.5 rounded-full bg-brand-50 text-brand-700 text-[11px] font-semibold">
-                {user.familyName}
-              </span>
-            )}
-          </div>
+          <h3 className="font-bold text-slate-900 text-sm sm:text-base flex items-center gap-2">
+            <i className="fi fi-rr-chart-histogram text-brand-600" />
+            <span>Biểu đồ Thu / Chi</span>
+          </h3>
           <div className="flex items-center gap-4 text-xs font-semibold">
             <span className="flex items-center gap-1.5 text-emerald-700">
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
@@ -285,7 +280,7 @@ export default function DashboardView({
         </div>
 
         <div className="w-full overflow-hidden">
-          <svg viewBox={`0 0 ${svgWidth} ${svgHeight}`} className="w-full h-44 sm:h-48">
+          <svg viewBox={`0 0 ${svgWidth} ${svgHeight}`} className="w-full h-auto block">
             {/* Đường lưới ngang */}
             {[0, 0.25, 0.5, 0.75, 1].map((ratio) => {
               const y = padTop + plotHeight * ratio;

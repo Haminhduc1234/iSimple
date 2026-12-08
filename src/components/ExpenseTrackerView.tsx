@@ -252,7 +252,7 @@ export default function ExpenseTrackerView({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
+              <div className="min-w-0">
                 <label className="block text-xs font-semibold text-slate-600 mb-1.5">Ngày</label>
                 <input
                   type="date"
@@ -262,7 +262,7 @@ export default function ExpenseTrackerView({
                   className="app-input"
                 />
               </div>
-              <div>
+              <div className="min-w-0">
                 <label className="block text-xs font-semibold text-slate-600 mb-1.5">Ghi chú</label>
                 <input
                   type="text"

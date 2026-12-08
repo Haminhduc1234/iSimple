@@ -8,6 +8,14 @@
     @apply bg-slate-100 text-slate-900 antialiased text-base;
     -webkit-tap-highlight-color: transparent;
   }
+
+  input[type="date"],
+  input[type="month"] {
+    -webkit-appearance: none;
+    appearance: none;
+    min-width: 0;
+    max-width: 100%;
+  }
 }
 
 @layer components {
@@ -18,7 +26,7 @@
 
   /* Input, Textarea đồng bộ, to rõ, hiện đại */
   .app-input {
-    @apply w-full min-h-[48px] px-4 py-3 rounded-2xl border border-slate-200 bg-slate-50/70 text-base text-slate-900 placeholder:text-slate-400 shadow-sm hover:border-slate-300 hover:bg-white focus:bg-white focus:outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-500/15 transition-all disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed;
+    @apply block w-full min-w-0 max-w-full box-border min-h-[48px] px-4 py-3 rounded-2xl border border-slate-200 bg-slate-50/70 text-base text-slate-900 placeholder:text-slate-400 shadow-sm hover:border-slate-300 hover:bg-white focus:bg-white focus:outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-500/15 transition-all disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed;
   }
 
   /* Selectbox đồng bộ với mũi tên custom sắc nét trên mọi trình duyệt */
@@ -52,6 +60,19 @@
 
 .animate-popover {
   animation: popover-in 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(250%);
+  }
+}
+
+.animate-shimmer {
+  animation: shimmer 1.4s infinite ease-in-out;
 }
 
 /* Căn chỉnh Flaticon UIcons mượt mà với text */

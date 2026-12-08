@@ -7,6 +7,7 @@ import { AuthProvider } from "@/context/AuthContext";
 
 const inter = Inter({
   subsets: ["latin", "vietnamese"],
+  display: "swap",
   variable: "--font-inter",
 });
 
