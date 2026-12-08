@@ -271,18 +271,43 @@ export function useAppData() {
       setBaseSalary(user.baseSalary);
     }
 
-    const workLogsQuery = query(
+    let personalLogs: WorkLog[] = [];
+    let familyLogs: WorkLog[] = [];
+    const mergeWorkLogs = () => {
+      const byDate = new Map<string, WorkLog>();
+      personalLogs.forEach((w) => byDate.set(w.date, w));
+      familyLogs.forEach((w) => byDate.set(w.date, w));
+      setWorkLogs(Array.from(byDate.values()));
+    };
+
+    const personalWorkLogsQuery = query(
       collection(db, "work_logs"),
       where("userId", "==", user.uid)
     );
-    const unsubWorkLogs = onSnapshot(
-      workLogsQuery,
+    const unsubPersonalWorkLogs = onSnapshot(
+      personalWorkLogsQuery,
       (snap) => {
-        const list = snap.docs.map((d) => ({ id: d.id, ...d.data() } as WorkLog));
-        setWorkLogs(list);
+        personalLogs = snap.docs.map((d) => ({ id: d.id, ...d.data() } as WorkLog));
+        mergeWorkLogs();
       },
-      (err) => console.error("Lỗi đọc work_logs:", err)
+      (err) => console.error("Lỗi đọc work_logs cá nhân:", err)
     );
+
+    let unsubFamilyWorkLogs: (() => void) | undefined;
+    if (user.familyId) {
+      const familyWorkLogsQuery = query(
+        collection(db, "work_logs"),
+        where("familyId", "==", user.familyId)
+      );
+      unsubFamilyWorkLogs = onSnapshot(
+        familyWorkLogsQuery,
+        (snap) => {
+          familyLogs = snap.docs.map((d) => ({ id: d.id, ...d.data() } as WorkLog));
+          mergeWorkLogs();
+        },
+        (err) => console.error("Lỗi đọc work_logs gia đình:", err)
+      );
+    }
 
     return () => {
       unsubTx();
@@ -290,7 +315,8 @@ export function useAppData() {
       unsubNotif();
       unsubUsers();
       unsubFamilies();
-      unsubWorkLogs();
+      unsubPersonalWorkLogs();
+      if (unsubFamilyWorkLogs) unsubFamilyWorkLogs();
     };
   }, [user, isDemoMode]);
 
@@ -920,7 +946,8 @@ export function useAppData() {
   const saveWorkLog = useCallback(
     async (payload: { date: string; isDayOff: boolean; otHours: number }) => {
       if (!user) return;
-      const docId = `${user.uid}_${payload.date}`;
+      const scopeKey = user.familyId || user.uid;
+      const docId = `${scopeKey}_${payload.date}`;
       const cleanHours = Math.max(0, Number(payload.otHours) || 0);
 
       if (isDemoMode || !isFirebaseConfigured || !db) {
@@ -934,6 +961,10 @@ export function useAppData() {
                   {
                     id: docId,
                     userId: user.uid,
+                    ...(user.familyId ? { familyId: user.familyId } : {}),
+                    createdByName: user.displayName,
+                    updatedBy: user.uid,
+                    updatedByName: user.displayName,
                     date: payload.date,
                     isDayOff: payload.isDayOff,
                     otHours: cleanHours,
@@ -956,6 +987,10 @@ export function useAppData() {
         {
           id: docId,
           userId: user.uid,
+          ...(user.familyId ? { familyId: user.familyId } : {}),
+          createdByName: user.displayName,
+          updatedBy: user.uid,
+          updatedByName: user.displayName,
           date: payload.date,
           isDayOff: payload.isDayOff,
           otHours: cleanHours,

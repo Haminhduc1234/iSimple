@@ -24,9 +24,9 @@ service cloud.firestore {
       allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
     }
 
-    // Chấm công ngày nghỉ & giờ tăng ca OT cá nhân
+    // Chấm công ngày nghỉ & giờ tăng ca OT: cá nhân hoặc chung trong cùng Gia đình
     match /work_logs/{docId} {
-      allow read, update, delete: if request.auth != null && resource.data.userId == request.auth.uid;
+      allow read, update, delete: if canAccessFamilyOrOwn(resource.data);
       allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
     }
 

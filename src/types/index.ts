@@ -36,6 +36,10 @@ export interface CalendarEvent {
 export interface WorkLog {
   id: string;
   userId: string;
+  familyId?: string;
+  createdByName?: string;
+  updatedBy?: string;
+  updatedByName?: string;
   date: string; // YYYY-MM-DD
   isDayOff: boolean;
   otHours: number;
