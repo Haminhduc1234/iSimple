@@ -369,13 +369,16 @@ export default function AppShell({
         </main>
       </div>
 
-      {/* Mobile Bottom Navigation - Floating Pill Dock hiện đại, Thu Chi nổi bật chính giữa */}
+      {/* Mobile Bottom Navigation - Hiệu ứng Liquid Glass, Thu Chi nổi bật chính giữa */}
       <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 px-3 pb-3 pt-2 pointer-events-none">
         <div
-          className={`pointer-events-auto mx-auto max-w-md h-[66px] rounded-[28px] bg-white/95 backdrop-blur-xl border border-slate-200/90 shadow-[0_10px_30px_-5px_rgba(15,23,42,0.14)] px-2 grid ${
+          className={`relative pointer-events-auto mx-auto max-w-md h-[68px] rounded-[30px] bg-white/30 backdrop-blur-3xl backdrop-saturate-150 border border-white/60 shadow-[0_14px_38px_-6px_rgba(15,23,42,0.18),inset_0_1.5px_1px_rgba(255,255,255,0.85),inset_0_-1px_1px_rgba(148,163,184,0.15)] px-2 grid ${
             isAdminOrSuper ? "grid-cols-5" : "grid-cols-3"
           } items-center`}
         >
+          {/* Lớp ánh sáng phản chiếu bề mặt kính lỏng */}
+          <div className="pointer-events-none absolute inset-0 rounded-[30px] bg-gradient-to-b from-white/35 via-white/5 to-transparent" />
+
           {mobileNavItems.map((item) => {
             const isActive = activeTab === item.id;
             const isCenterExpenses = item.id === "expenses";
@@ -385,13 +388,13 @@ export default function AppShell({
                 <button
                   key={item.id}
                   onClick={() => onTabChange(item.id)}
-                  className="flex flex-col items-center justify-center -mt-6 active:scale-95 transition-transform"
+                  className="relative z-10 flex flex-col items-center justify-center -mt-6 active:scale-95 transition-transform"
                 >
                   <div
-                    className={`w-[54px] h-[54px] rounded-full flex items-center justify-center ring-[5px] ring-slate-100 transition-all ${
+                    className={`w-[54px] h-[54px] rounded-full flex items-center justify-center ring-[4px] ring-white/45 backdrop-blur-xl transition-all ${
                       isActive
-                        ? "bg-gradient-to-tr from-brand-700 via-brand-600 to-indigo-600 text-white shadow-[0_8px_20px_rgba(37,99,235,0.45)] scale-105"
-                        : "bg-gradient-to-tr from-brand-600 via-brand-500 to-indigo-500 text-white shadow-[0_6px_16px_rgba(37,99,235,0.35)]"
+                        ? "bg-gradient-to-tr from-brand-700/95 via-brand-600/95 to-indigo-600/95 text-white shadow-[0_10px_24px_rgba(37,99,235,0.45),inset_0_2px_3px_rgba(255,255,255,0.55)] scale-105"
+                        : "bg-gradient-to-tr from-brand-600/90 via-brand-500/90 to-indigo-500/90 text-white shadow-[0_8px_20px_rgba(37,99,235,0.35),inset_0_2px_3px_rgba(255,255,255,0.5)]"
                     }`}
                   >
                     <i className={`fi ${isActive ? item.activeIcon : item.icon} text-xl`} />
@@ -411,14 +414,16 @@ export default function AppShell({
               <button
                 key={item.id}
                 onClick={() => onTabChange(item.id)}
-                className={`relative flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-2xl transition-colors active:scale-95 ${
-                  isActive ? "text-brand-600" : "text-slate-400 hover:text-slate-600"
+                className={`relative z-10 flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-2xl transition-all active:scale-95 ${
+                  isActive
+                    ? "bg-white/50 backdrop-blur-xl text-brand-700 shadow-[0_2px_10px_rgba(37,99,235,0.12),inset_0_1px_0_rgba(255,255,255,0.85)]"
+                    : "text-slate-700 hover:text-slate-900"
                 }`}
               >
                 <div className="relative flex items-center justify-center">
                   <i className={`fi ${isActive ? item.activeIcon : item.icon} text-lg`} />
                   {item.id === "notifications" && unreadCount > 0 && (
-                    <span className="absolute -top-1.5 -right-2 min-w-[16px] h-[16px] px-1 flex items-center justify-center text-[9px] font-bold rounded-full bg-lunar-500 text-white">
+                    <span className="absolute -top-1.5 -right-2 min-w-[16px] h-[16px] px-1 flex items-center justify-center text-[9px] font-bold rounded-full bg-lunar-500 text-white shadow-xs">
                       {unreadCount > 9 ? "9+" : unreadCount}
                     </span>
                   )}
@@ -430,7 +435,6 @@ export default function AppShell({
                 >
                   {item.mobileLabel || item.label}
                 </span>
-                {isActive && <span className="w-1 h-1 rounded-full bg-brand-600" />}
               </button>
             );
           })}
