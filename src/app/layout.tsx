@@ -16,8 +16,11 @@ export const metadata: Metadata = {
     "Ứng dụng web PWA đa nền tảng (Desktop & Mobile) xem Lịch Âm Dương Việt Nam, Quản lý Thu Chi hàng ngày và Bắn thông báo.",
   manifest: "/manifest.json",
   icons: {
-    icon: "/icon-192.png",
-    apple: "/apple-touch-icon.png",
+    icon: [
+      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
   },
   appleWebApp: {
     capable: true,

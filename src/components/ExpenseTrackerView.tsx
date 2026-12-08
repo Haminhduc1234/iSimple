@@ -3,10 +3,16 @@
 import React, { useMemo, useState } from "react";
 import { formatVND, toISODateString } from "@/lib/format";
 import { Transaction, TransactionType } from "@/types";
+import ActionMenu from "@/components/ActionMenu";
+import ConfirmModal from "@/components/ConfirmModal";
 
 interface ExpenseTrackerViewProps {
   transactions: Transaction[];
   onAddTransaction: (data: Omit<Transaction, "id" | "userId" | "createdAt">) => Promise<void>;
+  onUpdateTransaction: (
+    id: string,
+    data: Partial<Pick<Transaction, "type" | "amount" | "category" | "note" | "date">>
+  ) => Promise<void>;
   onDeleteTransaction: (id: string) => Promise<void>;
 }
 
@@ -36,10 +42,13 @@ function getCategoryIcon(category: string, type: TransactionType): string {
 export default function ExpenseTrackerView({
   transactions,
   onAddTransaction,
+  onUpdateTransaction,
   onDeleteTransaction,
 }: ExpenseTrackerViewProps) {
   const todayISO = toISODateString(new Date());
   const [filterType, setFilterType] = useState<"all" | TransactionType>("all");
+  const [editingTxId, setEditingTxId] = useState<string | null>(null);
+  const [confirmDeleteTx, setConfirmDeleteTx] = useState<Transaction | null>(null);
 
   // Form thêm giao dịch
   const [type, setType] = useState<TransactionType>("expense");
@@ -63,6 +72,25 @@ export default function ExpenseTrackerView({
     setAmount(new Intl.NumberFormat("vi-VN").format(Number(digits)));
   };
 
+  const startEditTx = (tx: Transaction) => {
+    setEditingTxId(tx.id);
+    setType(tx.type);
+    setAmount(new Intl.NumberFormat("vi-VN").format(tx.amount));
+    setCategory(tx.category);
+    setDate(tx.date);
+    setNote(tx.note || "");
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
+
+  const cancelEditTx = () => {
+    setEditingTxId(null);
+    setAmount("");
+    setNote("");
+    setDate(todayISO);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const numericAmount = Number(amount.replace(/\D/g, ""));
@@ -70,13 +98,24 @@ export default function ExpenseTrackerView({
 
     setSubmitting(true);
     try {
-      await onAddTransaction({
-        type,
-        amount: numericAmount,
-        category,
-        date,
-        note: note.trim(),
-      });
+      if (editingTxId) {
+        await onUpdateTransaction(editingTxId, {
+          type,
+          amount: numericAmount,
+          category,
+          date,
+          note: note.trim(),
+        });
+        setEditingTxId(null);
+      } else {
+        await onAddTransaction({
+          type,
+          amount: numericAmount,
+          category,
+          date,
+          note: note.trim(),
+        });
+      }
       setAmount("");
       setNote("");
     } finally {
@@ -130,10 +169,21 @@ export default function ExpenseTrackerView({
             onSubmit={handleSubmit}
             className="app-card p-5 space-y-4"
           >
-            <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
-              <i className="fi fi-rr-add text-brand-600" />
-              <span>Thêm giao dịch</span>
-            </h3>
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
+                <i className={`fi ${editingTxId ? "fi-rr-edit" : "fi-rr-add"} text-brand-600`} />
+                <span>{editingTxId ? "Sửa giao dịch" : "Thêm giao dịch"}</span>
+              </h3>
+              {editingTxId && (
+                <button
+                  type="button"
+                  onClick={cancelEditTx}
+                  className="text-xs font-semibold text-slate-500 hover:text-slate-800"
+                >
+                  Hủy
+                </button>
+              )}
+            </div>
 
             {/* Toggle Thu / Chi to rõ */}
             <div className="grid grid-cols-2 gap-2 p-1.5 bg-slate-100 rounded-2xl">
@@ -226,7 +276,7 @@ export default function ExpenseTrackerView({
               disabled={submitting}
               className="app-btn-primary"
             >
-              {submitting ? "Đang lưu..." : "Lưu giao dịch"}
+              {submitting ? "Đang lưu..." : editingTxId ? "Cập nhật giao dịch" : "Lưu giao dịch"}
             </button>
           </form>
 
@@ -328,10 +378,16 @@ export default function ExpenseTrackerView({
                               <p className="text-xs text-slate-500 truncate">
                                 {tx.note || "Không có ghi chú"}
                               </p>
+                              {(tx.createdByName || tx.updatedByName) && (
+                                <p className="text-[11px] text-slate-400 truncate mt-0.5">
+                                  {tx.createdByName ? `Tạo: ${tx.createdByName}` : ""}
+                                  {tx.updatedByName ? ` · Sửa: ${tx.updatedByName}` : ""}
+                                </p>
+                              )}
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-3 shrink-0">
+                          <div className="flex items-center gap-1.5 shrink-0">
                             <span
                               className={`text-sm font-bold ${
                                 tx.type === "income" ? "text-emerald-600" : "text-rose-600"
@@ -340,13 +396,10 @@ export default function ExpenseTrackerView({
                               {tx.type === "income" ? "+" : "-"}
                               {formatVND(tx.amount)}
                             </span>
-                            <button
-                              onClick={() => onDeleteTransaction(tx.id)}
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-lunar-600 hover:bg-lunar-50 transition-colors"
-                              title="Xóa giao dịch"
-                            >
-                              <i className="fi fi-rr-trash text-sm" />
-                            </button>
+                            <ActionMenu
+                              onEdit={() => startEditTx(tx)}
+                              onDelete={() => setConfirmDeleteTx(tx)}
+                            />
                           </div>
                         </div>
                       ))}
@@ -358,6 +411,23 @@ export default function ExpenseTrackerView({
           )}
         </div>
       </div>
+
+      <ConfirmModal
+        open={Boolean(confirmDeleteTx)}
+        title="Xác nhận xóa giao dịch"
+        message={
+          confirmDeleteTx
+            ? `Bạn có chắc muốn xóa khoản ${confirmDeleteTx.type === "income" ? "thu" : "chi"} ${formatVND(confirmDeleteTx.amount)} (${confirmDeleteTx.category})?`
+            : ""
+        }
+        onCancel={() => setConfirmDeleteTx(null)}
+        onConfirm={async () => {
+          if (confirmDeleteTx) {
+            await onDeleteTransaction(confirmDeleteTx.id);
+            setConfirmDeleteTx(null);
+          }
+        }}
+      />
     </div>
   );
 }

@@ -10,6 +10,7 @@ import LunarCalendarView from "@/components/LunarCalendarView";
 import ExpenseTrackerView from "@/components/ExpenseTrackerView";
 import NotificationsView from "@/components/NotificationsView";
 import SettingsView from "@/components/SettingsView";
+import AppLogo from "@/components/AppLogo";
 
 export default function HomePage() {
   const { user, loading } = useAuth();
@@ -19,13 +20,17 @@ export default function HomePage() {
     events,
     notifications,
     usersList,
+    families,
     unreadCount,
     pushStatus,
     toastMessage,
+    showToast,
     dismissToast,
     addTransaction,
+    updateTransaction,
     deleteTransaction,
     addCalendarEvent,
+    updateCalendarEvent,
     deleteCalendarEvent,
     sendNotification,
     markNotificationRead,
@@ -34,14 +39,17 @@ export default function HomePage() {
     createManagedUser,
     updateManagedUser,
     deleteManagedUser,
+    createFamily,
+    updateFamily,
+    deleteFamily,
   } = useAppData();
 
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
         <div className="flex flex-col items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-brand-600 text-white flex items-center justify-center animate-pulse">
-            <i className="fi fi-sr-sparkles text-2xl" />
+          <div className="animate-pulse">
+            <AppLogo size="lg" />
           </div>
           <p className="text-sm font-medium text-slate-500">Đang tải iSimple...</p>
         </div>
@@ -64,19 +72,43 @@ export default function HomePage() {
       onDisablePush={disableWebPush}
       onMarkRead={markNotificationRead}
     >
-      {/* Toast thông báo nổi (Foreground FCM / In-app) */}
+      {/* Toast thông báo nổi */}
       {toastMessage && (
-        <div className="fixed top-4 right-4 left-4 sm:left-auto sm:w-96 z-50 bg-slate-900 text-white rounded-2xl p-4 shadow-xl border border-slate-700 flex items-start gap-3">
-          <div className="w-9 h-9 rounded-xl bg-brand-500 text-white flex items-center justify-center shrink-0">
-            <i className="fi fi-sr-bell-ring text-base" />
+        <div
+          className={`fixed top-4 right-4 left-4 sm:left-auto sm:w-96 z-50 rounded-2xl p-4 shadow-xl border flex items-start gap-3 ${
+            toastMessage.variant === "error"
+              ? "bg-rose-950 text-white border-rose-700"
+              : toastMessage.variant === "success"
+              ? "bg-emerald-950 text-white border-emerald-700"
+              : "bg-slate-900 text-white border-slate-700"
+          }`}
+        >
+          <div
+            className={`w-9 h-9 rounded-xl text-white flex items-center justify-center shrink-0 ${
+              toastMessage.variant === "error"
+                ? "bg-rose-600"
+                : toastMessage.variant === "success"
+                ? "bg-emerald-600"
+                : "bg-brand-500"
+            }`}
+          >
+            <i
+              className={`fi ${
+                toastMessage.variant === "error"
+                  ? "fi-rr-exclamation"
+                  : toastMessage.variant === "success"
+                  ? "fi-sr-check-circle"
+                  : "fi-sr-bell-ring"
+              } text-base`}
+            />
           </div>
           <div className="flex-1 min-w-0">
             <p className="font-bold text-sm truncate">{toastMessage.title}</p>
-            <p className="text-xs text-slate-300 mt-0.5 line-clamp-2">{toastMessage.body}</p>
+            <p className="text-xs text-white/80 mt-0.5 line-clamp-3">{toastMessage.body}</p>
           </div>
           <button
             onClick={dismissToast}
-            className="text-slate-400 hover:text-white p-1"
+            className="text-white/60 hover:text-white p-1"
             aria-label="Đóng thông báo"
           >
             <i className="fi fi-rr-cross-small text-lg" />
@@ -96,6 +128,7 @@ export default function HomePage() {
         <LunarCalendarView
           events={events}
           onAddEvent={addCalendarEvent}
+          onUpdateEvent={updateCalendarEvent}
           onDeleteEvent={deleteCalendarEvent}
         />
       )}
@@ -104,6 +137,7 @@ export default function HomePage() {
         <ExpenseTrackerView
           transactions={transactions}
           onAddTransaction={addTransaction}
+          onUpdateTransaction={updateTransaction}
           onDeleteTransaction={deleteTransaction}
         />
       )}
@@ -117,18 +151,24 @@ export default function HomePage() {
           onDisablePush={disableWebPush}
           onSendNotification={sendNotification}
           onMarkRead={markNotificationRead}
+          onNotify={showToast}
         />
       )}
 
       {activeTab === "settings" && (
         <SettingsView
           usersList={usersList}
+          families={families}
           pushStatus={pushStatus}
           onEnablePush={enableWebPush}
           onDisablePush={disableWebPush}
           onCreateUser={createManagedUser}
           onUpdateUser={updateManagedUser}
           onDeleteUser={deleteManagedUser}
+          onCreateFamily={createFamily}
+          onUpdateFamily={updateFamily}
+          onDeleteFamily={deleteFamily}
+          onNotify={showToast}
         />
       )}
     </AppShell>

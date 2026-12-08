@@ -216,8 +216,35 @@ export async function DELETE(request: NextRequest) {
       );
     }
 
-    await admin.auth().deleteUser(uid);
+    try {
+      await admin.auth().deleteUser(uid);
+    } catch (authErr: unknown) {
+      const code = (authErr as { code?: string })?.code;
+      if (code !== "auth/user-not-found") {
+        throw authErr;
+      }
+    }
+
     await db.collection("users").doc(uid).delete();
+
+    // Gỡ uid khỏi các gia đình nếu có
+    const familiesSnap = await db
+      .collection("families")
+      .where("memberIds", "array-contains", uid)
+      .get();
+    if (!familiesSnap.empty) {
+      const batch = db.batch();
+      familiesSnap.forEach((fDoc) => {
+        const current: string[] = Array.isArray(fDoc.data().memberIds)
+          ? fDoc.data().memberIds
+          : [];
+        batch.update(fDoc.ref, {
+          memberIds: current.filter((m) => m !== uid),
+          updatedAt: Date.now(),
+        });
+      });
+      await batch.commit();
+    }
 
     return NextResponse.json({
       ok: true,

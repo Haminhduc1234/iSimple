@@ -11,7 +11,7 @@ import {
   signOut as firebaseSignOut,
   updateProfile,
 } from "firebase/auth";
-import { doc, getDoc, setDoc } from "firebase/firestore";
+import { doc, getDoc, onSnapshot, setDoc } from "firebase/firestore";
 import { auth, db, isFirebaseConfigured } from "@/lib/firebase";
 import { UserProfile, UserRole } from "@/types";
 
@@ -51,13 +51,20 @@ function isSuperAdminEmail(email?: string | null): boolean {
   return adminList.includes(email.toLowerCase());
 }
 
-function mapFirebaseUser(fbUser: User, role: UserRole = "member"): UserProfile {
+function mapFirebaseUser(
+  fbUser: User,
+  role: UserRole = "member",
+  familyId?: string,
+  familyName?: string
+): UserProfile {
   return {
     uid: fbUser.uid,
     email: fbUser.email || "",
     displayName: fbUser.displayName || fbUser.email?.split("@")[0] || "Người dùng",
     photoURL: fbUser.photoURL || undefined,
     role,
+    familyId,
+    familyName,
     updatedAt: Date.now(),
   };
 }
@@ -100,7 +107,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
+    let unsubUserDoc: (() => void) | undefined;
+
     const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
+      if (unsubUserDoc) {
+        unsubUserDoc();
+        unsubUserDoc = undefined;
+      }
+
       if (fbUser) {
         const isSuper = isSuperAdminEmail(fbUser.email);
         let resolvedRole: UserRole = isSuper ? "super_admin" : "member";
@@ -108,12 +122,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           try {
             const userRef = doc(db, "users", fbUser.uid);
             const snap = await getDoc(userRef);
-            const existingRole = snap.exists() ? (snap.data()?.role as UserRole | undefined) : undefined;
+            const existingData = snap.exists() ? snap.data() : undefined;
+            const existingRole = existingData?.role as UserRole | undefined;
             if (!isSuper && (existingRole === "admin" || existingRole === "super_admin")) {
               resolvedRole = existingRole;
             }
 
-            const profile = mapFirebaseUser(fbUser, resolvedRole);
+            const profile = mapFirebaseUser(
+              fbUser,
+              resolvedRole,
+              existingData?.familyId || undefined,
+              existingData?.familyName || undefined
+            );
             setUser(profile);
             setIsDemoMode(false);
 
@@ -129,6 +149,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               },
               { merge: true }
             );
+
+            // Lắng nghe thay đổi familyId / role realtime
+            unsubUserDoc = onSnapshot(userRef, (docSnap) => {
+              if (!docSnap.exists()) return;
+              const d = docSnap.data();
+              const nextRole: UserRole = isSuper
+                ? "super_admin"
+                : d.role === "admin" || d.role === "super_admin"
+                ? d.role
+                : "member";
+              setUser(
+                mapFirebaseUser(
+                  fbUser,
+                  nextRole,
+                  d.familyId || undefined,
+                  d.familyName || undefined
+                )
+              );
+            });
           } catch (err) {
             console.error("Không thể đồng bộ hồ sơ user lên Firestore:", err);
             setUser(mapFirebaseUser(fbUser, resolvedRole));
@@ -144,7 +183,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setLoading(false);
     });
 
-    return () => unsubscribe();
+    return () => {
+      if (unsubUserDoc) unsubUserDoc();
+      unsubscribe();
+    };
   }, []);
 
   const signInWithGoogle = async () => {

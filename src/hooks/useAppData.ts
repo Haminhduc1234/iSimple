@@ -22,6 +22,7 @@ import { useAuth } from "@/context/AuthContext";
 import {
   AppNotification,
   CalendarEvent,
+  Family,
   NotificationPriority,
   Transaction,
   UserProfile,
@@ -104,9 +105,14 @@ export function useAppData() {
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [usersList, setUsersList] = useState<UserProfile[]>([]);
+  const [families, setFamilies] = useState<Family[]>([]);
   const [pushStatus, setPushStatus] = useState<"idle" | "enabled" | "denied" | "unsupported">("idle");
   const [currentFcmToken, setCurrentFcmToken] = useState<string | null>(null);
-  const [toastMessage, setToastMessage] = useState<{ title: string; body: string } | null>(null);
+  const [toastMessage, setToastMessage] = useState<{
+    title: string;
+    body: string;
+    variant?: "info" | "success" | "error";
+  } | null>(null);
 
   // Kiểm tra trạng thái quyền thông báo trình duyệt
   useEffect(() => {
@@ -189,10 +195,9 @@ export function useAppData() {
     }
 
     // Firestore real-time subscriptions (không dùng orderBy chung với where để tránh cần Composite Index)
-    const txQuery = query(
-      collection(db, "transactions"),
-      where("userId", "==", user.uid)
-    );
+    const txQuery = user.familyId
+      ? query(collection(db, "transactions"), where("familyId", "==", user.familyId))
+      : query(collection(db, "transactions"), where("userId", "==", user.uid));
     const unsubTx = onSnapshot(
       txQuery,
       (snap) => {
@@ -204,10 +209,9 @@ export function useAppData() {
       (err) => console.error("Lỗi đọc transactions:", err)
     );
 
-    const evQuery = query(
-      collection(db, "calendar_events"),
-      where("userId", "==", user.uid)
-    );
+    const evQuery = user.familyId
+      ? query(collection(db, "calendar_events"), where("familyId", "==", user.familyId))
+      : query(collection(db, "calendar_events"), where("userId", "==", user.uid));
     const unsubEv = onSnapshot(
       evQuery,
       (snap) => {
@@ -236,11 +240,24 @@ export function useAppData() {
       setUsersList(list);
     });
 
+    const familiesQuery = query(collection(db, "families"));
+    const unsubFamilies = onSnapshot(
+      familiesQuery,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...d.data() } as Family))
+          .sort((a, b) => b.createdAt - a.createdAt);
+        setFamilies(list);
+      },
+      (err) => console.error("Lỗi đọc families:", err)
+    );
+
     return () => {
       unsubTx();
       unsubEv();
       unsubNotif();
       unsubUsers();
+      unsubFamilies();
     };
   }, [user, isDemoMode]);
 
@@ -341,6 +358,8 @@ export function useAppData() {
       const newTx: Omit<Transaction, "id"> = {
         ...data,
         userId: user.uid,
+        createdByName: user.displayName,
+        ...(user.familyId ? { familyId: user.familyId } : {}),
         createdAt: Date.now(),
       };
 
@@ -369,6 +388,31 @@ export function useAppData() {
     [user, isDemoMode, sendNotification]
   );
 
+  const updateTransaction = useCallback(
+    async (
+      id: string,
+      data: Partial<Pick<Transaction, "type" | "amount" | "category" | "note" | "date">>
+    ) => {
+      if (!user) return;
+      const patch = {
+        ...data,
+        updatedBy: user.uid,
+        updatedByName: user.displayName,
+        updatedAt: Date.now(),
+      };
+      if (isDemoMode || !isFirebaseConfigured || !db) {
+        setTransactions((prev) => {
+          const next = prev.map((item) => (item.id === id ? { ...item, ...patch } : item));
+          localStorage.setItem(LS_TX, JSON.stringify(next));
+          return next;
+        });
+        return;
+      }
+      await updateDoc(doc(db, "transactions", id), patch);
+    },
+    [user, isDemoMode]
+  );
+
   const deleteTransaction = useCallback(
     async (id: string) => {
       if (isDemoMode || !isFirebaseConfigured || !db) {
@@ -390,6 +434,8 @@ export function useAppData() {
       const newEv: Omit<CalendarEvent, "id"> = {
         ...data,
         userId: user.uid,
+        createdByName: user.displayName,
+        ...(user.familyId ? { familyId: user.familyId } : {}),
         createdAt: Date.now(),
       };
 
@@ -415,6 +461,28 @@ export function useAppData() {
       });
     },
     [user, isDemoMode, sendNotification]
+  );
+
+  const updateCalendarEvent = useCallback(
+    async (id: string, data: Partial<Pick<CalendarEvent, "title" | "note" | "date">>) => {
+      if (!user) return;
+      const patch = {
+        ...data,
+        updatedBy: user.uid,
+        updatedByName: user.displayName,
+        updatedAt: Date.now(),
+      };
+      if (isDemoMode || !isFirebaseConfigured || !db) {
+        setEvents((prev) => {
+          const next = prev.map((item) => (item.id === id ? { ...item, ...patch } : item));
+          localStorage.setItem(LS_EVENTS, JSON.stringify(next));
+          return next;
+        });
+        return;
+      }
+      await updateDoc(doc(db, "calendar_events", id), patch);
+    },
+    [user, isDemoMode]
   );
 
   const deleteCalendarEvent = useCallback(
@@ -455,10 +523,13 @@ export function useAppData() {
     [user, isDemoMode]
   );
 
-  const showToast = useCallback((title: string, body: string) => {
-    setToastMessage({ title, body });
-    setTimeout(() => setToastMessage(null), 4500);
-  }, []);
+  const showToast = useCallback(
+    (title: string, body: string, variant: "info" | "success" | "error" = "info") => {
+      setToastMessage({ title, body, variant });
+      setTimeout(() => setToastMessage(null), 4500);
+    },
+    []
+  );
 
   const enableWebPush = useCallback(async (silent = false) => {
     if (typeof window === "undefined" || !("Notification" in window) || !("serviceWorker" in navigator)) {
@@ -594,16 +665,17 @@ export function useAppData() {
     }
   }, [user, isDemoMode, currentFcmToken, showToast]);
 
-  const callAdminUsersApi = useCallback(
+  const callAdminApi = useCallback(
     async (
+      endpoint: string,
       method: "POST" | "PATCH" | "DELETE",
       payload: Record<string, unknown>
-    ): Promise<{ ok: boolean; message: string }> => {
+    ): Promise<{ ok: boolean; message: string; data?: Record<string, unknown> }> => {
       try {
         const token = await getIdToken();
         if (!token) return { ok: false, message: "Phiên đăng nhập hết hạn. Vui lòng đăng nhập lại." };
 
-        const res = await fetch("/api/admin/users", {
+        const res = await fetch(endpoint, {
           method,
           headers: {
             "Content-Type": "application/json",
@@ -630,13 +702,90 @@ export function useAppData() {
           };
         }
 
-        return { ok: true, message: data.message || "Thao tác thành công." };
+        return { ok: true, message: data.message || "Thao tác thành công.", data };
       } catch (err: unknown) {
-        const message = err instanceof Error ? err.message : "Không thể kết nối tới API quản lý người dùng.";
+        const message = err instanceof Error ? err.message : "Không thể kết nối tới API.";
         return { ok: false, message };
       }
     },
     [getIdToken]
+  );
+
+  const callAdminUsersApi = useCallback(
+    (method: "POST" | "PATCH" | "DELETE", payload: Record<string, unknown>) =>
+      callAdminApi("/api/admin/users", method, payload),
+    [callAdminApi]
+  );
+
+  const createFamily = useCallback(
+    async (payload: { name: string; memberIds: string[] }) => {
+      if (isDemoMode || !isFirebaseConfigured) {
+        const fam: Family = {
+          id: `fam-${Date.now()}`,
+          name: payload.name.trim(),
+          memberIds: payload.memberIds,
+          createdBy: user?.uid || "demo",
+          createdByName: user?.displayName || "Super Admin",
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+        };
+        setFamilies((prev) => [fam, ...prev]);
+        setUsersList((prev) =>
+          prev.map((u) =>
+            payload.memberIds.includes(u.uid)
+              ? { ...u, familyId: fam.id, familyName: fam.name }
+              : u
+          )
+        );
+        return { ok: true, message: "Đã tạo gia đình (Chế độ Demo)." };
+      }
+      return callAdminApi("/api/admin/families", "POST", payload);
+    },
+    [isDemoMode, user, callAdminApi]
+  );
+
+  const updateFamily = useCallback(
+    async (payload: { id: string; name: string; memberIds: string[] }) => {
+      if (isDemoMode || !isFirebaseConfigured) {
+        setFamilies((prev) =>
+          prev.map((f) =>
+            f.id === payload.id
+              ? { ...f, name: payload.name.trim(), memberIds: payload.memberIds, updatedAt: Date.now() }
+              : f
+          )
+        );
+        setUsersList((prev) =>
+          prev.map((u) => {
+            if (payload.memberIds.includes(u.uid)) {
+              return { ...u, familyId: payload.id, familyName: payload.name.trim() };
+            }
+            if (u.familyId === payload.id) {
+              return { ...u, familyId: undefined, familyName: undefined };
+            }
+            return u;
+          })
+        );
+        return { ok: true, message: "Đã cập nhật gia đình (Chế độ Demo)." };
+      }
+      return callAdminApi("/api/admin/families", "PATCH", payload);
+    },
+    [isDemoMode, callAdminApi]
+  );
+
+  const deleteFamily = useCallback(
+    async (id: string) => {
+      if (isDemoMode || !isFirebaseConfigured) {
+        setFamilies((prev) => prev.filter((f) => f.id !== id));
+        setUsersList((prev) =>
+          prev.map((u) =>
+            u.familyId === id ? { ...u, familyId: undefined, familyName: undefined } : u
+          )
+        );
+        return { ok: true, message: "Đã xóa gia đình (Chế độ Demo)." };
+      }
+      return callAdminApi("/api/admin/families", "DELETE", { id });
+    },
+    [isDemoMode, callAdminApi]
   );
 
   const createManagedUser = useCallback(
@@ -731,13 +880,17 @@ export function useAppData() {
     events,
     notifications,
     usersList,
+    families,
     unreadCount,
     pushStatus,
     toastMessage,
+    showToast,
     dismissToast: () => setToastMessage(null),
     addTransaction,
+    updateTransaction,
     deleteTransaction,
     addCalendarEvent,
+    updateCalendarEvent,
     deleteCalendarEvent,
     sendNotification,
     markNotificationRead,
@@ -746,5 +899,8 @@ export function useAppData() {
     createManagedUser,
     updateManagedUser,
     deleteManagedUser,
+    createFamily,
+    updateFamily,
+    deleteFamily,
   };
 }

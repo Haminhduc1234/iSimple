@@ -3,6 +3,11 @@ export type TransactionType = "income" | "expense";
 export interface Transaction {
   id: string;
   userId: string;
+  familyId?: string;
+  createdByName?: string;
+  updatedBy?: string;
+  updatedByName?: string;
+  updatedAt?: number;
   type: TransactionType;
   amount: number;
   category: string;
@@ -14,6 +19,11 @@ export interface Transaction {
 export interface CalendarEvent {
   id: string;
   userId: string;
+  familyId?: string;
+  createdByName?: string;
+  updatedBy?: string;
+  updatedByName?: string;
+  updatedAt?: number;
   title: string;
   date: string; // YYYY-MM-DD (solar)
   isLunarRecurring?: boolean;
@@ -21,6 +31,16 @@ export interface CalendarEvent {
   lunarMonth?: number;
   note?: string;
   createdAt: number;
+}
+
+export interface Family {
+  id: string;
+  name: string;
+  memberIds: string[];
+  createdBy: string;
+  createdByName: string;
+  createdAt: number;
+  updatedAt: number;
 }
 
 export type NotificationPriority = "normal" | "important" | "urgent";
@@ -48,7 +68,10 @@ export interface UserProfile {
   displayName: string;
   photoURL?: string;
   fcmToken?: string;
+  fcmTokens?: string[];
   role?: UserRole;
+  familyId?: string;
+  familyName?: string;
   updatedAt: number;
 }
 

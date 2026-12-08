@@ -4,10 +4,16 @@ import React, { useEffect, useMemo, useState } from "react";
 import { convertSolar2Lunar, getLunarDateInfo, getWeekdayNameVi } from "@/lib/lunar";
 import { toISODateString } from "@/lib/format";
 import { CalendarEvent } from "@/types";
+import ActionMenu from "@/components/ActionMenu";
+import ConfirmModal from "@/components/ConfirmModal";
 
 interface LunarCalendarViewProps {
   events: CalendarEvent[];
   onAddEvent: (data: Omit<CalendarEvent, "id" | "userId" | "createdAt">) => Promise<void>;
+  onUpdateEvent: (
+    id: string,
+    data: Partial<Pick<CalendarEvent, "title" | "note" | "date">>
+  ) => Promise<void>;
   onDeleteEvent: (id: string) => Promise<void>;
 }
 
@@ -16,6 +22,7 @@ const WEEKDAYS = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
 export default function LunarCalendarView({
   events,
   onAddEvent,
+  onUpdateEvent,
   onDeleteEvent,
 }: LunarCalendarViewProps) {
   const today = new Date();
@@ -24,10 +31,12 @@ export default function LunarCalendarView({
   const [selectedDate, setSelectedDate] = useState<Date>(today);
   const [showEventModal, setShowEventModal] = useState(false);
 
-  // Form thêm sự kiện trong popup
+  // Form thêm / sửa sự kiện trong popup
+  const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [eventTitle, setEventTitle] = useState("");
   const [eventNote, setEventNote] = useState("");
   const [savingEvent, setSavingEvent] = useState(false);
+  const [confirmDeleteEvent, setConfirmDeleteEvent] = useState<CalendarEvent | null>(null);
 
   useEffect(() => {
     const handleEsc = (e: KeyboardEvent) => {
@@ -107,19 +116,41 @@ export default function LunarCalendarView({
 
   const handleSelectDay = (date: Date) => {
     setSelectedDate(date);
+    setEditingEventId(null);
+    setEventTitle("");
+    setEventNote("");
     setShowEventModal(true);
   };
 
-  const handleAddEvent = async (e: React.FormEvent) => {
+  const startEditEvent = (ev: CalendarEvent) => {
+    const [y, m, d] = ev.date.split("-").map(Number);
+    if (y && m && d) {
+      setSelectedDate(new Date(y, m - 1, d));
+    }
+    setEditingEventId(ev.id);
+    setEventTitle(ev.title);
+    setEventNote(ev.note || "");
+    setShowEventModal(true);
+  };
+
+  const handleAddOrUpdateEvent = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!eventTitle.trim()) return;
     setSavingEvent(true);
     try {
-      await onAddEvent({
-        title: eventTitle.trim(),
-        date: selectedISO,
-        note: eventNote.trim(),
-      });
+      if (editingEventId) {
+        await onUpdateEvent(editingEventId, {
+          title: eventTitle.trim(),
+          note: eventNote.trim(),
+        });
+        setEditingEventId(null);
+      } else {
+        await onAddEvent({
+          title: eventTitle.trim(),
+          date: selectedISO,
+          note: eventNote.trim(),
+        });
+      }
       setEventTitle("");
       setEventNote("");
     } finally {
@@ -243,18 +274,21 @@ export default function LunarCalendarView({
                 <div className="min-w-0">
                   <p className="font-bold text-sm text-slate-900 truncate">{ev.title}</p>
                   {ev.note && <p className="text-xs text-slate-500 truncate mt-0.5">{ev.note}</p>}
+                  {(ev.createdByName || ev.updatedByName) && (
+                    <p className="text-[11px] text-slate-400 truncate mt-0.5">
+                      {ev.createdByName ? `Tạo: ${ev.createdByName}` : ""}
+                      {ev.updatedByName ? ` · Sửa: ${ev.updatedByName}` : ""}
+                    </p>
+                  )}
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex items-center gap-1.5 shrink-0">
                   <span className="px-2.5 py-1 rounded-xl bg-brand-50 text-brand-700 text-xs font-bold">
                     {ev.date.split("-").reverse().join("/")}
                   </span>
-                  <button
-                    onClick={() => onDeleteEvent(ev.id)}
-                    className="p-2 rounded-xl text-slate-400 hover:text-lunar-600 hover:bg-lunar-50"
-                    title="Xóa sự kiện"
-                  >
-                    <i className="fi fi-rr-trash text-sm" />
-                  </button>
+                  <ActionMenu
+                    onEdit={() => startEditEvent(ev)}
+                    onDelete={() => setConfirmDeleteEvent(ev)}
+                  />
                 </div>
               </div>
             ))}
@@ -314,21 +348,40 @@ export default function LunarCalendarView({
                     <div className="min-w-0">
                       <p className="text-sm font-bold text-slate-900">{ev.title}</p>
                       {ev.note && <p className="text-xs text-slate-600 mt-0.5">{ev.note}</p>}
+                      {(ev.createdByName || ev.updatedByName) && (
+                        <p className="text-[11px] text-slate-400 mt-0.5">
+                          {ev.createdByName ? `Tạo: ${ev.createdByName}` : ""}
+                          {ev.updatedByName ? ` · Sửa: ${ev.updatedByName}` : ""}
+                        </p>
+                      )}
                     </div>
-                    <button
-                      onClick={() => onDeleteEvent(ev.id)}
-                      className="text-slate-400 hover:text-lunar-600 p-1.5"
-                      title="Xóa sự kiện"
-                    >
-                      <i className="fi fi-rr-trash text-sm" />
-                    </button>
+                    <ActionMenu
+                      onEdit={() => startEditEvent(ev)}
+                      onDelete={() => setConfirmDeleteEvent(ev)}
+                    />
                   </div>
                 ))}
               </div>
             )}
 
-            {/* Form tạo sự kiện mới */}
-            <form onSubmit={handleAddEvent} className="space-y-3 pt-1">
+            {/* Form tạo / sửa sự kiện */}
+            <form onSubmit={handleAddOrUpdateEvent} className="space-y-3 pt-1">
+              {editingEventId && (
+                <div className="flex items-center justify-between text-xs font-semibold text-brand-700">
+                  <span>Đang sửa sự kiện</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingEventId(null);
+                      setEventTitle("");
+                      setEventNote("");
+                    }}
+                    className="text-slate-500 hover:text-slate-800"
+                  >
+                    Hủy sửa
+                  </button>
+                </div>
+              )}
               <input
                 type="text"
                 required
@@ -346,13 +399,36 @@ export default function LunarCalendarView({
                 className="app-input"
               />
               <button type="submit" disabled={savingEvent} className="app-btn-primary">
-                <i className="fi fi-rr-plus text-sm" />
-                <span>{savingEvent ? "Đang lưu..." : "Tạo sự kiện"}</span>
+                <i className={`fi ${editingEventId ? "fi-rr-check" : "fi-rr-plus"} text-sm`} />
+                <span>
+                  {savingEvent
+                    ? "Đang lưu..."
+                    : editingEventId
+                    ? "Cập nhật sự kiện"
+                    : "Tạo sự kiện"}
+                </span>
               </button>
             </form>
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        open={Boolean(confirmDeleteEvent)}
+        title="Xác nhận xóa sự kiện"
+        message={
+          confirmDeleteEvent
+            ? `Bạn có chắc muốn xóa sự kiện "${confirmDeleteEvent.title}"?`
+            : ""
+        }
+        onCancel={() => setConfirmDeleteEvent(null)}
+        onConfirm={async () => {
+          if (confirmDeleteEvent) {
+            await onDeleteEvent(confirmDeleteEvent.id);
+            setConfirmDeleteEvent(null);
+          }
+        }}
+      />
     </div>
   );
 }

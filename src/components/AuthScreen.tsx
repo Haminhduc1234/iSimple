@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { isFirebaseConfigured } from "@/lib/firebase";
+import AppLogo from "@/components/AppLogo";
 
 export default function AuthScreen() {
   const { signInWithGoogle, signInWithEmail, registerWithEmail, enterDemoMode } = useAuth();
@@ -35,11 +36,9 @@ export default function AuthScreen() {
     <div className="min-h-screen flex items-center justify-center bg-slate-100 p-4">
       <div className="w-full max-w-md app-card p-6 sm:p-8">
         <div className="flex flex-col items-center text-center mb-6">
-          <div className="w-14 h-14 rounded-2xl bg-brand-600 text-white flex items-center justify-center shadow-md mb-3">
-            <i className="fi fi-sr-sparkles text-2xl" />
-          </div>
-          <h1 className="text-2xl font-bold text-slate-900">iSimple</h1>
-          <p className="text-sm text-slate-500 mt-1">Lịch Âm Dương · Thu Chi · Thông báo</p>
+          <AppLogo size="lg" />
+          <h1 className="text-2xl font-bold text-slate-900 mt-3">iSimple</h1>
+          <p className="text-sm text-slate-500 mt-1">Gia đình · Lịch Âm Dương · Thu Chi</p>
         </div>
 
         {!isFirebaseConfigured && (

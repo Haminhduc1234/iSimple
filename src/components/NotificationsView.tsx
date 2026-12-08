@@ -19,6 +19,7 @@ interface NotificationsViewProps {
     priority: NotificationPriority;
   }) => Promise<{ ok: boolean; message: string }>;
   onMarkRead: (id: string) => Promise<void>;
+  onNotify?: (title: string, body: string, variant?: "info" | "success" | "error") => void;
 }
 
 const PRIORITY_BADGE: Record<NotificationPriority, { label: string; classes: string }> = {
@@ -35,6 +36,7 @@ export default function NotificationsView({
   onDisablePush,
   onSendNotification,
   onMarkRead,
+  onNotify,
 }: NotificationsViewProps) {
   const { user } = useAuth();
   const isAdminOrSuper = user?.role === "super_admin" || user?.role === "admin";
@@ -43,18 +45,19 @@ export default function NotificationsView({
   const [targetUserId, setTargetUserId] = useState("all");
   const [priority, setPriority] = useState<NotificationPriority>("normal");
   const [sending, setSending] = useState(false);
-  const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
   const handleTogglePush = async () => {
-    const res = pushStatus === "enabled" ? await onDisablePush() : await onEnablePush();
-    setStatusMsg(res.message);
+    if (pushStatus === "enabled") {
+      await onDisablePush();
+    } else {
+      await onEnablePush();
+    }
   };
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim() || !body.trim()) return;
     setSending(true);
-    setStatusMsg(null);
     try {
       const targetUser = usersList.find((u) => u.uid === targetUserId);
       const res = await onSendNotification({
@@ -65,7 +68,11 @@ export default function NotificationsView({
           targetUserId === "all" ? "Tất cả người dùng" : targetUser?.displayName || "Người dùng",
         priority,
       });
-      setStatusMsg(res.message);
+      onNotify?.(
+        res.ok ? "Đã gửi thông báo" : "Lỗi gửi thông báo",
+        res.message,
+        res.ok ? "success" : "error"
+      );
       setTitle("");
       setBody("");
     } finally {
@@ -109,18 +116,6 @@ export default function NotificationsView({
           </button>
         </div>
       </div>
-
-      {statusMsg && (
-        <div className="p-3.5 rounded-2xl bg-brand-50 border border-brand-200 text-brand-800 text-xs sm:text-sm font-medium flex items-center justify-between gap-3">
-          <span className="flex items-center gap-2">
-            <i className="fi fi-sr-info text-brand-600" />
-            {statusMsg}
-          </span>
-          <button onClick={() => setStatusMsg(null)} className="text-brand-600 hover:text-brand-800">
-            <i className="fi fi-rr-cross-small text-lg" />
-          </button>
-        </div>
-      )}
 
       <div className={`grid grid-cols-1 ${isAdminOrSuper ? "lg:grid-cols-3" : ""} gap-5`}>
         {/* Form Bắn thông báo (chỉ Super Admin / Admin) */}

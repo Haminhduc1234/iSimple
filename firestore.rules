@@ -1,25 +1,42 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Giao dịch thu chi cá nhân: chỉ chủ sở hữu được đọc/ghi
+    function currentUserFamilyId() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.familyId;
+    }
+
+    function canAccessFamilyOrOwn(data) {
+      return request.auth != null && (
+        data.userId == request.auth.uid ||
+        (data.familyId != null && data.familyId == currentUserFamilyId())
+      );
+    }
+
+    // Giao dịch thu chi: cá nhân hoặc chung trong cùng Gia đình
     match /transactions/{docId} {
-      allow read, update, delete: if request.auth != null && resource.data.userId == request.auth.uid;
+      allow read, update, delete: if canAccessFamilyOrOwn(resource.data);
       allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
     }
 
-    // Ghi chú / sự kiện lịch âm dương cá nhân
+    // Sự kiện lịch âm dương: cá nhân hoặc chung trong cùng Gia đình
     match /calendar_events/{docId} {
-      allow read, update, delete: if request.auth != null && resource.data.userId == request.auth.uid;
+      allow read, update, delete: if canAccessFamilyOrOwn(resource.data);
       allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
     }
 
-    // Hồ sơ người dùng và FCM token (người dùng không thể tự nâng quyền role thành admin)
+    // Danh sách gia đình (chỉ Super Admin ghi qua Server API)
+    match /families/{familyId} {
+      allow read: if request.auth != null;
+      allow write: if false;
+    }
+
+    // Hồ sơ người dùng và FCM token (người dùng không thể tự nâng quyền role/familyId)
     match /users/{userId} {
       allow read: if request.auth != null;
       allow create: if request.auth != null && request.auth.uid == userId
         && (!('role' in request.resource.data) || request.resource.data.role == 'member');
       allow update: if request.auth != null && request.auth.uid == userId
-        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['role']));
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'familyId', 'familyName']));
     }
 
     // Thông báo gửi tới user hoặc toàn hệ thống

@@ -5,6 +5,7 @@ import { useAuth } from "@/context/AuthContext";
 import { isFirebaseConfigured } from "@/lib/firebase";
 import { formatTimeAgo } from "@/lib/format";
 import { AppNotification } from "@/types";
+import AppLogo from "@/components/AppLogo";
 
 export type AppTab = "dashboard" | "calendar" | "expenses" | "notifications" | "settings";
 
@@ -23,12 +24,13 @@ interface AppShellProps {
 const NAV_ITEMS: {
   id: AppTab;
   label: string;
+  mobileLabel?: string;
   icon: string;
   activeIcon: string;
   adminOnly?: boolean;
 }[] = [
   { id: "dashboard", label: "Tổng quan", icon: "fi-rr-apps", activeIcon: "fi-sr-apps" },
-  { id: "calendar", label: "Lịch Âm Dương", icon: "fi-rr-calendar", activeIcon: "fi-sr-calendar" },
+  { id: "calendar", label: "Lịch Âm Dương", mobileLabel: "Lịch", icon: "fi-rr-calendar", activeIcon: "fi-sr-calendar" },
   { id: "expenses", label: "Thu Chi", icon: "fi-rr-wallet", activeIcon: "fi-sr-wallet" },
   { id: "notifications", label: "Thông báo", icon: "fi-rr-bell", activeIcon: "fi-sr-bell", adminOnly: true },
   { id: "settings", label: "Cài đặt", icon: "fi-rr-settings", activeIcon: "fi-sr-settings", adminOnly: true },
@@ -83,14 +85,21 @@ export default function AppShell({
 
   const visibleNavItems = NAV_ITEMS.filter((item) => !item.adminOnly || isAdminOrSuper);
 
+  // Sắp xếp để "Thu Chi" luôn nằm chính giữa thanh menu mobile (dù có 3 hay 5 mục)
+  const mobileNavItems = isAdminOrSuper
+    ? visibleNavItems
+    : [
+        visibleNavItems.find((i) => i.id === "dashboard")!,
+        visibleNavItems.find((i) => i.id === "expenses")!,
+        visibleNavItems.find((i) => i.id === "calendar")!,
+      ];
+
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-slate-100">
       {/* Desktop Sidebar */}
       <aside className="hidden md:flex md:w-64 lg:w-72 md:flex-col md:fixed md:inset-y-0 bg-white border-r border-slate-200 z-30">
         <div className="flex items-center gap-3 px-6 h-16 border-b border-slate-100">
-          <div className="w-9 h-9 rounded-xl bg-brand-600 text-white flex items-center justify-center shadow-sm">
-            <i className="fi fi-sr-sparkles text-lg" />
-          </div>
+          <AppLogo size="md" />
           <h1 className="font-bold text-slate-900 text-lg leading-tight">iSimple</h1>
         </div>
 
@@ -147,9 +156,7 @@ export default function AppShell({
         {/* Top Bar (Desktop + Mobile): Chuông Thông Báo cạnh Avatar User */}
         <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between">
           <div className="flex items-center gap-2.5 md:hidden">
-            <div className="w-8 h-8 rounded-xl bg-brand-600 text-white flex items-center justify-center">
-              <i className="fi fi-sr-sparkles text-base" />
-            </div>
+            <AppLogo size="sm" />
             <span className="font-bold text-slate-900 text-base">iSimple</span>
             {isDemoMode && (
               <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
@@ -323,30 +330,72 @@ export default function AppShell({
         </main>
       </div>
 
-      {/* Mobile Bottom Navigation */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 px-2 py-2 flex items-center justify-around shadow-[0_-4px_20px_rgba(15,23,42,0.06)]">
-        {visibleNavItems.map((item) => {
-          const isActive = activeTab === item.id;
-          return (
-            <button
-              key={item.id}
-              onClick={() => onTabChange(item.id)}
-              className={`relative flex flex-col items-center justify-center gap-1 min-h-[52px] min-w-[60px] px-2.5 py-1.5 rounded-2xl transition-colors active:scale-95 ${
-                isActive ? "bg-brand-50 text-brand-700" : "text-slate-500"
-              }`}
-            >
-              <div className="relative">
-                <i className={`fi ${isActive ? item.activeIcon : item.icon} text-xl`} />
-                {item.id === "notifications" && unreadCount > 0 && (
-                  <span className="absolute -top-1.5 -right-2.5 min-w-[18px] h-[18px] px-1 flex items-center justify-center text-[10px] font-bold rounded-full bg-lunar-500 text-white">
-                    {unreadCount > 9 ? "9+" : unreadCount}
+      {/* Mobile Bottom Navigation - Floating Pill Dock hiện đại, Thu Chi nổi bật chính giữa */}
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 px-3 pb-3 pt-2 pointer-events-none">
+        <div
+          className={`pointer-events-auto mx-auto max-w-md h-[66px] rounded-[28px] bg-white/95 backdrop-blur-xl border border-slate-200/90 shadow-[0_10px_30px_-5px_rgba(15,23,42,0.14)] px-2 grid ${
+            isAdminOrSuper ? "grid-cols-5" : "grid-cols-3"
+          } items-center`}
+        >
+          {mobileNavItems.map((item) => {
+            const isActive = activeTab === item.id;
+            const isCenterExpenses = item.id === "expenses";
+
+            if (isCenterExpenses) {
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => onTabChange(item.id)}
+                  className="flex flex-col items-center justify-center -mt-6 active:scale-95 transition-transform"
+                >
+                  <div
+                    className={`w-[54px] h-[54px] rounded-full flex items-center justify-center ring-[5px] ring-slate-100 transition-all ${
+                      isActive
+                        ? "bg-gradient-to-tr from-brand-700 via-brand-600 to-indigo-600 text-white shadow-[0_8px_20px_rgba(37,99,235,0.45)] scale-105"
+                        : "bg-gradient-to-tr from-brand-600 via-brand-500 to-indigo-500 text-white shadow-[0_6px_16px_rgba(37,99,235,0.35)]"
+                    }`}
+                  >
+                    <i className={`fi ${isActive ? item.activeIcon : item.icon} text-xl`} />
+                  </div>
+                  <span
+                    className={`mt-1 text-[11px] font-bold leading-none ${
+                      isActive ? "text-brand-700" : "text-slate-700"
+                    }`}
+                  >
+                    {item.mobileLabel || item.label}
                   </span>
-                )}
-              </div>
-              <span className="text-[11px] font-semibold leading-none">{item.label}</span>
-            </button>
-          );
-        })}
+                </button>
+              );
+            }
+
+            return (
+              <button
+                key={item.id}
+                onClick={() => onTabChange(item.id)}
+                className={`relative flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-2xl transition-colors active:scale-95 ${
+                  isActive ? "text-brand-600" : "text-slate-400 hover:text-slate-600"
+                }`}
+              >
+                <div className="relative flex items-center justify-center">
+                  <i className={`fi ${isActive ? item.activeIcon : item.icon} text-lg`} />
+                  {item.id === "notifications" && unreadCount > 0 && (
+                    <span className="absolute -top-1.5 -right-2 min-w-[16px] h-[16px] px-1 flex items-center justify-center text-[9px] font-bold rounded-full bg-lunar-500 text-white">
+                      {unreadCount > 9 ? "9+" : unreadCount}
+                    </span>
+                  )}
+                </div>
+                <span
+                  className={`text-[10px] leading-none truncate max-w-full ${
+                    isActive ? "font-bold text-brand-700" : "font-medium"
+                  }`}
+                >
+                  {item.mobileLabel || item.label}
+                </span>
+                {isActive && <span className="w-1 h-1 rounded-full bg-brand-600" />}
+              </button>
+            );
+          })}
+        </div>
       </nav>
     </div>
   );

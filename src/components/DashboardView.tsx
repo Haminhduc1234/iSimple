@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo } from "react";
+import { useAuth } from "@/context/AuthContext";
 import { convertSolar2Lunar, getWeekdayNameVi } from "@/lib/lunar";
 import { formatShortVND, formatVND, toISODateString } from "@/lib/format";
 import { CalendarEvent, Transaction } from "@/types";
@@ -17,6 +18,7 @@ export default function DashboardView({
   events,
   onNavigate,
 }: DashboardViewProps) {
+  const { user } = useAuth();
   const today = new Date();
   const todayISO = toISODateString(today);
 
@@ -123,10 +125,15 @@ export default function DashboardView({
           className="cursor-pointer lg:col-span-2 app-card p-5"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <div>
+            <div className="flex items-center gap-2">
               <h3 className="font-bold text-slate-900 text-sm sm:text-base">
                 Biểu đồ Thu / Chi (7 ngày)
               </h3>
+              {user?.familyName && (
+                <span className="px-2.5 py-0.5 rounded-full bg-brand-50 text-brand-700 text-[11px] font-semibold">
+                  {user.familyName}
+                </span>
+              )}
             </div>
             <div className="flex items-center gap-4 text-xs font-semibold">
               <span className="flex items-center gap-1.5 text-emerald-700">
