@@ -162,14 +162,17 @@ export default function ExpenseTrackerView({
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        {/* Cột trái: Form thêm mới & Biểu đồ danh mục */}
-        <div className="space-y-5">
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">
+        {/* Cột trái: Form thêm mới & Biểu đồ danh mục (rộng hơn phần lịch sử trên desktop) */}
+        <div className="lg:col-span-3 space-y-5">
           <form
             onSubmit={handleSubmit}
-            className="app-card p-5 space-y-4"
+            className="relative overflow-hidden app-card bg-gradient-to-tr from-brand-50/50 via-white to-sky-50/50 p-5 space-y-4"
           >
-            <div className="flex items-center justify-between">
+            <div className="pointer-events-none absolute -left-10 -bottom-10 w-40 h-40 rounded-full bg-sky-400/15" />
+            <div className="pointer-events-none absolute right-6 -top-8 w-24 h-24 rounded-full border border-brand-200/50" />
+            <div className="pointer-events-none absolute right-4 bottom-16 w-10 h-10 rounded-2xl rotate-12 bg-indigo-300/15" />
+            <div className="relative z-10 !mt-0 flex items-center justify-between">
               <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
                 <i className={`fi ${editingTxId ? "fi-rr-edit" : "fi-rr-add"} text-brand-600`} />
                 <span>{editingTxId ? "Sửa giao dịch" : "Thêm giao dịch"}</span>
@@ -196,7 +199,7 @@ export default function ExpenseTrackerView({
                     : "text-slate-600 hover:text-slate-900"
                 }`}
               >
-                Chi (-)
+                Chi
               </button>
               <button
                 type="button"
@@ -207,7 +210,7 @@ export default function ExpenseTrackerView({
                     : "text-slate-600 hover:text-slate-900"
                 }`}
               >
-                Thu (+)
+                Thu
               </button>
             </div>
 
@@ -226,7 +229,7 @@ export default function ExpenseTrackerView({
 
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1.5">Danh mục</label>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="flex overflow-x-auto gap-2 pb-1 -mx-1 px-1 sm:grid sm:grid-cols-3 sm:overflow-visible sm:pb-0 sm:mx-0 sm:px-0">
                 {categories.map((cat) => {
                   const selected = category === cat.name;
                   return (
@@ -234,14 +237,14 @@ export default function ExpenseTrackerView({
                       key={cat.name}
                       type="button"
                       onClick={() => setCategory(cat.name)}
-                      className={`min-h-[60px] p-2 rounded-2xl border text-xs flex flex-col items-center justify-center gap-1.5 transition-all active:scale-95 ${
+                      className={`shrink-0 min-h-[44px] px-3.5 py-2 rounded-2xl border text-xs sm:text-sm flex items-center justify-center gap-2 whitespace-nowrap transition-all active:scale-95 ${
                         selected
-                          ? "border-brand-600 bg-brand-50 text-brand-700 font-bold"
-                          : "border-slate-200 bg-slate-50/70 text-slate-600 hover:bg-slate-100"
+                          ? "border-brand-600 bg-brand-50 text-brand-700 font-bold shadow-xs"
+                          : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
                       }`}
                     >
-                      <i className={`fi ${cat.icon} text-lg`} />
-                      <span className="truncate w-full text-center text-xs">{cat.name}</span>
+                      <i className={`fi ${cat.icon} text-base`} />
+                      <span>{cat.name}</span>
                     </button>
                   );
                 })}
@@ -282,8 +285,10 @@ export default function ExpenseTrackerView({
 
           {/* Top chi tiêu theo danh mục */}
           {summary.topCategories.length > 0 && (
-            <div className="app-card p-5">
-              <h4 className="font-semibold text-slate-900 text-sm mb-4 flex items-center gap-2">
+            <div className="relative overflow-hidden app-card bg-gradient-to-bl from-rose-50/55 via-white to-amber-50/45 p-5">
+              <div className="pointer-events-none absolute -left-8 -top-8 w-28 h-28 rounded-full bg-rose-400/15" />
+              <div className="pointer-events-none absolute right-4 -bottom-6 w-20 h-20 rounded-2xl rotate-45 bg-amber-300/15" />
+              <h4 className="relative z-10 font-semibold text-slate-900 text-sm mb-4 flex items-center gap-2">
                 <i className="fi fi-rr-chart-pie-alt text-brand-600" />
                 <span>Cơ cấu chi tiêu tháng</span>
               </h4>
@@ -313,8 +318,10 @@ export default function ExpenseTrackerView({
         </div>
 
         {/* Cột phải: Danh sách giao dịch theo ngày */}
-        <div className="lg:col-span-2 app-card p-5 sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+        <div className="relative overflow-hidden lg:col-span-2 app-card bg-gradient-to-br from-emerald-50/40 via-white to-teal-50/45 p-5 sm:p-6">
+          <div className="pointer-events-none absolute -right-10 -bottom-10 w-40 h-40 rounded-full bg-teal-400/15" />
+          <div className="pointer-events-none absolute left-1/3 -top-8 w-24 h-24 rounded-full border border-emerald-200/50" />
+          <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 mb-5">
             <h3 className="font-bold text-slate-900 text-base">
               Lịch sử giao dịch ({filteredTransactions.length})
             </h3>

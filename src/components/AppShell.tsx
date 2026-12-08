@@ -6,6 +6,7 @@ import { isFirebaseConfigured } from "@/lib/firebase";
 import { formatTimeAgo } from "@/lib/format";
 import { AppNotification } from "@/types";
 import AppLogo from "@/components/AppLogo";
+import ConfirmModal from "@/components/ConfirmModal";
 
 export type AppTab = "dashboard" | "calendar" | "expenses" | "notifications" | "settings";
 
@@ -18,6 +19,7 @@ interface AppShellProps {
   onEnablePush: () => Promise<{ ok: boolean; message: string }>;
   onDisablePush: () => Promise<{ ok: boolean; message: string }>;
   onMarkRead: (id: string) => Promise<void>;
+  onDeleteNotification: (id: string) => Promise<void>;
   children: React.ReactNode;
 }
 
@@ -45,6 +47,7 @@ export default function AppShell({
   onEnablePush,
   onDisablePush,
   onMarkRead,
+  onDeleteNotification,
   children,
 }: AppShellProps) {
   const { user, isDemoMode, signOut } = useAuth();
@@ -53,15 +56,20 @@ export default function AppShell({
   const [showNotifBox, setShowNotifBox] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [togglingPush, setTogglingPush] = useState(false);
+  const [confirmDeleteNotif, setConfirmDeleteNotif] = useState<AppNotification | null>(null);
 
   const headerActionsRef = useRef<HTMLDivElement>(null);
 
   // Đóng popover thông báo & profile menu khi click ra ngoài
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent | TouchEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest?.('[data-confirm-modal="true"]')) {
+        return;
+      }
       if (
         headerActionsRef.current &&
-        !headerActionsRef.current.contains(e.target as Node)
+        !headerActionsRef.current.contains(target as Node)
       ) {
         setShowNotifBox(false);
         setShowProfileMenu(false);
@@ -211,9 +219,12 @@ export default function AppShell({
 
             {/* Popover Box Thông báo ngay cạnh nút Chuông */}
             {showNotifBox && (
-              <div className="absolute right-0 top-12 w-[calc(100vw-2rem)] sm:w-96 bg-white rounded-3xl shadow-xl border border-slate-200 z-50 overflow-hidden">
-                <div className="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2 bg-slate-50/80">
+              <div className="animate-popover absolute right-0 top-12 w-[calc(100vw-2rem)] sm:w-[400px] bg-slate-100/95 backdrop-blur-xl rounded-3xl shadow-[0_20px_50px_-12px_rgba(15,23,42,0.28)] border border-slate-200/90 ring-1 ring-slate-900/5 z-50 overflow-hidden">
+                <div className="px-4 py-3.5 border-b border-slate-200/80 flex items-center justify-between gap-2 bg-white">
                   <div className="flex items-center gap-2">
+                    <div className="w-7 h-7 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center">
+                      <i className="fi fi-sr-bell text-sm" />
+                    </div>
                     <span className="font-bold text-slate-900 text-sm">Thông báo</span>
                     {unreadCount > 0 && (
                       <span className="px-2 py-0.5 rounded-full bg-lunar-100 text-lunar-700 text-[11px] font-bold">
@@ -269,33 +280,61 @@ export default function AppShell({
                   </button>
                 </div>
 
-                <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
+                <div className="max-h-96 overflow-y-auto p-3 space-y-2.5">
                   {notifications.length === 0 ? (
-                    <div className="py-10 text-center text-slate-400 text-sm">
+                    <div className="py-10 text-center text-slate-400 text-sm bg-white rounded-2xl border border-slate-200/70">
+                      <i className="fi fi-rr-bell-slash text-2xl mb-1.5 block text-slate-300" />
                       Chưa có thông báo nào.
                     </div>
                   ) : (
                     notifications.slice(0, 15).map((n) => {
                       const isRead = user ? n.readBy.includes(user.uid) : true;
+                      const iconColors =
+                        n.priority === "urgent"
+                          ? "bg-rose-100 text-rose-600"
+                          : n.priority === "important"
+                          ? "bg-amber-100 text-amber-700"
+                          : "bg-brand-100 text-brand-600";
                       return (
                         <div
                           key={n.id}
                           onClick={() => !isRead && onMarkRead(n.id)}
-                          className={`p-3.5 cursor-pointer transition-colors ${
-                            isRead ? "bg-white hover:bg-slate-50" : "bg-brand-50/50 hover:bg-brand-50"
+                          className={`p-3.5 rounded-2xl border cursor-pointer transition-all flex items-start gap-3 ${
+                            isRead
+                              ? "bg-white/90 border-slate-200/80 hover:bg-white"
+                              : "bg-white border-brand-300 border-l-4 border-l-brand-600 shadow-sm hover:shadow-md"
                           }`}
                         >
-                          <div className="flex items-center justify-between gap-2 mb-1">
-                            <span className="text-[11px] font-semibold text-brand-600 truncate flex items-center gap-1.5">
-                              {!isRead && <span className="w-2 h-2 rounded-full bg-brand-600 shrink-0" />}
-                              {n.senderName}
-                            </span>
-                            <span className="text-[11px] text-slate-400 shrink-0">
-                              {formatTimeAgo(n.createdAt)}
-                            </span>
+                          <div
+                            className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${iconColors}`}
+                          >
+                            <i className="fi fi-sr-bell-ring text-sm" />
                           </div>
-                          <p className="text-sm font-bold text-slate-900 line-clamp-1">{n.title}</p>
-                          <p className="text-xs text-slate-600 mt-0.5 line-clamp-2">{n.body}</p>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-2 mb-0.5">
+                              <span className="text-[11px] font-semibold text-brand-600 truncate flex items-center gap-1.5">
+                                {!isRead && <span className="w-2 h-2 rounded-full bg-brand-600 shrink-0" />}
+                                {n.senderName}
+                              </span>
+                              <span className="text-[11px] text-slate-400 shrink-0">
+                                {formatTimeAgo(n.createdAt)}
+                              </span>
+                            </div>
+                            <p className="text-sm font-bold text-slate-900 line-clamp-1">{n.title}</p>
+                            <p className="text-xs text-slate-600 mt-0.5 line-clamp-2 leading-relaxed">{n.body}</p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setConfirmDeleteNotif(n);
+                            }}
+                            className="p-1.5 rounded-xl text-slate-400 hover:text-lunar-600 hover:bg-lunar-50 shrink-0 self-start transition-colors"
+                            title="Xóa thông báo"
+                            aria-label="Xóa thông báo"
+                          >
+                            <i className="fi fi-rr-trash text-xs" />
+                          </button>
                         </div>
                       );
                     })
@@ -397,6 +436,23 @@ export default function AppShell({
           })}
         </div>
       </nav>
+
+      <ConfirmModal
+        open={Boolean(confirmDeleteNotif)}
+        title="Xác nhận xóa thông báo"
+        message={
+          confirmDeleteNotif
+            ? `Bạn có chắc muốn xóa thông báo "${confirmDeleteNotif.title}"?`
+            : ""
+        }
+        onCancel={() => setConfirmDeleteNotif(null)}
+        onConfirm={async () => {
+          if (confirmDeleteNotif) {
+            await onDeleteNotification(confirmDeleteNotif.id);
+            setConfirmDeleteNotif(null);
+          }
+        }}
+      />
     </div>
   );
 }

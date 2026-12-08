@@ -6,7 +6,7 @@ import { isFirebaseConfigured } from "@/lib/firebase";
 import AppLogo from "@/components/AppLogo";
 
 export default function AuthScreen() {
-  const { signInWithGoogle, signInWithEmail, registerWithEmail, enterDemoMode } = useAuth();
+  const { signInWithEmail, registerWithEmail } = useAuth();
   const [isRegister, setIsRegister] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -33,8 +33,8 @@ export default function AuthScreen() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-100 p-4">
-      <div className="w-full max-w-md app-card p-6 sm:p-8">
+    <div className="min-h-[100dvh] flex items-center justify-center bg-slate-100 p-4">
+      <div className="w-full max-w-md app-card p-6 sm:p-8 my-auto">
         <div className="flex flex-col items-center text-center mb-6">
           <AppLogo size="lg" />
           <h1 className="text-2xl font-bold text-slate-900 mt-3">iSimple</h1>
@@ -42,12 +42,8 @@ export default function AuthScreen() {
         </div>
 
         {!isFirebaseConfigured && (
-          <div className="mb-5 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-xs leading-relaxed">
-            <div className="font-semibold flex items-center gap-1.5 mb-1">
-              <i className="fi fi-rr-info text-sm" />
-              <span>Chưa cấu hình biến môi trường Firebase</span>
-            </div>
-            Bạn có thể nhấn <strong>Dùng thử ngay (Chế độ Demo)</strong> để trải nghiệm đầy đủ giao diện và dữ liệu lưu trên trình duyệt.
+          <div className="mb-4 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-xs leading-relaxed">
+            Chưa cấu hình biến môi trường Firebase trong <code className="font-semibold">.env.local</code>.
           </div>
         )}
 
@@ -107,21 +103,6 @@ export default function AuthScreen() {
               {submitting ? "Đang xử lý..." : isRegister ? "Tạo tài khoản" : "Đăng nhập"}
             </button>
 
-            <div className="relative my-4 flex items-center justify-center">
-              <div className="border-t border-slate-200 w-full" />
-              <span className="bg-white px-3 text-xs text-slate-400">hoặc</span>
-              <div className="border-t border-slate-200 w-full" />
-            </div>
-
-            <button
-              type="button"
-              onClick={signInWithGoogle}
-              className="app-btn-secondary w-full"
-            >
-              <i className="fi fi-rr-globe text-lg text-brand-600" />
-              <span>Tiếp tục với Google</span>
-            </button>
-
             <p className="text-center text-xs text-slate-500 pt-1">
               {isRegister ? "Đã có tài khoản?" : "Chưa có tài khoản?"}{" "}
               <button
@@ -134,17 +115,6 @@ export default function AuthScreen() {
             </p>
           </form>
         )}
-
-        <div className="mt-4 pt-4 border-t border-slate-100">
-          <button
-            type="button"
-            onClick={() => enterDemoMode("Người dùng Demo")}
-            className="w-full min-h-[48px] py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 active:scale-[0.98] text-white font-semibold text-base flex items-center justify-center gap-2 transition-all"
-          >
-            <i className="fi fi-rr-play text-sm" />
-            <span>Dùng thử (Demo)</span>
-          </button>
-        </div>
       </div>
     </div>
   );

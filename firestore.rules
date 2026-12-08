@@ -24,6 +24,12 @@ service cloud.firestore {
       allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
     }
 
+    // Chấm công ngày nghỉ & giờ tăng ca OT cá nhân
+    match /work_logs/{docId} {
+      allow read, update, delete: if request.auth != null && resource.data.userId == request.auth.uid;
+      allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
+    }
+
     // Danh sách gia đình (chỉ Super Admin ghi qua Server API)
     match /families/{familyId} {
       allow read: if request.auth != null;
@@ -47,9 +53,10 @@ service cloud.firestore {
         resource.data.senderId == request.auth.uid
       );
       allow create: if request.auth != null;
-      allow update: if request.auth != null && (
+      allow update, delete: if request.auth != null && (
         resource.data.targetUserId == request.auth.uid ||
-        resource.data.targetUserId == 'all'
+        resource.data.targetUserId == 'all' ||
+        resource.data.senderId == request.auth.uid
       );
     }
   }

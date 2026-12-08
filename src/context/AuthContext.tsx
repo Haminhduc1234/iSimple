@@ -55,16 +55,21 @@ function mapFirebaseUser(
   fbUser: User,
   role: UserRole = "member",
   familyId?: string,
-  familyName?: string
+  familyName?: string,
+  baseSalary?: number,
+  displayName?: string,
+  email?: string
 ): UserProfile {
+  const resolvedEmail = email || fbUser.email || "";
   return {
     uid: fbUser.uid,
-    email: fbUser.email || "",
-    displayName: fbUser.displayName || fbUser.email?.split("@")[0] || "Người dùng",
+    email: resolvedEmail,
+    displayName: displayName || fbUser.displayName || resolvedEmail.split("@")[0] || "Người dùng",
     photoURL: fbUser.photoURL || undefined,
     role,
     familyId,
     familyName,
+    baseSalary,
     updatedAt: Date.now(),
   };
 }
@@ -132,7 +137,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               fbUser,
               resolvedRole,
               existingData?.familyId || undefined,
-              existingData?.familyName || undefined
+              existingData?.familyName || undefined,
+              typeof existingData?.baseSalary === "number" ? existingData.baseSalary : undefined,
+              existingData?.displayName || undefined,
+              existingData?.email || undefined
             );
             setUser(profile);
             setIsDemoMode(false);
@@ -164,7 +172,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                   fbUser,
                   nextRole,
                   d.familyId || undefined,
-                  d.familyName || undefined
+                  d.familyName || undefined,
+                  typeof d.baseSalary === "number" ? d.baseSalary : undefined,
+                  d.displayName || undefined,
+                  d.email || undefined
                 )
               );
             });

@@ -33,6 +33,15 @@ export interface CalendarEvent {
   createdAt: number;
 }
 
+export interface WorkLog {
+  id: string;
+  userId: string;
+  date: string; // YYYY-MM-DD
+  isDayOff: boolean;
+  otHours: number;
+  updatedAt: number;
+}
+
 export interface Family {
   id: string;
   name: string;
@@ -55,6 +64,7 @@ export interface AppNotification {
   targetUserName?: string;
   priority: NotificationPriority;
   readBy: string[];
+  deletedBy?: string[];
   createdAt: number;
   pushSent?: boolean;
   pushResult?: string;
@@ -72,6 +82,7 @@ export interface UserProfile {
   role?: UserRole;
   familyId?: string;
   familyName?: string;
+  baseSalary?: number;
   updatedAt: number;
 }
 

@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { formatTimeAgo } from "@/lib/format";
 import { AppNotification, NotificationPriority, UserProfile } from "@/types";
+import ConfirmModal from "@/components/ConfirmModal";
 
 interface NotificationsViewProps {
   notifications: AppNotification[];
@@ -19,6 +20,7 @@ interface NotificationsViewProps {
     priority: NotificationPriority;
   }) => Promise<{ ok: boolean; message: string }>;
   onMarkRead: (id: string) => Promise<void>;
+  onDeleteNotification: (id: string) => Promise<void>;
   onNotify?: (title: string, body: string, variant?: "info" | "success" | "error") => void;
 }
 
@@ -36,6 +38,7 @@ export default function NotificationsView({
   onDisablePush,
   onSendNotification,
   onMarkRead,
+  onDeleteNotification,
   onNotify,
 }: NotificationsViewProps) {
   const { user } = useAuth();
@@ -45,6 +48,7 @@ export default function NotificationsView({
   const [targetUserId, setTargetUserId] = useState("all");
   const [priority, setPriority] = useState<NotificationPriority>("normal");
   const [sending, setSending] = useState(false);
+  const [confirmDeleteNotif, setConfirmDeleteNotif] = useState<AppNotification | null>(null);
 
   const handleTogglePush = async () => {
     if (pushStatus === "enabled") {
@@ -122,9 +126,11 @@ export default function NotificationsView({
         {isAdminOrSuper && (
           <form
             onSubmit={handleSend}
-            className="app-card p-5 space-y-4 h-fit"
+            className="relative overflow-hidden app-card bg-gradient-to-tr from-violet-50/45 via-white to-brand-50/50 p-5 space-y-4 h-fit"
           >
-          <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
+            <div className="pointer-events-none absolute -left-8 -bottom-8 w-32 h-32 rounded-full bg-violet-400/15" />
+            <div className="pointer-events-none absolute right-4 top-4 w-10 h-10 rounded-2xl rotate-12 bg-brand-300/20" />
+            <h3 className="relative z-10 !mt-0 font-bold text-slate-900 text-base flex items-center gap-2">
             <i className="fi fi-rr-paper-plane text-brand-600" />
             <span>Bắn thông báo</span>
           </h3>
@@ -201,8 +207,10 @@ export default function NotificationsView({
         )}
 
         {/* Danh sách thông báo đã nhận / đã gửi */}
-        <div className={`${isAdminOrSuper ? "lg:col-span-2" : ""} app-card p-5 sm:p-6`}>
-          <h3 className="font-bold text-slate-900 text-base mb-4">
+        <div className={`relative overflow-hidden ${isAdminOrSuper ? "lg:col-span-2" : ""} app-card bg-gradient-to-bl from-sky-50/45 via-white to-indigo-50/40 p-5 sm:p-6`}>
+          <div className="pointer-events-none absolute -right-10 -bottom-10 w-36 h-36 rounded-full bg-sky-400/15" />
+          <div className="pointer-events-none absolute left-1/2 -top-8 w-20 h-20 rounded-full border border-indigo-200/50" />
+          <h3 className="relative z-10 font-bold text-slate-900 text-base mb-4">
             Hộp thư thông báo ({notifications.length})
           </h3>
 
@@ -237,7 +245,20 @@ export default function NotificationsView({
                           {n.targetUserId === "all" ? "Tất cả" : n.targetUserName || "Bạn"}
                         </span>
                       </div>
-                      <span className="text-xs text-slate-400">{formatTimeAgo(n.createdAt)}</span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs text-slate-400">{formatTimeAgo(n.createdAt)}</span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setConfirmDeleteNotif(n);
+                          }}
+                          className="p-1.5 rounded-xl text-slate-400 hover:text-lunar-600 hover:bg-lunar-50 transition-colors"
+                          title="Xóa thông báo"
+                        >
+                          <i className="fi fi-rr-trash text-sm" />
+                        </button>
+                      </div>
                     </div>
 
                     <h4 className="font-bold text-slate-900 text-sm sm:text-base">{n.title}</h4>
@@ -257,6 +278,23 @@ export default function NotificationsView({
           )}
         </div>
       </div>
+
+      <ConfirmModal
+        open={Boolean(confirmDeleteNotif)}
+        title="Xác nhận xóa thông báo"
+        message={
+          confirmDeleteNotif
+            ? `Bạn có chắc muốn xóa thông báo "${confirmDeleteNotif.title}"?`
+            : ""
+        }
+        onCancel={() => setConfirmDeleteNotif(null)}
+        onConfirm={async () => {
+          if (confirmDeleteNotif) {
+            await onDeleteNotification(confirmDeleteNotif.id);
+            setConfirmDeleteNotif(null);
+          }
+        }}
+      />
     </div>
   );
 }

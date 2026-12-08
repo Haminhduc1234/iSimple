@@ -244,7 +244,8 @@ export default function SettingsView({
     <div className="space-y-5">
       {/* Trạng thái hệ thống */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="bg-white rounded-3xl p-4 border border-slate-200/80 shadow-soft flex items-center justify-between">
+        <div className="relative overflow-hidden rounded-3xl p-4 border border-emerald-200/80 bg-gradient-to-br from-white via-white to-emerald-50/70 shadow-soft flex items-center justify-between">
+          <div className="pointer-events-none absolute -left-6 -top-6 w-20 h-20 rounded-full bg-emerald-400/15" />
           <div>
             <p className="text-xs text-slate-500">Chế độ chạy</p>
             <p className="text-sm font-bold text-slate-900 mt-0.5">
@@ -262,7 +263,8 @@ export default function SettingsView({
           </span>
         </div>
 
-        <div className="bg-white rounded-3xl p-4 border border-slate-200/80 shadow-soft flex items-center justify-between">
+        <div className="relative overflow-hidden rounded-3xl p-4 border border-purple-200/80 bg-gradient-to-tr from-purple-50/70 via-white to-pink-50/50 shadow-soft flex items-center justify-between">
+          <div className="pointer-events-none absolute left-1/2 -bottom-6 w-16 h-16 rounded-2xl rotate-12 bg-purple-400/15" />
           <div>
             <p className="text-xs text-slate-500">Quyền hiện tại của bạn</p>
             <p className="text-sm font-bold text-slate-900 mt-0.5">{user?.email}</p>
@@ -276,7 +278,8 @@ export default function SettingsView({
           </span>
         </div>
 
-        <div className="bg-white rounded-3xl p-4 border border-slate-200/80 shadow-soft flex items-center justify-between">
+        <div className="relative overflow-hidden rounded-3xl p-4 border border-sky-200/80 bg-gradient-to-bl from-sky-50/70 via-white to-brand-50/70 shadow-soft flex items-center justify-between">
+          <div className="pointer-events-none absolute -right-5 -top-5 w-20 h-20 rounded-full border-2 border-sky-300/35" />
           <div>
             <p className="text-xs text-slate-500">Nhận thông báo (Push)</p>
             <p className="text-sm font-bold text-slate-900 mt-0.5">
@@ -303,8 +306,10 @@ export default function SettingsView({
       </div>
 
       {/* Danh sách tài khoản + Nút mở Popup tạo tài khoản */}
-      <div className="app-card p-5 sm:p-6 space-y-4">
-        <div className="flex items-center justify-between gap-3">
+      <div className="relative overflow-hidden app-card bg-gradient-to-tr from-sky-50/40 via-white to-brand-50/40 p-5 sm:p-6 space-y-4">
+        <div className="pointer-events-none absolute -left-10 -bottom-10 w-36 h-36 rounded-full bg-sky-400/15" />
+        <div className="pointer-events-none absolute right-24 -top-6 w-16 h-16 rounded-2xl rotate-12 border border-brand-200/40" />
+        <div className="relative z-10 !mt-0 flex items-center justify-between gap-3">
           <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
             <i className="fi fi-rr-users-alt text-brand-600" />
             <span>Tài khoản ({usersList.length})</span>
@@ -439,8 +444,10 @@ export default function SettingsView({
 
       {/* Danh sách gia đình + Nút mở Popup tạo gia đình (Chỉ Super Admin) */}
       {isSuperAdmin && (
-        <div className="app-card p-5 sm:p-6 space-y-4">
-          <div className="flex items-center justify-between gap-3">
+        <div className="relative overflow-hidden app-card bg-gradient-to-bl from-amber-50/40 via-white to-purple-50/40 p-5 sm:p-6 space-y-4">
+          <div className="pointer-events-none absolute -right-10 -bottom-10 w-36 h-36 rounded-full bg-purple-400/15" />
+          <div className="pointer-events-none absolute left-10 -top-8 w-24 h-24 rounded-full bg-amber-300/15" />
+          <div className="relative z-10 !mt-0 flex items-center justify-between gap-3">
             <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
               <i className="fi fi-rr-home text-brand-600" />
               <span>Gia đình ({families.length})</span>
@@ -569,7 +576,7 @@ export default function SettingsView({
       {showCreateUserModal && (
         <div
           onClick={() => setShowCreateUserModal(false)}
-          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 !mt-0 z-[90] bg-slate-900/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -656,7 +663,7 @@ export default function SettingsView({
       {showCreateFamilyModal && isSuperAdmin && (
         <div
           onClick={() => setShowCreateFamilyModal(false)}
-          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 !mt-0 z-[90] bg-slate-900/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}

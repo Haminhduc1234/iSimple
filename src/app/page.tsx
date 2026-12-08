@@ -21,6 +21,7 @@ export default function HomePage() {
     notifications,
     usersList,
     families,
+    workLogs,
     unreadCount,
     pushStatus,
     toastMessage,
@@ -34,6 +35,7 @@ export default function HomePage() {
     deleteCalendarEvent,
     sendNotification,
     markNotificationRead,
+    deleteNotification,
     enableWebPush,
     disableWebPush,
     createManagedUser,
@@ -42,6 +44,7 @@ export default function HomePage() {
     createFamily,
     updateFamily,
     deleteFamily,
+    saveWorkLog,
   } = useAppData();
 
   if (loading) {
@@ -71,6 +74,7 @@ export default function HomePage() {
       onEnablePush={enableWebPush}
       onDisablePush={disableWebPush}
       onMarkRead={markNotificationRead}
+      onDeleteNotification={deleteNotification}
     >
       {/* Toast thông báo nổi */}
       {toastMessage && (
@@ -120,6 +124,7 @@ export default function HomePage() {
         <DashboardView
           transactions={transactions}
           events={events}
+          workLogs={workLogs}
           onNavigate={setActiveTab}
         />
       )}
@@ -127,9 +132,12 @@ export default function HomePage() {
       {activeTab === "calendar" && (
         <LunarCalendarView
           events={events}
+          workLogs={workLogs}
           onAddEvent={addCalendarEvent}
           onUpdateEvent={updateCalendarEvent}
           onDeleteEvent={deleteCalendarEvent}
+          onSaveWorkLog={saveWorkLog}
+          onNotify={showToast}
         />
       )}
 
@@ -151,6 +159,7 @@ export default function HomePage() {
           onDisablePush={disableWebPush}
           onSendNotification={sendNotification}
           onMarkRead={markNotificationRead}
+          onDeleteNotification={deleteNotification}
           onNotify={showToast}
         />
       )}

@@ -27,11 +27,14 @@ import {
   Transaction,
   UserProfile,
   UserRole,
+  WorkLog,
 } from "@/types";
 
 const LS_TX = "isimple_demo_transactions";
 const LS_EVENTS = "isimple_demo_events";
 const LS_NOTIFS = "isimple_demo_notifications";
+const LS_WORKLOGS = "isimple_demo_worklogs";
+const LS_BASE_SALARY = "isimple_demo_base_salary";
 
 function getInitialDemoTransactions(uid: string): Transaction[] {
   const today = toISODateString(new Date());
@@ -106,6 +109,8 @@ export function useAppData() {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [usersList, setUsersList] = useState<UserProfile[]>([]);
   const [families, setFamilies] = useState<Family[]>([]);
+  const [workLogs, setWorkLogs] = useState<WorkLog[]>([]);
+  const [baseSalary, setBaseSalary] = useState<number>(0);
   const [pushStatus, setPushStatus] = useState<"idle" | "enabled" | "denied" | "unsupported">("idle");
   const [currentFcmToken, setCurrentFcmToken] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<{
@@ -174,6 +179,15 @@ export function useAppData() {
         setNotifications(initNotifs);
       }
 
+      const savedWorkLogs = localStorage.getItem(LS_WORKLOGS);
+      if (savedWorkLogs) {
+        setWorkLogs(JSON.parse(savedWorkLogs));
+      }
+      const savedSalary = localStorage.getItem(LS_BASE_SALARY);
+      if (savedSalary) {
+        setBaseSalary(Number(savedSalary) || 0);
+      }
+
       setUsersList([
         user,
         {
@@ -230,6 +244,7 @@ export function useAppData() {
     const unsubNotif = onSnapshot(notifQuery, (snap) => {
       const list = snap.docs
         .map((d) => ({ id: d.id, ...d.data() } as AppNotification))
+        .filter((n) => !n.deletedBy?.includes(user.uid))
         .sort((a, b) => b.createdAt - a.createdAt);
       setNotifications(list);
     });
@@ -252,12 +267,30 @@ export function useAppData() {
       (err) => console.error("Lỗi đọc families:", err)
     );
 
+    if (typeof user.baseSalary === "number") {
+      setBaseSalary(user.baseSalary);
+    }
+
+    const workLogsQuery = query(
+      collection(db, "work_logs"),
+      where("userId", "==", user.uid)
+    );
+    const unsubWorkLogs = onSnapshot(
+      workLogsQuery,
+      (snap) => {
+        const list = snap.docs.map((d) => ({ id: d.id, ...d.data() } as WorkLog));
+        setWorkLogs(list);
+      },
+      (err) => console.error("Lỗi đọc work_logs:", err)
+    );
+
     return () => {
       unsubTx();
       unsubEv();
       unsubNotif();
       unsubUsers();
       unsubFamilies();
+      unsubWorkLogs();
     };
   }, [user, isDemoMode]);
 
@@ -519,6 +552,23 @@ export function useAppData() {
       await updateDoc(doc(db, "notifications", id), {
         readBy: arrayUnion(user.uid),
       });
+    },
+    [user, isDemoMode]
+  );
+
+  const deleteNotification = useCallback(
+    async (id: string) => {
+      if (!user) return;
+      if (isDemoMode || !isFirebaseConfigured || !db) {
+        setNotifications((prev) => {
+          const next = prev.filter((n) => n.id !== id);
+          localStorage.setItem(LS_NOTIFS, JSON.stringify(next));
+          return next;
+        });
+        return;
+      }
+
+      await deleteDoc(doc(db, "notifications", id));
     },
     [user, isDemoMode]
   );
@@ -867,6 +917,77 @@ export function useAppData() {
     }
   }, [pushStatus, currentFcmToken, user, isDemoMode, enableWebPush]);
 
+  const saveWorkLog = useCallback(
+    async (payload: { date: string; isDayOff: boolean; otHours: number }) => {
+      if (!user) return;
+      const docId = `${user.uid}_${payload.date}`;
+      const cleanHours = Math.max(0, Number(payload.otHours) || 0);
+
+      if (isDemoMode || !isFirebaseConfigured || !db) {
+        setWorkLogs((prev) => {
+          const filtered = prev.filter((w) => w.date !== payload.date);
+          const next =
+            !payload.isDayOff && cleanHours <= 0
+              ? filtered
+              : [
+                  ...filtered,
+                  {
+                    id: docId,
+                    userId: user.uid,
+                    date: payload.date,
+                    isDayOff: payload.isDayOff,
+                    otHours: cleanHours,
+                    updatedAt: Date.now(),
+                  },
+                ];
+          localStorage.setItem(LS_WORKLOGS, JSON.stringify(next));
+          return next;
+        });
+        return;
+      }
+
+      if (!payload.isDayOff && cleanHours <= 0) {
+        await deleteDoc(doc(db, "work_logs", docId)).catch(() => {});
+        return;
+      }
+
+      await setDoc(
+        doc(db, "work_logs", docId),
+        {
+          id: docId,
+          userId: user.uid,
+          date: payload.date,
+          isDayOff: payload.isDayOff,
+          otHours: cleanHours,
+          updatedAt: Date.now(),
+        },
+        { merge: true }
+      );
+    },
+    [user, isDemoMode]
+  );
+
+  const saveBaseSalary = useCallback(
+    async (salary: number) => {
+      const cleanSalary = Math.max(0, Math.round(salary));
+      setBaseSalary(cleanSalary);
+
+      if (!user || isDemoMode || !isFirebaseConfigured || !db) {
+        if (typeof window !== "undefined") {
+          localStorage.setItem(LS_BASE_SALARY, String(cleanSalary));
+        }
+        return;
+      }
+
+      await setDoc(
+        doc(db, "users", user.uid),
+        { baseSalary: cleanSalary, updatedAt: Date.now() },
+        { merge: true }
+      );
+    },
+    [user, isDemoMode]
+  );
+
   const unreadCount = user
     ? notifications.filter(
         (n) =>
@@ -881,6 +1002,8 @@ export function useAppData() {
     notifications,
     usersList,
     families,
+    workLogs,
+    baseSalary,
     unreadCount,
     pushStatus,
     toastMessage,
@@ -894,6 +1017,7 @@ export function useAppData() {
     deleteCalendarEvent,
     sendNotification,
     markNotificationRead,
+    deleteNotification,
     enableWebPush,
     disableWebPush,
     createManagedUser,
@@ -902,5 +1026,7 @@ export function useAppData() {
     createFamily,
     updateFamily,
     deleteFamily,
+    saveWorkLog,
+    saveBaseSalary,
   };
 }
