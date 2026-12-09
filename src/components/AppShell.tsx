@@ -7,6 +7,8 @@ import { formatTimeAgo } from "@/lib/format";
 import { AppNotification } from "@/types";
 import AppLogo from "@/components/AppLogo";
 import ConfirmModal from "@/components/ConfirmModal";
+import LoadingState from "@/components/LoadingState";
+import NotificationDetailModal from "@/components/NotificationDetailModal";
 
 export type AppTab = "dashboard" | "calendar" | "expenses" | "notifications" | "settings";
 
@@ -15,6 +17,7 @@ interface AppShellProps {
   onTabChange: (tab: AppTab) => void;
   unreadCount: number;
   notifications: AppNotification[];
+  loadingNotifs?: boolean;
   pushStatus: "idle" | "enabled" | "denied" | "unsupported";
   onEnablePush: () => Promise<{ ok: boolean; message: string }>;
   onDisablePush: () => Promise<{ ok: boolean; message: string }>;
@@ -43,6 +46,7 @@ export default function AppShell({
   onTabChange,
   unreadCount,
   notifications,
+  loadingNotifs = false,
   pushStatus,
   onEnablePush,
   onDisablePush,
@@ -57,6 +61,7 @@ export default function AppShell({
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [togglingPush, setTogglingPush] = useState(false);
   const [confirmDeleteNotif, setConfirmDeleteNotif] = useState<AppNotification | null>(null);
+  const [detailNotif, setDetailNotif] = useState<AppNotification | null>(null);
 
   const headerActionsRef = useRef<HTMLDivElement>(null);
 
@@ -281,7 +286,11 @@ export default function AppShell({
                 </div>
 
                 <div className="max-h-96 overflow-y-auto p-3 space-y-2.5">
-                  {notifications.length === 0 ? (
+                  {loadingNotifs ? (
+                    <div className="bg-white rounded-2xl border border-slate-200/70">
+                      <LoadingState compact label="Đang tải thông báo..." />
+                    </div>
+                  ) : notifications.length === 0 ? (
                     <div className="py-10 text-center text-slate-400 text-sm bg-white rounded-2xl border border-slate-200/70">
                       <i className="fi fi-rr-bell-slash text-2xl mb-1.5 block text-slate-300" />
                       Chưa có thông báo nào.
@@ -298,7 +307,10 @@ export default function AppShell({
                       return (
                         <div
                           key={n.id}
-                          onClick={() => !isRead && onMarkRead(n.id)}
+                          onClick={() => {
+                            if (!isRead) onMarkRead(n.id);
+                            setDetailNotif(n);
+                          }}
                           className={`p-3.5 rounded-2xl border cursor-pointer transition-all flex items-start gap-3 ${
                             isRead
                               ? "bg-white/90 border-slate-200/80 hover:bg-white"
@@ -440,6 +452,11 @@ export default function AppShell({
           })}
         </div>
       </nav>
+
+      <NotificationDetailModal
+        notification={detailNotif}
+        onClose={() => setDetailNotif(null)}
+      />
 
       <ConfirmModal
         open={Boolean(confirmDeleteNotif)}

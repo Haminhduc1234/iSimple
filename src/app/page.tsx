@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { useAuth } from "@/context/AuthContext";
 import { useAppData } from "@/hooks/useAppData";
@@ -8,6 +8,8 @@ import AppShell, { AppTab } from "@/components/AppShell";
 import AuthScreen from "@/components/AuthScreen";
 import DashboardView from "@/components/DashboardView";
 import AppLogo from "@/components/AppLogo";
+import NotificationDetailModal from "@/components/NotificationDetailModal";
+import { AppNotification } from "@/types";
 
 const LunarCalendarView = dynamic(() => import("@/components/LunarCalendarView"), {
   ssr: false,
@@ -25,6 +27,47 @@ const SettingsView = dynamic(() => import("@/components/SettingsView"), {
 export default function HomePage() {
   const { user, loading } = useAuth();
   const [activeTab, setActiveTab] = useState<AppTab>("dashboard");
+  const [openedPushNotif, setOpenedPushNotif] = useState<Pick<
+    AppNotification,
+    "title" | "body" | "senderName" | "targetUserId" | "targetUserName" | "priority" | "createdAt"
+  > | null>(null);
+
+  // Mở popup chi tiết khi click vào thông báo đẩy từ PWA (qua URL query hoặc Service Worker postMessage)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const params = new URLSearchParams(window.location.search);
+    const notifTitle = params.get("notifTitle");
+    const notifBody = params.get("notifBody");
+    if (notifTitle) {
+      setOpenedPushNotif({
+        title: notifTitle,
+        body: notifBody || "",
+        senderName: "Thông báo PWA",
+        targetUserId: "all",
+        priority: "normal",
+        createdAt: Date.now(),
+      });
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+
+    if ("serviceWorker" in navigator) {
+      const handler = (event: MessageEvent) => {
+        if (event.data?.type === "OPEN_NOTIFICATION") {
+          setOpenedPushNotif({
+            title: event.data.title || "Thông báo mới",
+            body: event.data.body || "",
+            senderName: "Thông báo PWA",
+            targetUserId: "all",
+            priority: "normal",
+            createdAt: event.data.createdAt || Date.now(),
+          });
+        }
+      };
+      navigator.serviceWorker.addEventListener("message", handler);
+      return () => navigator.serviceWorker.removeEventListener("message", handler);
+    }
+  }, []);
   const {
     transactions,
     events,
@@ -32,6 +75,7 @@ export default function HomePage() {
     usersList,
     families,
     workLogs,
+    loadingStates,
     unreadCount,
     pushStatus,
     toastMessage,
@@ -102,16 +146,28 @@ export default function HomePage() {
       onTabChange={setActiveTab}
       unreadCount={unreadCount}
       notifications={notifications}
+      loadingNotifs={loadingStates.notifications}
       pushStatus={pushStatus}
       onEnablePush={enableWebPush}
       onDisablePush={disableWebPush}
       onMarkRead={markNotificationRead}
       onDeleteNotification={deleteNotification}
     >
-      {/* Toast thông báo nổi */}
+      {/* Toast thông báo nổi (click để xem chi tiết) */}
       {toastMessage && (
         <div
-          className={`fixed top-4 right-4 left-4 sm:left-auto sm:w-96 z-50 rounded-2xl p-4 shadow-xl border flex items-start gap-3 ${
+          onClick={() => {
+            setOpenedPushNotif({
+              title: toastMessage.title,
+              body: toastMessage.body,
+              senderName: "Hệ thống",
+              targetUserId: "all",
+              priority: toastMessage.variant === "error" ? "urgent" : "normal",
+              createdAt: Date.now(),
+            });
+            dismissToast();
+          }}
+          className={`cursor-pointer fixed top-4 right-4 left-4 sm:left-auto sm:w-96 z-50 rounded-2xl p-4 shadow-xl border flex items-start gap-3 ${
             toastMessage.variant === "error"
               ? "bg-rose-950 text-white border-rose-700"
               : toastMessage.variant === "success"
@@ -143,7 +199,10 @@ export default function HomePage() {
             <p className="text-xs text-white/80 mt-0.5 line-clamp-3">{toastMessage.body}</p>
           </div>
           <button
-            onClick={dismissToast}
+            onClick={(e) => {
+              e.stopPropagation();
+              dismissToast();
+            }}
             className="text-white/60 hover:text-white p-1"
             aria-label="Đóng thông báo"
           >
@@ -157,6 +216,9 @@ export default function HomePage() {
           transactions={transactions}
           events={events}
           workLogs={workLogs}
+          loadingTx={loadingStates.transactions}
+          loadingEvents={loadingStates.events}
+          loadingWorkLogs={loadingStates.workLogs}
           onNavigate={setActiveTab}
         />
       )}
@@ -165,6 +227,8 @@ export default function HomePage() {
         <LunarCalendarView
           events={events}
           workLogs={workLogs}
+          loadingEvents={loadingStates.events}
+          loadingWorkLogs={loadingStates.workLogs}
           onAddEvent={addCalendarEvent}
           onUpdateEvent={updateCalendarEvent}
           onDeleteEvent={deleteCalendarEvent}
@@ -176,6 +240,7 @@ export default function HomePage() {
       {activeTab === "expenses" && (
         <ExpenseTrackerView
           transactions={transactions}
+          loadingTx={loadingStates.transactions}
           onAddTransaction={addTransaction}
           onUpdateTransaction={updateTransaction}
           onDeleteTransaction={deleteTransaction}
@@ -186,6 +251,7 @@ export default function HomePage() {
         <NotificationsView
           notifications={notifications}
           usersList={usersList}
+          loadingNotifs={loadingStates.notifications}
           pushStatus={pushStatus}
           onEnablePush={enableWebPush}
           onDisablePush={disableWebPush}
@@ -200,6 +266,8 @@ export default function HomePage() {
         <SettingsView
           usersList={usersList}
           families={families}
+          loadingUsers={loadingStates.users}
+          loadingFamilies={loadingStates.families}
           pushStatus={pushStatus}
           onEnablePush={enableWebPush}
           onDisablePush={disableWebPush}
@@ -212,6 +280,10 @@ export default function HomePage() {
           onNotify={showToast}
         />
       )}
+      <NotificationDetailModal
+        notification={openedPushNotif}
+        onClose={() => setOpenedPushNotif(null)}
+      />
     </AppShell>
   );
 }

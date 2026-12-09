@@ -2,14 +2,17 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { convertSolar2Lunar, getLunarDateInfo, getWeekdayNameVi } from "@/lib/lunar";
-import { formatShortVND, formatVND, toISODateString } from "@/lib/format";
+import { formatVND, toISODateString } from "@/lib/format";
 import { CalendarEvent, WorkLog } from "@/types";
 import ActionMenu from "@/components/ActionMenu";
 import ConfirmModal from "@/components/ConfirmModal";
+import LoadingState from "@/components/LoadingState";
 
 interface LunarCalendarViewProps {
   events: CalendarEvent[];
   workLogs: WorkLog[];
+  loadingEvents?: boolean;
+  loadingWorkLogs?: boolean;
   onAddEvent: (data: Omit<CalendarEvent, "id" | "userId" | "createdAt">) => Promise<void>;
   onUpdateEvent: (
     id: string,
@@ -25,6 +28,8 @@ const WEEKDAYS = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
 export default function LunarCalendarView({
   events,
   workLogs,
+  loadingEvents = false,
+  loadingWorkLogs = false,
   onAddEvent,
   onUpdateEvent,
   onDeleteEvent,
@@ -49,7 +54,8 @@ export default function LunarCalendarView({
   const [modalOtHours, setModalOtHours] = useState("");
   const [savingWorkLog, setSavingWorkLog] = useState(false);
 
-  // Input Lương cơ bản (chỉ nhập để xem nhanh, mặc định ẩn dạng ***, không lưu DB)
+  // Popup & Input Lương cơ bản (chỉ nhập để xem nhanh, mặc định ẩn dạng ***, không lưu DB)
+  const [showSalaryModal, setShowSalaryModal] = useState(false);
   const [showSalary, setShowSalary] = useState(false);
   const [salaryInput, setSalaryInput] = useState("");
   const baseSalary = useMemo(
@@ -59,7 +65,10 @@ export default function LunarCalendarView({
 
   useEffect(() => {
     const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setShowEventModal(false);
+      if (e.key === "Escape") {
+        setShowEventModal(false);
+        setShowSalaryModal(false);
+      }
     };
     document.addEventListener("keydown", handleEsc);
     return () => document.removeEventListener("keydown", handleEsc);
@@ -432,100 +441,54 @@ export default function LunarCalendarView({
         </div>
       </div>
 
-      {/* Khối Nhập Lương cơ bản & Biểu đồ Tăng ca / Lương OT bên dưới lịch */}
-      <div className="relative overflow-hidden app-card bg-gradient-to-br from-emerald-50/50 via-white to-teal-50/50 p-5 sm:p-6 space-y-5">
+      {/* Biểu đồ OT theo ngày trong tháng (nút Tính lương OT mở popup) */}
+      <div className="relative overflow-hidden app-card bg-gradient-to-br from-emerald-50/50 via-white to-teal-50/50 p-4 sm:p-6 space-y-4">
         <div className="pointer-events-none absolute -right-10 -top-10 w-36 h-36 rounded-full bg-emerald-400/15" />
         <div className="pointer-events-none absolute -left-8 -bottom-8 w-28 h-28 rounded-full bg-teal-400/15" />
 
-        <div className="relative z-10 !mt-0 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div>
-            <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
+        <div className="relative z-10 !mt-0 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <h3 className="font-bold text-slate-900 text-sm sm:text-base flex items-center gap-2">
               <i className="fi fi-rr-clock text-emerald-600" />
-              <span>Tăng ca & Lương OT (Tháng {viewMonth + 1})</span>
+              <span>Biểu đồ OT (Tháng {viewMonth + 1})</span>
             </h3>
-          </div>
-
-          <div className="relative w-full sm:w-64">
-            <input
-              type={showSalary ? "text" : "password"}
-              inputMode="numeric"
-              value={salaryInput}
-              onChange={handleSalaryChange}
-              placeholder="Nhập lương cơ bản (***)"
-              className="app-input !min-h-[44px] !py-2 !pr-11 font-bold"
-            />
-            <button
-              type="button"
-              onClick={() => setShowSalary((prev) => !prev)}
-              className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700 flex items-center justify-center"
-              aria-label={showSalary ? "Ẩn lương cơ bản" : "Hiện lương cơ bản"}
-              title={showSalary ? "Ẩn lương cơ bản" : "Hiện lương cơ bản"}
-            >
-              <i className={`fi ${showSalary ? "fi-rr-eye-crossed" : "fi-rr-eye"} text-base`} />
-            </button>
-          </div>
-        </div>
-
-        {/* 4 ô chỉ số OT */}
-        <div className="relative z-10 grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="p-3.5 rounded-2xl bg-white/90 border border-slate-200/80">
-            <p className="text-[11px] font-semibold text-slate-500 uppercase">Ngày làm thực tế</p>
-            <p className="text-lg sm:text-xl font-bold text-slate-900 mt-1">
-              {otStats.actualWorkDays} ngày
-            </p>
-            <p className="text-[11px] text-slate-400 mt-0.5">
-              Trừ {otStats.dayOffCount} ngày nghỉ
-            </p>
-          </div>
-
-          <div className="p-3.5 rounded-2xl bg-white/90 border border-slate-200/80">
-            <p className="text-[11px] font-semibold text-slate-500 uppercase">Lương 1 giờ</p>
-            <p className="text-lg sm:text-xl font-bold text-brand-700 mt-1">
-              {formatVND(Math.round(otStats.hourlyRate))}
-            </p>
-          </div>
-
-          <div className="p-3.5 rounded-2xl bg-white/90 border border-slate-200/80">
-            <p className="text-[11px] font-semibold text-slate-500 uppercase">Tổng giờ OT</p>
-            <p className="text-lg sm:text-xl font-bold text-emerald-700 mt-1">
-              {otStats.totalEffectiveOtHours} giờ
-            </p>
-          </div>
-
-          <div className="p-3.5 rounded-2xl bg-emerald-600 text-white shadow-sm">
-            <p className="text-[11px] font-semibold text-emerald-100 uppercase">Tổng lương OT</p>
-            <p className="text-lg sm:text-xl font-extrabold mt-1">
-              {formatVND(Math.round(otStats.totalOtPay))}
-            </p>
-          </div>
-        </div>
-
-        {/* Biểu đồ Tăng ca & Lương OT */}
-        <div className="relative z-10 p-4 rounded-2xl bg-white/90 border border-slate-200/80">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <span className="text-xs font-bold text-slate-700">
-              Biểu đồ OT theo ngày trong tháng
+            <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[11px] font-bold">
+              Tổng: {otStats.totalEffectiveOtHours}h
             </span>
-            <div className="flex items-center gap-3 text-[11px] font-semibold">
-              <span className="flex items-center gap-1 text-emerald-700">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-                Ngày thường
-              </span>
-              <span className="flex items-center gap-1 text-amber-700">
-                <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
-                Ngày nghỉ
-              </span>
-            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowSalaryModal(true)}
+            className="min-h-[40px] px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5 shadow-sm transition-all"
+          >
+            <i className="fi fi-rr-calculator text-xs sm:text-sm" />
+            <span>Tính lương OT</span>
+          </button>
+        </div>
+
+        {/* Biểu đồ cột OT theo từng ngày */}
+        <div className="relative z-10 p-3.5 sm:p-4 rounded-2xl bg-white/90 border border-slate-200/80">
+          <div className="flex items-center justify-end gap-3 text-[11px] font-semibold mb-1">
+            <span className="flex items-center gap-1 text-emerald-700">
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+              Ngày thường
+            </span>
+            <span className="flex items-center gap-1 text-amber-700">
+              <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
+              Ngày nghỉ
+            </span>
           </div>
 
           <div className="overflow-x-auto pb-2 -mx-1 px-1">
-            <div className="flex items-end gap-2 min-w-max pt-5">
+            {loadingWorkLogs ? (
+              <LoadingState compact label="Đang tải dữ liệu OT..." />
+            ) : (
+            <div className="flex items-end gap-2 min-w-max pt-4">
               {otStats.allMonthDays.map((item) => {
                 const heightPct =
                   item.rawHours <= 0
                     ? 0
-                    : baseSalary > 0
-                    ? Math.max(14, Math.round((item.pay / otStats.maxPay) * 100))
                     : Math.max(14, Math.round((item.effectiveHours / otStats.maxHours) * 100));
 
                 return (
@@ -535,20 +498,14 @@ export default function LunarCalendarView({
                     onClick={() => handleSelectDay(new Date(viewYear, viewMonth, item.day))}
                     title={
                       item.rawHours > 0
-                        ? `Ngày ${item.day}/${viewMonth + 1}: ${item.rawHours}h OT${
-                            baseSalary > 0 ? ` (${formatVND(Math.round(item.pay))})` : ""
-                          }`
+                        ? `Ngày ${item.day}/${viewMonth + 1}: ${item.rawHours}h OT`
                         : `Ngày ${item.day}/${viewMonth + 1}${item.isDayOff ? " (Nghỉ)" : ""}`
                     }
                     className="w-8 sm:w-9 flex flex-col items-center group shrink-0"
                   >
-                    {/* Nhãn giá trị phía trên cột */}
+                    {/* Nhãn giờ OT phía trên cột */}
                     <span className="text-[10px] font-bold text-slate-700 h-4 flex items-center justify-center whitespace-nowrap">
-                      {item.rawHours > 0
-                        ? baseSalary > 0
-                          ? formatShortVND(Math.round(item.pay))
-                          : `${item.rawHours}h`
-                        : ""}
+                      {item.rawHours > 0 ? `${item.rawHours}h` : ""}
                     </span>
 
                     {/* Vùng cột đứng */}
@@ -585,6 +542,7 @@ export default function LunarCalendarView({
                 );
               })}
             </div>
+            )}
           </div>
         </div>
       </div>
@@ -596,7 +554,9 @@ export default function LunarCalendarView({
         <h3 className="relative z-10 font-bold text-slate-900 text-sm sm:text-base mb-3">
           Sự kiện tháng {viewMonth + 1} ({monthEvents.length})
         </h3>
-        {monthEvents.length === 0 ? (
+        {loadingEvents ? (
+          <LoadingState compact label="Đang tải sự kiện..." />
+        ) : monthEvents.length === 0 ? (
           <p className="text-sm text-slate-400">Chạm vào một ngày trên lịch để tạo sự kiện.</p>
         ) : (
           <div className="space-y-2.5">
@@ -810,6 +770,93 @@ export default function LunarCalendarView({
                 </span>
               </button>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Popup Tính lương OT */}
+      {showSalaryModal && (
+        <div
+          onClick={() => setShowSalaryModal(false)}
+          className="fixed inset-0 !mt-0 z-[90] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-200 p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h4 className="font-bold text-slate-900 text-base flex items-center gap-2">
+                <i className="fi fi-rr-calculator text-emerald-600" />
+                <span>Tính lương OT (Tháng {viewMonth + 1})</span>
+              </h4>
+              <button
+                type="button"
+                onClick={() => setShowSalaryModal(false)}
+                className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center"
+                aria-label="Đóng"
+              >
+                <i className="fi fi-rr-cross-small text-xl" />
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+                Lương cơ bản (VNĐ)
+              </label>
+              <div className="relative">
+                <input
+                  type={showSalary ? "text" : "password"}
+                  inputMode="numeric"
+                  value={salaryInput}
+                  onChange={handleSalaryChange}
+                  placeholder="Nhập lương cơ bản (***)"
+                  className="app-input !pr-11 font-bold"
+                  autoFocus
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowSalary((prev) => !prev)}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700 flex items-center justify-center"
+                  aria-label={showSalary ? "Ẩn lương cơ bản" : "Hiện lương cơ bản"}
+                  title={showSalary ? "Ẩn lương cơ bản" : "Hiện lương cơ bản"}
+                >
+                  <i className={`fi ${showSalary ? "fi-rr-eye-crossed" : "fi-rr-eye"} text-base`} />
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
+                <p className="text-[11px] font-semibold text-slate-500 uppercase">Ngày làm thực tế</p>
+                <p className="text-lg font-bold text-slate-900 mt-1">
+                  {otStats.actualWorkDays} ngày
+                </p>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  Trừ {otStats.dayOffCount} ngày nghỉ
+                </p>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
+                <p className="text-[11px] font-semibold text-slate-500 uppercase">Lương 1 giờ</p>
+                <p className="text-lg font-bold text-brand-700 mt-1">
+                  {formatVND(Math.round(otStats.hourlyRate))}
+                </p>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
+                <p className="text-[11px] font-semibold text-slate-500 uppercase">Tổng giờ OT</p>
+                <p className="text-lg font-bold text-emerald-700 mt-1">
+                  {otStats.totalEffectiveOtHours} giờ
+                </p>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-emerald-600 text-white shadow-sm">
+                <p className="text-[11px] font-semibold text-emerald-100 uppercase">Tổng lương OT</p>
+                <p className="text-lg font-extrabold mt-1">
+                  {formatVND(Math.round(otStats.totalOtPay))}
+                </p>
+              </div>
+            </div>
           </div>
         </div>
       )}

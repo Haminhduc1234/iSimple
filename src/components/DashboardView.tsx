@@ -1,16 +1,20 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { convertSolar2Lunar, getWeekdayNameVi } from "@/lib/lunar";
 import { formatShortVND, formatVND, toISODateString } from "@/lib/format";
 import { CalendarEvent, Transaction, WorkLog } from "@/types";
 import { AppTab } from "@/components/AppShell";
+import LoadingState from "@/components/LoadingState";
 
 interface DashboardViewProps {
   transactions: Transaction[];
   events: CalendarEvent[];
   workLogs: WorkLog[];
+  loadingTx?: boolean;
+  loadingEvents?: boolean;
+  loadingWorkLogs?: boolean;
   onNavigate: (tab: AppTab) => void;
 }
 
@@ -18,11 +22,15 @@ export default function DashboardView({
   transactions,
   events,
   workLogs,
+  loadingTx = false,
+  loadingEvents = false,
+  loadingWorkLogs = false,
   onNavigate,
 }: DashboardViewProps) {
   const { user } = useAuth();
   const today = new Date();
   const todayISO = toISODateString(today);
+  const [txChartFilter, setTxChartFilter] = useState<"both" | "income" | "expense">("both");
 
   const [lunarDay, lunarMonth, , isLeap] = convertSolar2Lunar(
     today.getDate(),
@@ -30,33 +38,36 @@ export default function DashboardView({
     today.getFullYear()
   );
 
-  // Dữ liệu biểu đồ tăng trưởng Thu / Chi 7 ngày gần nhất
+  // Dữ liệu biểu đồ đường Thu / Chi theo 6 tháng gần nhất
   const chartData = useMemo(() => {
-    const days: { iso: string; label: string; income: number; expense: number }[] = [];
-    for (let i = 6; i >= 0; i--) {
-      const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i);
-      const iso = toISODateString(d);
-      const label = `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(
-        2,
-        "0"
-      )}`;
-      const dayTx = transactions.filter((t) => t.date === iso);
-      const income = dayTx
+    const months: { prefix: string; label: string; income: number; expense: number }[] = [];
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(today.getFullYear(), today.getMonth() - i, 1);
+      const y = d.getFullYear();
+      const m = d.getMonth() + 1;
+      const prefix = `${y}-${String(m).padStart(2, "0")}`;
+      const label = `T${m}`;
+      const monthTx = transactions.filter((t) => t.date.startsWith(prefix));
+      const income = monthTx
         .filter((t) => t.type === "income")
         .reduce((s, t) => s + t.amount, 0);
-      const expense = dayTx
+      const expense = monthTx
         .filter((t) => t.type === "expense")
         .reduce((s, t) => s + t.amount, 0);
-      days.push({ iso, label, income, expense });
+      months.push({ prefix, label, income, expense });
     }
     const maxVal = Math.max(
       100000,
-      ...days.map((d) => Math.max(d.income, d.expense))
+      ...months.map((m) => {
+        if (txChartFilter === "income") return m.income;
+        if (txChartFilter === "expense") return m.expense;
+        return Math.max(m.income, m.expense);
+      })
     );
-    const totalIncome7d = days.reduce((s, d) => s + d.income, 0);
-    const totalExpense7d = days.reduce((s, d) => s + d.expense, 0);
-    return { days, maxVal, totalIncome7d, totalExpense7d };
-  }, [transactions, todayISO]); // eslint-disable-line react-hooks/exhaustive-deps
+    const totalIncome = months.reduce((s, m) => s + m.income, 0);
+    const totalExpense = months.reduce((s, m) => s + m.expense, 0);
+    return { months, maxVal, totalIncome, totalExpense };
+  }, [transactions, todayISO, txChartFilter]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const todayEvents = events.filter((e) => e.date === todayISO);
   const upcomingEvents = events
@@ -97,27 +108,53 @@ export default function DashboardView({
     return { days, totalEffectiveOt, maxHours, monthNumber: month + 1 };
   }, [workLogs, todayISO]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Tính tọa độ SVG cho biểu đồ (viewBox 560 x 175 - fit sát khung trên mobile)
+  // Tính tọa độ SVG cho biểu đồ đường theo tháng (viewBox 560 x 175)
   const svgWidth = 560;
   const svgHeight = 175;
-  const padTop = 10;
-  const padBottom = 22;
-  const padLeft = 6;
-  const padRight = 6;
+  const padTop = 18;
+  const padBottom = 24;
+  const padLeft = 24;
+  const padRight = 24;
   const plotHeight = svgHeight - padTop - padBottom;
   const plotWidth = svgWidth - padLeft - padRight;
-  const groupWidth = plotWidth / chartData.days.length;
+  const baseLineY = padTop + plotHeight;
+  const stepX = chartData.months.length > 1 ? plotWidth / (chartData.months.length - 1) : plotWidth;
 
+  const getX = (idx: number) => padLeft + idx * stepX;
   const getY = (val: number) =>
     padTop + plotHeight - (val / chartData.maxVal) * plotHeight;
 
-  const incomePoints = chartData.days
-    .map((d, idx) => `${padLeft + idx * groupWidth + groupWidth / 2},${getY(d.income)}`)
-    .join(" ");
+  const buildSmoothLinePath = (pts: { x: number; y: number }[]) => {
+    if (pts.length === 0) return "";
+    if (pts.length === 1) return `M ${pts[0].x},${pts[0].y}`;
+    let d = `M ${pts[0].x},${pts[0].y}`;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = pts[i];
+      const p1 = pts[i + 1];
+      const midX = (p0.x + p1.x) / 2;
+      d += ` C ${midX},${p0.y} ${midX},${p1.y} ${p1.x},${p1.y}`;
+    }
+    return d;
+  };
 
-  const expensePoints = chartData.days
-    .map((d, idx) => `${padLeft + idx * groupWidth + groupWidth / 2},${getY(d.expense)}`)
-    .join(" ");
+  const buildAreaPath = (pts: { x: number; y: number }[]) => {
+    if (pts.length === 0) return "";
+    const line = buildSmoothLinePath(pts);
+    const last = pts[pts.length - 1];
+    const first = pts[0];
+    return `${line} L ${last.x},${baseLineY} L ${first.x},${baseLineY} Z`;
+  };
+
+  const incomePts = chartData.months.map((m, idx) => ({ x: getX(idx), y: getY(m.income) }));
+  const expensePts = chartData.months.map((m, idx) => ({ x: getX(idx), y: getY(m.expense) }));
+
+  const incomeLinePath = buildSmoothLinePath(incomePts);
+  const incomeAreaPath = buildAreaPath(incomePts);
+  const expenseLinePath = buildSmoothLinePath(expensePts);
+  const expenseAreaPath = buildAreaPath(expensePts);
+
+  const showIncome = txChartFilter === "both" || txChartFilter === "income";
+  const showExpense = txChartFilter === "both" || txChartFilter === "expense";
 
   return (
     <div className="space-y-5">
@@ -200,6 +237,9 @@ export default function DashboardView({
           </div>
 
           <div className="relative z-10 overflow-x-auto pb-1 -mx-1 px-1">
+            {loadingWorkLogs ? (
+              <LoadingState compact label="Đang tải dữ liệu OT..." />
+            ) : (
             <div className="flex items-end gap-2 min-w-max pt-3">
               {otChart.days.map((item) => {
                 const heightPct =
@@ -250,11 +290,12 @@ export default function DashboardView({
                 );
               })}
             </div>
+            )}
           </div>
         </div>
       </div>
 
-      {/* Biểu đồ tăng trưởng Thu / Chi 7 ngày gần nhất */}
+      {/* Biểu đồ đường Thu / Chi theo tháng với nền mờ dần từ trên xuống */}
       <div
         onClick={() => onNavigate("expenses")}
         className="relative overflow-hidden cursor-pointer app-card bg-gradient-to-br from-white via-white to-emerald-50/50 p-4 sm:p-5"
@@ -262,118 +303,194 @@ export default function DashboardView({
         <div className="pointer-events-none absolute -left-10 -top-10 w-36 h-36 rounded-full bg-teal-400/15" />
         <div className="pointer-events-none absolute right-12 -bottom-10 w-32 h-32 rounded-full bg-rose-400/10" />
         <div className="pointer-events-none absolute right-5 top-4 w-8 h-8 rounded-xl rotate-45 border border-emerald-300/40 bg-emerald-200/20" />
+
         <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 mb-3">
           <h3 className="font-bold text-slate-900 text-sm sm:text-base flex items-center gap-2">
             <i className="fi fi-rr-chart-histogram text-brand-600" />
             <span>Biểu đồ Thu / Chi</span>
           </h3>
-          <div className="flex items-center gap-4 text-xs font-semibold">
-            <span className="flex items-center gap-1.5 text-emerald-700">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-              Thu: +{formatShortVND(chartData.totalIncome7d)}
-            </span>
-            <span className="flex items-center gap-1.5 text-rose-700">
-              <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
-              Chi: -{formatShortVND(chartData.totalExpense7d)}
-            </span>
+
+          {/* Nút chọn hiển thị Thu / Chi */}
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex items-center gap-1 bg-slate-100/90 p-1 rounded-xl text-xs font-semibold"
+          >
+            {(
+              [
+                { id: "both", label: "Tất cả" },
+                { id: "income", label: "Thu" },
+                { id: "expense", label: "Chi" },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setTxChartFilter(opt.id)}
+                className={`px-2.5 py-1 rounded-lg transition-all ${
+                  txChartFilter === opt.id
+                    ? opt.id === "income"
+                      ? "bg-emerald-600 text-white shadow-xs"
+                      : opt.id === "expense"
+                      ? "bg-rose-600 text-white shadow-xs"
+                      : "bg-white text-slate-900 shadow-xs"
+                    : "text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
           </div>
         </div>
 
+        {/* Chú thích tổng Thu / Chi */}
+        <div className="relative z-10 flex items-center gap-4 text-xs font-semibold mb-2">
+          {showIncome && (
+            <span className="flex items-center gap-1.5 text-emerald-700">
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+              Thu: +{formatShortVND(chartData.totalIncome)}
+            </span>
+          )}
+          {showExpense && (
+            <span className="flex items-center gap-1.5 text-rose-700">
+              <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
+              Chi: -{formatShortVND(chartData.totalExpense)}
+            </span>
+          )}
+        </div>
+
         <div className="w-full overflow-hidden">
-          <svg viewBox={`0 0 ${svgWidth} ${svgHeight}`} className="w-full h-auto block">
-            {/* Đường lưới ngang */}
-            {[0, 0.25, 0.5, 0.75, 1].map((ratio) => {
-              const y = padTop + plotHeight * ratio;
-              return (
-                <line
-                  key={ratio}
-                  x1={padLeft}
-                  y1={y}
-                  x2={svgWidth - padRight}
-                  y2={y}
-                  stroke="#e2e8f0"
-                  strokeDasharray="4 4"
-                  strokeWidth="1"
+          {loadingTx ? (
+            <LoadingState compact label="Đang tải biểu đồ thu chi..." />
+          ) : (
+            <svg viewBox={`0 0 ${svgWidth} ${svgHeight}`} className="w-full h-auto block">
+              <defs>
+                <linearGradient id="incomeAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#10b981" stopOpacity="0.35" />
+                  <stop offset="100%" stopColor="#10b981" stopOpacity="0" />
+                </linearGradient>
+                <linearGradient id="expenseAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#f43f5e" stopOpacity="0.32" />
+                  <stop offset="100%" stopColor="#f43f5e" stopOpacity="0" />
+                </linearGradient>
+              </defs>
+
+              {/* Đường lưới ngang */}
+              {[0, 0.25, 0.5, 0.75, 1].map((ratio) => {
+                const y = padTop + plotHeight * ratio;
+                return (
+                  <line
+                    key={ratio}
+                    x1={padLeft}
+                    y1={y}
+                    x2={svgWidth - padRight}
+                    y2={y}
+                    stroke="#e2e8f0"
+                    strokeDasharray="4 4"
+                    strokeWidth="1"
+                  />
+                );
+              })}
+
+              {/* Vùng nền mờ dần từ trên xuống */}
+              {showIncome && <path d={incomeAreaPath} fill="url(#incomeAreaGrad)" />}
+              {showExpense && <path d={expenseAreaPath} fill="url(#expenseAreaGrad)" />}
+
+              {/* Đường biểu đồ mượt */}
+              {showIncome && (
+                <path
+                  d={incomeLinePath}
+                  fill="none"
+                  stroke="#059669"
+                  strokeWidth="2.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
                 />
-              );
-            })}
+              )}
+              {showExpense && (
+                <path
+                  d={expenseLinePath}
+                  fill="none"
+                  stroke="#e11d48"
+                  strokeWidth="2.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              )}
 
-            {/* Cột Thu / Chi từng ngày */}
-            {chartData.days.map((d, idx) => {
-              const centerX = padLeft + idx * groupWidth + groupWidth / 2;
-              const barW = 14;
-              const incomeH = (d.income / chartData.maxVal) * plotHeight;
-              const expenseH = (d.expense / chartData.maxVal) * plotHeight;
-              return (
-                <g key={d.iso}>
-                  {/* Cột Thu */}
-                  <rect
-                    x={centerX - barW - 2}
-                    y={padTop + plotHeight - incomeH}
-                    width={barW}
-                    height={Math.max(incomeH, d.income > 0 ? 4 : 0)}
-                    rx={4}
-                    fill="#10b981"
-                    opacity={0.85}
-                  >
-                    <title>Thu {d.label}: {formatVND(d.income)}</title>
-                  </rect>
-                  {/* Cột Chi */}
-                  <rect
-                    x={centerX + 2}
-                    y={padTop + plotHeight - expenseH}
-                    width={barW}
-                    height={Math.max(expenseH, d.expense > 0 ? 4 : 0)}
-                    rx={4}
-                    fill="#f43f5e"
-                    opacity={0.85}
-                  >
-                    <title>Chi {d.label}: {formatVND(d.expense)}</title>
-                  </rect>
-                  {/* Nhãn ngày */}
-                  <text
-                    x={centerX}
-                    y={svgHeight - 8}
-                    textAnchor="middle"
-                    fontSize="11"
-                    fontWeight="600"
-                    fill="#64748b"
-                  >
-                    {d.label}
-                  </text>
-                </g>
-              );
-            })}
+              {/* Điểm dữ liệu & nhãn tháng */}
+              {chartData.months.map((m, idx) => {
+                const cx = getX(idx);
+                return (
+                  <g key={m.prefix}>
+                    {showIncome && (
+                      <g>
+                        <circle
+                          cx={cx}
+                          cy={getY(m.income)}
+                          r="4.2"
+                          fill="#059669"
+                          stroke="#fff"
+                          strokeWidth="1.8"
+                        >
+                          <title>Thu {m.label}: {formatVND(m.income)}</title>
+                        </circle>
+                        {m.income > 0 && (
+                          <text
+                            x={cx}
+                            y={Math.max(12, getY(m.income) - 8)}
+                            textAnchor="middle"
+                            fontSize="10"
+                            fontWeight="700"
+                            fill="#047857"
+                          >
+                            {formatShortVND(m.income)}
+                          </text>
+                        )}
+                      </g>
+                    )}
 
-            {/* Đường xu hướng tăng trưởng Thu & Chi */}
-            <polyline
-              fill="none"
-              stroke="#059669"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              points={incomePoints}
-            />
-            <polyline
-              fill="none"
-              stroke="#e11d48"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              points={expensePoints}
-            />
+                    {showExpense && (
+                      <g>
+                        <circle
+                          cx={cx}
+                          cy={getY(m.expense)}
+                          r="4.2"
+                          fill="#e11d48"
+                          stroke="#fff"
+                          strokeWidth="1.8"
+                        >
+                          <title>Chi {m.label}: {formatVND(m.expense)}</title>
+                        </circle>
+                        {m.expense > 0 && txChartFilter === "expense" && (
+                          <text
+                            x={cx}
+                            y={Math.max(12, getY(m.expense) - 8)}
+                            textAnchor="middle"
+                            fontSize="10"
+                            fontWeight="700"
+                            fill="#be123c"
+                          >
+                            {formatShortVND(m.expense)}
+                          </text>
+                        )}
+                      </g>
+                    )}
 
-            {/* Điểm nút trên đường xu hướng */}
-            {chartData.days.map((d, idx) => {
-              const cx = padLeft + idx * groupWidth + groupWidth / 2;
-              return (
-                <g key={`dots-${d.iso}`}>
-                  <circle cx={cx} cy={getY(d.income)} r="3.5" fill="#059669" stroke="#fff" strokeWidth="1.5" />
-                  <circle cx={cx} cy={getY(d.expense)} r="3.5" fill="#e11d48" stroke="#fff" strokeWidth="1.5" />
-                </g>
-              );
-            })}
-          </svg>
+                    <text
+                      x={cx}
+                      y={svgHeight - 6}
+                      textAnchor="middle"
+                      fontSize="11"
+                      fontWeight="600"
+                      fill="#64748b"
+                    >
+                      {m.label}
+                    </text>
+                  </g>
+                );
+              })}
+            </svg>
+          )}
         </div>
       </div>
 
@@ -388,7 +505,9 @@ export default function DashboardView({
             <span>Sự kiện hôm nay ({todayEvents.length})</span>
           </h3>
 
-          {todayEvents.length === 0 ? (
+          {loadingEvents ? (
+            <LoadingState compact label="Đang tải sự kiện..." />
+          ) : todayEvents.length === 0 ? (
             <p className="relative z-10 text-sm text-slate-400 py-2">Không có sự kiện nào hôm nay.</p>
           ) : (
             <div className="relative z-10 space-y-2.5">
@@ -415,7 +534,9 @@ export default function DashboardView({
             <span>Sự kiện sắp tới ({upcomingEvents.length})</span>
           </h3>
 
-          {upcomingEvents.length === 0 ? (
+          {loadingEvents ? (
+            <LoadingState compact label="Đang tải sự kiện..." />
+          ) : upcomingEvents.length === 0 ? (
             <p className="relative z-10 text-sm text-slate-400 py-2">Chưa có sự kiện sắp tới.</p>
           ) : (
             <div className="relative z-10 space-y-2.5">

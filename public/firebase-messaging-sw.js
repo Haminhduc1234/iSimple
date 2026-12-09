@@ -27,7 +27,6 @@ if (apiKey && projectId && messagingSenderId && appId) {
   const messaging = firebase.messaging();
 
   messaging.onBackgroundMessage((payload) => {
-    // Nếu payload đã có notification thì trình duyệt/FCM tự hiển thị 1 lần, không gọi showNotification() nữa để tránh trùng lặp
     if (payload.notification) {
       return;
     }
@@ -46,13 +45,31 @@ if (apiKey && projectId && messagingSenderId && appId) {
 }
 
 self.addEventListener("notificationclick", (event) => {
-  event.notification.close();
+  const notif = event.notification;
+  const title = notif.title || notif.data?.title || "Thông báo mới";
+  const body = notif.body || notif.data?.body || "";
+  notif.close();
+
+  const targetParams = new URLSearchParams({
+    notifTitle: title,
+    notifBody: body,
+  });
+  const targetUrl = `/?${targetParams.toString()}`;
+
   event.waitUntil(
     clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
       for (const client of clientList) {
-        if ("focus" in client) return client.focus();
+        if ("focus" in client) {
+          client.postMessage({
+            type: "OPEN_NOTIFICATION",
+            title,
+            body,
+            createdAt: Date.now(),
+          });
+          return client.focus();
+        }
       }
-      if (clients.openWindow) return clients.openWindow("/");
+      if (clients.openWindow) return clients.openWindow(targetUrl);
     })
   );
 });

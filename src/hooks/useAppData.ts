@@ -111,6 +111,14 @@ export function useAppData() {
   const [families, setFamilies] = useState<Family[]>([]);
   const [workLogs, setWorkLogs] = useState<WorkLog[]>([]);
   const [baseSalary, setBaseSalary] = useState<number>(0);
+  const [loadingStates, setLoadingStates] = useState({
+    transactions: true,
+    events: true,
+    workLogs: true,
+    notifications: true,
+    users: true,
+    families: true,
+  });
   const [pushStatus, setPushStatus] = useState<"idle" | "enabled" | "denied" | "unsupported">("idle");
   const [currentFcmToken, setCurrentFcmToken] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<{
@@ -187,6 +195,14 @@ export function useAppData() {
       if (savedSalary) {
         setBaseSalary(Number(savedSalary) || 0);
       }
+      setLoadingStates({
+        transactions: false,
+        events: false,
+        workLogs: false,
+        notifications: false,
+        users: false,
+        families: false,
+      });
 
       setUsersList([
         user,
@@ -208,6 +224,15 @@ export function useAppData() {
       return;
     }
 
+    setLoadingStates({
+      transactions: true,
+      events: true,
+      workLogs: true,
+      notifications: true,
+      users: true,
+      families: true,
+    });
+
     // Firestore real-time subscriptions (không dùng orderBy chung với where để tránh cần Composite Index)
     const txQuery = user.familyId
       ? query(collection(db, "transactions"), where("familyId", "==", user.familyId))
@@ -219,8 +244,12 @@ export function useAppData() {
           .map((d) => ({ id: d.id, ...d.data() } as Transaction))
           .sort((a, b) => b.createdAt - a.createdAt);
         setTransactions(list);
+        setLoadingStates((s) => ({ ...s, transactions: false }));
       },
-      (err) => console.error("Lỗi đọc transactions:", err)
+      (err) => {
+        console.error("Lỗi đọc transactions:", err);
+        setLoadingStates((s) => ({ ...s, transactions: false }));
+      }
     );
 
     const evQuery = user.familyId
@@ -233,27 +262,47 @@ export function useAppData() {
           .map((d) => ({ id: d.id, ...d.data() } as CalendarEvent))
           .sort((a, b) => b.createdAt - a.createdAt);
         setEvents(list);
+        setLoadingStates((s) => ({ ...s, events: false }));
       },
-      (err) => console.error("Lỗi đọc calendar_events:", err)
+      (err) => {
+        console.error("Lỗi đọc calendar_events:", err);
+        setLoadingStates((s) => ({ ...s, events: false }));
+      }
     );
 
     const notifQuery = query(
       collection(db, "notifications"),
       where("targetUserId", "in", ["all", user.uid])
     );
-    const unsubNotif = onSnapshot(notifQuery, (snap) => {
-      const list = snap.docs
-        .map((d) => ({ id: d.id, ...d.data() } as AppNotification))
-        .filter((n) => !n.deletedBy?.includes(user.uid))
-        .sort((a, b) => b.createdAt - a.createdAt);
-      setNotifications(list);
-    });
+    const unsubNotif = onSnapshot(
+      notifQuery,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...d.data() } as AppNotification))
+          .filter((n) => !n.deletedBy?.includes(user.uid))
+          .sort((a, b) => b.createdAt - a.createdAt);
+        setNotifications(list);
+        setLoadingStates((s) => ({ ...s, notifications: false }));
+      },
+      (err) => {
+        console.error("Lỗi đọc notifications:", err);
+        setLoadingStates((s) => ({ ...s, notifications: false }));
+      }
+    );
 
     const usersQuery = query(collection(db, "users"));
-    const unsubUsers = onSnapshot(usersQuery, (snap) => {
-      const list = snap.docs.map((d) => d.data() as UserProfile);
-      setUsersList(list);
-    });
+    const unsubUsers = onSnapshot(
+      usersQuery,
+      (snap) => {
+        const list = snap.docs.map((d) => d.data() as UserProfile);
+        setUsersList(list);
+        setLoadingStates((s) => ({ ...s, users: false }));
+      },
+      (err) => {
+        console.error("Lỗi đọc users:", err);
+        setLoadingStates((s) => ({ ...s, users: false }));
+      }
+    );
 
     const familiesQuery = query(collection(db, "families"));
     const unsubFamilies = onSnapshot(
@@ -263,8 +312,12 @@ export function useAppData() {
           .map((d) => ({ id: d.id, ...d.data() } as Family))
           .sort((a, b) => b.createdAt - a.createdAt);
         setFamilies(list);
+        setLoadingStates((s) => ({ ...s, families: false }));
       },
-      (err) => console.error("Lỗi đọc families:", err)
+      (err) => {
+        console.error("Lỗi đọc families:", err);
+        setLoadingStates((s) => ({ ...s, families: false }));
+      }
     );
 
     if (typeof user.baseSalary === "number") {
@@ -289,8 +342,12 @@ export function useAppData() {
       (snap) => {
         personalLogs = snap.docs.map((d) => ({ id: d.id, ...d.data() } as WorkLog));
         mergeWorkLogs();
+        setLoadingStates((s) => ({ ...s, workLogs: false }));
       },
-      (err) => console.error("Lỗi đọc work_logs cá nhân:", err)
+      (err) => {
+        console.error("Lỗi đọc work_logs cá nhân:", err);
+        setLoadingStates((s) => ({ ...s, workLogs: false }));
+      }
     );
 
     let unsubFamilyWorkLogs: (() => void) | undefined;
@@ -304,8 +361,12 @@ export function useAppData() {
         (snap) => {
           familyLogs = snap.docs.map((d) => ({ id: d.id, ...d.data() } as WorkLog));
           mergeWorkLogs();
+          setLoadingStates((s) => ({ ...s, workLogs: false }));
         },
-        (err) => console.error("Lỗi đọc work_logs gia đình:", err)
+        (err) => {
+          console.error("Lỗi đọc work_logs gia đình:", err);
+          setLoadingStates((s) => ({ ...s, workLogs: false }));
+        }
       );
     }
 
@@ -1039,6 +1100,7 @@ export function useAppData() {
     families,
     workLogs,
     baseSalary,
+    loadingStates,
     unreadCount,
     pushStatus,
     toastMessage,

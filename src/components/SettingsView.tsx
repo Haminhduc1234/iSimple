@@ -6,10 +6,13 @@ import { isFirebaseConfigured } from "@/lib/firebase";
 import { Family, UserProfile, UserRole } from "@/types";
 import ActionMenu from "@/components/ActionMenu";
 import ConfirmModal from "@/components/ConfirmModal";
+import LoadingState from "@/components/LoadingState";
 
 interface SettingsViewProps {
   usersList: UserProfile[];
   families: Family[];
+  loadingUsers?: boolean;
+  loadingFamilies?: boolean;
   pushStatus: "idle" | "enabled" | "denied" | "unsupported";
   onEnablePush: () => Promise<{ ok: boolean; message: string }>;
   onDisablePush: () => Promise<{ ok: boolean; message: string }>;
@@ -49,6 +52,8 @@ const ROLE_BADGE: Record<UserRole, { label: string; classes: string }> = {
 export default function SettingsView({
   usersList,
   families,
+  loadingUsers = false,
+  loadingFamilies = false,
   pushStatus,
   onEnablePush,
   onDisablePush,
@@ -395,7 +400,10 @@ export default function SettingsView({
         )}
 
         <div className="divide-y divide-slate-100">
-          {usersList.map((u) => {
+          {loadingUsers ? (
+            <LoadingState compact label="Đang tải danh sách tài khoản..." />
+          ) : (
+          usersList.map((u) => {
             const roleKey: UserRole = u.role || "member";
             const badge = ROLE_BADGE[roleKey] || ROLE_BADGE.member;
             const isSelf = u.uid === user?.uid;
@@ -438,7 +446,8 @@ export default function SettingsView({
                 </div>
               </div>
             );
-          })}
+          })
+          )}
         </div>
       </div>
 
@@ -525,7 +534,9 @@ export default function SettingsView({
             </form>
           )}
 
-          {families.length === 0 ? (
+          {loadingFamilies ? (
+            <LoadingState compact label="Đang tải danh sách gia đình..." />
+          ) : families.length === 0 ? (
             <p className="text-sm text-slate-400">Chưa có gia đình nào.</p>
           ) : (
             <div className="space-y-3">

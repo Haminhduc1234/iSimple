@@ -5,10 +5,13 @@ import { useAuth } from "@/context/AuthContext";
 import { formatTimeAgo } from "@/lib/format";
 import { AppNotification, NotificationPriority, UserProfile } from "@/types";
 import ConfirmModal from "@/components/ConfirmModal";
+import LoadingState from "@/components/LoadingState";
+import NotificationDetailModal from "@/components/NotificationDetailModal";
 
 interface NotificationsViewProps {
   notifications: AppNotification[];
   usersList: UserProfile[];
+  loadingNotifs?: boolean;
   pushStatus: "idle" | "enabled" | "denied" | "unsupported";
   onEnablePush: () => Promise<{ ok: boolean; message: string }>;
   onDisablePush: () => Promise<{ ok: boolean; message: string }>;
@@ -33,6 +36,7 @@ const PRIORITY_BADGE: Record<NotificationPriority, { label: string; classes: str
 export default function NotificationsView({
   notifications,
   usersList,
+  loadingNotifs = false,
   pushStatus,
   onEnablePush,
   onDisablePush,
@@ -49,6 +53,7 @@ export default function NotificationsView({
   const [priority, setPriority] = useState<NotificationPriority>("normal");
   const [sending, setSending] = useState(false);
   const [confirmDeleteNotif, setConfirmDeleteNotif] = useState<AppNotification | null>(null);
+  const [detailNotif, setDetailNotif] = useState<AppNotification | null>(null);
 
   const handleTogglePush = async () => {
     if (pushStatus === "enabled") {
@@ -214,7 +219,9 @@ export default function NotificationsView({
             Hộp thư thông báo ({notifications.length})
           </h3>
 
-          {notifications.length === 0 ? (
+          {loadingNotifs ? (
+            <LoadingState label="Đang tải thông báo..." />
+          ) : notifications.length === 0 ? (
             <div className="text-center py-12 text-slate-400">
               <i className="fi fi-rr-bell-slash text-3xl mb-2 block" />
               <p className="text-sm">Chưa có thông báo nào.</p>
@@ -227,7 +234,10 @@ export default function NotificationsView({
                 return (
                   <div
                     key={n.id}
-                    onClick={() => !isRead && onMarkRead(n.id)}
+                    onClick={() => {
+                      if (!isRead) onMarkRead(n.id);
+                      setDetailNotif(n);
+                    }}
                     className={`p-4 rounded-2xl border transition-all cursor-pointer ${
                       isRead
                         ? "bg-white border-slate-100"
@@ -278,6 +288,11 @@ export default function NotificationsView({
           )}
         </div>
       </div>
+
+      <NotificationDetailModal
+        notification={detailNotif}
+        onClose={() => setDetailNotif(null)}
+      />
 
       <ConfirmModal
         open={Boolean(confirmDeleteNotif)}
