@@ -52,12 +52,12 @@ export default function DateInput({
   return (
     <div
       onClick={handleContainerClick}
-      className={`relative app-input !flex items-center justify-center !px-8 cursor-pointer select-none ${
+      className={`relative app-input !flex items-center justify-start !pr-9 cursor-pointer select-none ${
         disabled ? "opacity-60 cursor-not-allowed" : ""
       } ${className}`}
     >
       <span
-        className={`truncate text-center leading-normal ${
+        className={`truncate text-left leading-normal ${
           displayValue ? "text-slate-900 font-medium" : "text-slate-400"
         }`}
       >

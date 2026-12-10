@@ -116,28 +116,15 @@ export default function ExpenseTrackerView({
     setAmount(new Intl.NumberFormat("vi-VN").format(Number(digits)));
   };
 
-  const handleQuickAddAmount = (delta: number) => {
-    const current = Number(amount.replace(/\D/g, "")) || 0;
-    const next = current + delta;
-    setAmount(new Intl.NumberFormat("vi-VN").format(next));
+  const handleAppendZeros = (zeros: string) => {
+    const digits = amount.replace(/\D/g, "");
+    if (!digits || Number(digits) <= 0) return;
+    const nextDigits = `${digits}${zeros}`;
+    if (nextDigits.length > 12) return;
+    setAmount(new Intl.NumberFormat("vi-VN").format(Number(nextDigits)));
   };
 
-  const quickAmounts =
-    type === "expense"
-      ? [
-          { label: "+20k", value: 20000 },
-          { label: "+50k", value: 50000 },
-          { label: "+100k", value: 100000 },
-          { label: "+200k", value: 200000 },
-          { label: "+500k", value: 500000 },
-        ]
-      : [
-          { label: "+500k", value: 500000 },
-          { label: "+1tr", value: 1000000 },
-          { label: "+2tr", value: 2000000 },
-          { label: "+5tr", value: 5000000 },
-          { label: "+10tr", value: 10000000 },
-        ];
+  const zeroPresets = ["0", "00", "000", "0000"];
 
   const recentNotes = useMemo(() => {
     const seen = new Set<string>();
@@ -390,14 +377,15 @@ export default function ExpenseTrackerView({
                 </span>
               </div>
               <div className="flex flex-wrap gap-1.5 mt-2">
-                {quickAmounts.map((preset) => (
+                {zeroPresets.map((zeros) => (
                   <button
-                    key={preset.label}
+                    key={zeros}
                     type="button"
-                    onClick={() => handleQuickAddAmount(preset.value)}
-                    className="px-2.5 py-1 rounded-xl bg-white hover:bg-brand-50 active:scale-95 border border-slate-200 hover:border-brand-200 text-xs font-semibold text-slate-600 hover:text-brand-700 transition-all"
+                    disabled={numericAmount <= 0}
+                    onClick={() => handleAppendZeros(zeros)}
+                    className="px-3 py-1 rounded-xl bg-white hover:bg-brand-50 active:scale-95 border border-slate-200 hover:border-brand-200 text-xs font-bold text-slate-600 hover:text-brand-700 disabled:opacity-45 disabled:pointer-events-none transition-all"
                   >
-                    {preset.label}
+                    +{zeros}
                   </button>
                 ))}
               </div>
