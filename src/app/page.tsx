@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { useAuth } from "@/context/AuthContext";
 import { useAppData } from "@/hooks/useAppData";
@@ -31,21 +31,92 @@ export default function HomePage() {
     AppNotification,
     "title" | "body" | "senderName" | "targetUserId" | "targetUserName" | "priority" | "createdAt"
   > | null>(null);
+  const [pendingTxTarget, setPendingTxTarget] = useState<{
+    id: string;
+    title: string;
+    body: string;
+    senderName?: string;
+    priority?: AppNotification["priority"];
+    createdAt: number;
+  } | null>(null);
+  const [openEventTarget, setOpenEventTarget] = useState<{
+    id: string | null;
+    date: string | null;
+  } | null>(null);
 
-  // Mở popup chi tiết khi click vào thông báo đẩy từ PWA (qua URL query hoặc Service Worker postMessage)
+  const handleOpenPushTarget = useCallback(
+    (payload: {
+      title: string;
+      body: string;
+      notifType?: string;
+      refId?: string;
+      eventDate?: string;
+      senderName?: string;
+      priority?: string;
+      createdAt?: number;
+    }) => {
+      const priority: AppNotification["priority"] =
+        payload.priority === "important" || payload.priority === "urgent"
+          ? payload.priority
+          : "normal";
+      const createdAt = payload.createdAt || Date.now();
+
+      if (payload.notifType === "transaction" && payload.refId) {
+        setActiveTab("expenses");
+        setPendingTxTarget({
+          id: payload.refId,
+          title: payload.title,
+          body: payload.body,
+          senderName: payload.senderName,
+          priority,
+          createdAt,
+        });
+        return;
+      }
+
+      if (payload.notifType === "calendar_event" && (payload.refId || payload.eventDate)) {
+        setActiveTab("calendar");
+        setOpenEventTarget({
+          id: payload.refId || null,
+          date: payload.eventDate || null,
+        });
+        return;
+      }
+
+      setOpenedPushNotif({
+        title: payload.title,
+        body: payload.body,
+        senderName: payload.senderName || "Thông báo PWA",
+        targetUserId: "all",
+        priority,
+        createdAt,
+      });
+    },
+    []
+  );
+
+  // Mở popup chi tiết đúng loại khi click vào thông báo đẩy từ PWA (qua URL query hoặc Service Worker postMessage)
   useEffect(() => {
     if (typeof window === "undefined") return;
 
     const params = new URLSearchParams(window.location.search);
     const notifTitle = params.get("notifTitle");
     const notifBody = params.get("notifBody");
-    if (notifTitle) {
-      setOpenedPushNotif({
-        title: notifTitle,
+    const notifType = params.get("notifType") || undefined;
+    const refId = params.get("refId") || undefined;
+    const eventDate = params.get("eventDate") || undefined;
+    const notifSender = params.get("notifSender") || undefined;
+    const notifPriority = params.get("notifPriority") || undefined;
+
+    if (notifTitle || notifType) {
+      handleOpenPushTarget({
+        title: notifTitle || "Thông báo mới",
         body: notifBody || "",
-        senderName: "Thông báo PWA",
-        targetUserId: "all",
-        priority: "normal",
+        notifType,
+        refId,
+        eventDate,
+        senderName: notifSender,
+        priority: notifPriority,
         createdAt: Date.now(),
       });
       window.history.replaceState({}, "", window.location.pathname);
@@ -54,12 +125,14 @@ export default function HomePage() {
     if ("serviceWorker" in navigator) {
       const handler = (event: MessageEvent) => {
         if (event.data?.type === "OPEN_NOTIFICATION") {
-          setOpenedPushNotif({
+          handleOpenPushTarget({
             title: event.data.title || "Thông báo mới",
             body: event.data.body || "",
-            senderName: "Thông báo PWA",
-            targetUserId: "all",
-            priority: "normal",
+            notifType: event.data.notifType,
+            refId: event.data.refId,
+            eventDate: event.data.eventDate,
+            senderName: event.data.senderName,
+            priority: event.data.priority,
             createdAt: event.data.createdAt || Date.now(),
           });
         }
@@ -67,7 +140,7 @@ export default function HomePage() {
       navigator.serviceWorker.addEventListener("message", handler);
       return () => navigator.serviceWorker.removeEventListener("message", handler);
     }
-  }, []);
+  }, [handleOpenPushTarget]);
   const {
     transactions,
     events,
@@ -75,6 +148,7 @@ export default function HomePage() {
     usersList,
     families,
     workLogs,
+    savingsAccounts,
     loadingStates,
     unreadCount,
     pushStatus,
@@ -99,7 +173,27 @@ export default function HomePage() {
     updateFamily,
     deleteFamily,
     saveWorkLog,
+    addSavingsAccount,
+    updateSavingsAccount,
+    deleteSavingsAccount,
   } = useAppData();
+
+  // Fallback nếu giao dịch tham chiếu từ thông báo không còn tồn tại sau khi tải xong
+  useEffect(() => {
+    if (!pendingTxTarget || loadingStates.transactions) return;
+    const exists = transactions.some((t) => t.id === pendingTxTarget.id);
+    if (!exists) {
+      setOpenedPushNotif({
+        title: pendingTxTarget.title,
+        body: pendingTxTarget.body,
+        senderName: pendingTxTarget.senderName || "Thông báo PWA",
+        targetUserId: "all",
+        priority: pendingTxTarget.priority || "normal",
+        createdAt: pendingTxTarget.createdAt,
+      });
+      setPendingTxTarget(null);
+    }
+  }, [pendingTxTarget, loadingStates.transactions, transactions]);
 
   if (loading) {
     return (
@@ -157,12 +251,16 @@ export default function HomePage() {
       {toastMessage && (
         <div
           onClick={() => {
-            setOpenedPushNotif({
+            handleOpenPushTarget({
               title: toastMessage.title,
               body: toastMessage.body,
-              senderName: "Hệ thống",
-              targetUserId: "all",
-              priority: toastMessage.variant === "error" ? "urgent" : "normal",
+              notifType: toastMessage.notifType,
+              refId: toastMessage.refId,
+              eventDate: toastMessage.eventDate,
+              senderName: toastMessage.senderName || "Hệ thống",
+              priority:
+                toastMessage.priority ||
+                (toastMessage.variant === "error" ? "urgent" : "normal"),
               createdAt: Date.now(),
             });
             dismissToast();
@@ -211,14 +309,17 @@ export default function HomePage() {
         </div>
       )}
 
+      <div key={activeTab} className="animate-screen">
       {activeTab === "dashboard" && (
         <DashboardView
           transactions={transactions}
           events={events}
           workLogs={workLogs}
+          savingsAccounts={savingsAccounts}
           loadingTx={loadingStates.transactions}
           loadingEvents={loadingStates.events}
           loadingWorkLogs={loadingStates.workLogs}
+          loadingSavings={loadingStates.savings}
           onNavigate={setActiveTab}
         />
       )}
@@ -229,6 +330,9 @@ export default function HomePage() {
           workLogs={workLogs}
           loadingEvents={loadingStates.events}
           loadingWorkLogs={loadingStates.workLogs}
+          openEventId={openEventTarget?.id}
+          openEventDate={openEventTarget?.date}
+          onClearOpenEvent={() => setOpenEventTarget(null)}
           onAddEvent={addCalendarEvent}
           onUpdateEvent={updateCalendarEvent}
           onDeleteEvent={deleteCalendarEvent}
@@ -241,6 +345,8 @@ export default function HomePage() {
         <ExpenseTrackerView
           transactions={transactions}
           loadingTx={loadingStates.transactions}
+          openTransactionId={pendingTxTarget?.id}
+          onClearOpenTransactionId={() => setPendingTxTarget(null)}
           onAddTransaction={addTransaction}
           onUpdateTransaction={updateTransaction}
           onDeleteTransaction={deleteTransaction}
@@ -266,8 +372,10 @@ export default function HomePage() {
         <SettingsView
           usersList={usersList}
           families={families}
+          savingsAccounts={savingsAccounts}
           loadingUsers={loadingStates.users}
           loadingFamilies={loadingStates.families}
+          loadingSavings={loadingStates.savings}
           pushStatus={pushStatus}
           onEnablePush={enableWebPush}
           onDisablePush={disableWebPush}
@@ -277,9 +385,13 @@ export default function HomePage() {
           onCreateFamily={createFamily}
           onUpdateFamily={updateFamily}
           onDeleteFamily={deleteFamily}
+          onAddSavingsAccount={addSavingsAccount}
+          onUpdateSavingsAccount={updateSavingsAccount}
+          onDeleteSavingsAccount={deleteSavingsAccount}
           onNotify={showToast}
         />
       )}
+      </div>
       <NotificationDetailModal
         notification={openedPushNotif}
         onClose={() => setOpenedPushNotif(null)}

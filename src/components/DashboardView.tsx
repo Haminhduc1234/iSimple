@@ -3,8 +3,8 @@
 import React, { useMemo, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { convertSolar2Lunar, getWeekdayNameVi } from "@/lib/lunar";
-import { formatShortVND, formatVND, toISODateString } from "@/lib/format";
-import { CalendarEvent, Transaction, WorkLog } from "@/types";
+import { calculateSavingsInterest, formatShortVND, formatVND, toISODateString } from "@/lib/format";
+import { CalendarEvent, SavingsAccount, Transaction, WorkLog } from "@/types";
 import { AppTab } from "@/components/AppShell";
 import LoadingState from "@/components/LoadingState";
 
@@ -12,9 +12,11 @@ interface DashboardViewProps {
   transactions: Transaction[];
   events: CalendarEvent[];
   workLogs: WorkLog[];
+  savingsAccounts?: SavingsAccount[];
   loadingTx?: boolean;
   loadingEvents?: boolean;
   loadingWorkLogs?: boolean;
+  loadingSavings?: boolean;
   onNavigate: (tab: AppTab) => void;
 }
 
@@ -22,15 +24,18 @@ export default function DashboardView({
   transactions,
   events,
   workLogs,
+  savingsAccounts = [],
   loadingTx = false,
   loadingEvents = false,
   loadingWorkLogs = false,
+  loadingSavings = false,
   onNavigate,
 }: DashboardViewProps) {
   const { user } = useAuth();
   const today = new Date();
   const todayISO = toISODateString(today);
   const [txChartFilter, setTxChartFilter] = useState<"both" | "income" | "expense">("both");
+  const [showTotalInterest, setShowTotalInterest] = useState(false);
 
   const [lunarDay, lunarMonth, , isLeap] = convertSolar2Lunar(
     today.getDate(),
@@ -74,6 +79,21 @@ export default function DashboardView({
     .filter((e) => e.date > todayISO)
     .sort((a, b) => a.date.localeCompare(b.date))
     .slice(0, 5);
+
+  const savingsSummary = useMemo(() => {
+    return savingsAccounts.reduce(
+      (acc, item) => {
+        const calc = calculateSavingsInterest(item.principal, item.annualRate, item.startDate);
+        return {
+          principal: acc.principal + item.principal,
+          dailyInterest: acc.dailyInterest + calc.dailyInterest,
+          interest: acc.interest + calc.interest,
+          total: acc.total + calc.total,
+        };
+      },
+      { principal: 0, dailyInterest: 0, interest: 0, total: 0 }
+    );
+  }, [savingsAccounts]);
 
   // Dữ liệu biểu đồ OT tháng hiện tại
   const otChart = useMemo(() => {
@@ -206,92 +226,87 @@ export default function DashboardView({
           </div>
         </div>
 
-        {/* Biểu đồ OT tháng hiện tại (đặt trên Biểu đồ Thu / Chi) */}
-        <div
-          onClick={() => onNavigate("calendar")}
-          className="relative overflow-hidden cursor-pointer lg:col-span-2 app-card bg-gradient-to-tr from-emerald-50/45 via-white to-teal-50/45 p-5"
-        >
-          <div className="pointer-events-none absolute -right-10 -top-10 w-32 h-32 rounded-full bg-emerald-400/15" />
-          <div className="pointer-events-none absolute -left-8 -bottom-8 w-24 h-24 rounded-full bg-amber-400/10" />
+        {/* Cột phải trên desktop: Tiết kiệm & Lãi tích lũy + Biểu đồ OT */}
+        <div className="lg:col-span-2 space-y-4 sm:space-y-5">
+          {/* Tổng quan Tiết kiệm: Lãi hôm nay & Tổng lãi các tài khoản */}
+          {(loadingSavings || savingsAccounts.length > 0) && (
+            <div
+              onClick={() => {
+                if (user?.role === "admin" || user?.role === "super_admin") {
+                  onNavigate("settings");
+                }
+              }}
+              className={`relative overflow-hidden app-card bg-gradient-to-r from-emerald-50/55 via-white to-amber-50/50 p-4 sm:p-5 ${
+                user?.role === "admin" || user?.role === "super_admin"
+                  ? "cursor-pointer active:scale-[0.99] transition-transform"
+                  : ""
+              }`}
+            >
+              <div className="pointer-events-none absolute -right-8 -top-8 w-28 h-28 rounded-full bg-amber-400/15" />
+              <div className="pointer-events-none absolute -left-8 -bottom-8 w-28 h-28 rounded-full bg-emerald-400/15" />
 
-          <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 mb-3">
-            <div className="flex items-center gap-2">
-              <h3 className="font-bold text-slate-900 text-sm sm:text-base flex items-center gap-2">
-                <i className="fi fi-rr-clock text-emerald-600" />
-                <span>Biểu đồ OT (Tháng {otChart.monthNumber})</span>
-              </h3>
-              <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[11px] font-bold">
-                Tổng: {otChart.totalEffectiveOt}h
-              </span>
-            </div>
-            <div className="flex items-center gap-3 text-[11px] font-semibold">
-              <span className="flex items-center gap-1 text-emerald-700">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-                Ngày thường
-              </span>
-              <span className="flex items-center gap-1 text-amber-700">
-                <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
-                Ngày nghỉ
-              </span>
-            </div>
-          </div>
+              <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 mb-3">
+                <h3 className="font-bold text-slate-900 text-sm sm:text-base flex items-center gap-2">
+                  <i className="fi fi-rr-coins text-emerald-600" />
+                  <span>Tiết kiệm & Lãi tích lũy</span>
+                </h3>
+              </div>
 
-          <div className="relative z-10 overflow-x-auto pb-1 -mx-1 px-1">
-            {loadingWorkLogs ? (
-              <LoadingState compact label="Đang tải dữ liệu OT..." />
-            ) : (
-            <div className="flex items-end gap-2 min-w-max pt-3">
-              {otChart.days.map((item) => {
-                const heightPct =
-                  item.rawHours <= 0
-                    ? 0
-                    : Math.max(14, Math.round((item.effectiveHours / otChart.maxHours) * 100));
-                return (
-                  <div
-                    key={item.date}
-                    title={
-                      item.rawHours > 0
-                        ? `Ngày ${item.day}/${otChart.monthNumber}: ${item.rawHours}h OT`
-                        : `Ngày ${item.day}/${otChart.monthNumber}${item.isDayOff ? " (Nghỉ)" : ""}`
-                    }
-                    className="w-8 sm:w-9 flex flex-col items-center shrink-0"
-                  >
-                    <span className="text-[10px] font-bold text-slate-700 h-4 flex items-center justify-center whitespace-nowrap">
-                      {item.rawHours > 0 ? `${item.rawHours}h` : ""}
-                    </span>
-                    <div className="w-full h-24 flex items-end justify-center border-b border-slate-200 pb-0.5">
-                      {item.rawHours > 0 ? (
-                        <div
-                          className={`w-5 sm:w-6 rounded-t-xl ${
-                            item.isDayOff ? "bg-amber-500" : "bg-emerald-500"
-                          }`}
-                          style={{ height: `${heightPct}%` }}
-                        />
-                      ) : (
-                        <div
-                          className={`w-4 h-1 rounded-full ${
-                            item.isDayOff ? "bg-amber-300" : "bg-slate-200"
-                          }`}
-                        />
-                      )}
+              {loadingSavings ? (
+                <LoadingState compact label="Đang tải tài khoản tiết kiệm..." />
+              ) : (
+                <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="relative overflow-hidden p-4 rounded-2xl bg-gradient-to-br from-amber-100/90 via-amber-50 to-orange-100/80 shadow-xs flex items-center justify-between gap-3">
+                    <div className="pointer-events-none absolute -right-4 -bottom-4 w-20 h-20 rounded-full bg-amber-400/20" />
+                    <div className="pointer-events-none absolute left-1/2 -top-4 w-10 h-10 rounded-xl rotate-45 bg-orange-400/15" />
+                    <div className="relative z-10">
+                      <p className="text-xs font-semibold text-amber-800">Lãi được cộng hôm nay</p>
+                      <p className="text-lg sm:text-xl font-extrabold text-amber-900 mt-0.5">
+                        +{formatVND(savingsSummary.dailyInterest)}
+                        <span className="text-xs font-semibold text-amber-700">/ngày</span>
+                      </p>
                     </div>
-                    <span
-                      className={`mt-1 text-[11px] font-semibold ${
-                        item.isDayOff
-                          ? "text-amber-700 font-bold"
-                          : item.rawHours > 0
-                          ? "text-emerald-700 font-bold"
-                          : "text-slate-400"
-                      }`}
-                    >
-                      {String(item.day).padStart(2, "0")}
-                    </span>
+                    <div className="relative z-10 w-10 h-10 rounded-2xl bg-white/75 text-amber-700 flex items-center justify-center shrink-0 shadow-xs">
+                      <i className="fi fi-rr-calendar-day text-lg" />
+                    </div>
                   </div>
-                );
-              })}
+
+                  <div className="relative overflow-hidden p-4 rounded-2xl bg-gradient-to-br from-emerald-100/90 via-emerald-50 to-teal-100/80 shadow-xs flex items-center justify-between gap-3">
+                    <div className="pointer-events-none absolute -right-5 -top-5 w-20 h-20 rounded-full bg-emerald-400/20" />
+                    <div className="pointer-events-none absolute left-1/3 -bottom-4 w-12 h-12 rounded-2xl rotate-12 bg-teal-400/15" />
+                    <div className="relative z-10 min-w-0">
+                      <p className="text-xs font-semibold text-emerald-800">Tổng lãi tất cả tài khoản</p>
+                      <div className="flex items-center gap-2 mt-0.5">
+                        <p className="text-lg sm:text-xl font-extrabold text-emerald-800 truncate">
+                          {showTotalInterest ? `+${formatVND(savingsSummary.interest)}` : "••••••••"}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setShowTotalInterest((prev) => !prev);
+                          }}
+                          title={showTotalInterest ? "Ẩn" : "Xem"}
+                          aria-label="Ẩn hoặc hiện tổng lãi tất cả tài khoản"
+                          className="w-7 h-7 rounded-xl bg-white/75 hover:bg-white text-emerald-700 flex items-center justify-center shrink-0 transition-colors"
+                        >
+                          <i
+                            className={`fi ${
+                              showTotalInterest ? "fi-rr-eye-crossed" : "fi-rr-eye"
+                            } text-xs`}
+                          />
+                        </button>
+                      </div>
+                    </div>
+                    <div className="relative z-10 w-10 h-10 rounded-2xl bg-white/75 text-emerald-700 flex items-center justify-center shrink-0 shadow-xs">
+                      <i className="fi fi-rr-chart-line-up text-lg" />
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
-            )}
-          </div>
+          )}
+
         </div>
       </div>
 
@@ -490,6 +505,94 @@ export default function DashboardView({
                 );
               })}
             </svg>
+          )}
+        </div>
+      </div>
+
+      {/* Biểu đồ OT tháng hiện tại (đặt dưới Biểu đồ Thu / Chi) */}
+      <div
+        onClick={() => onNavigate("calendar")}
+        className="relative overflow-hidden cursor-pointer app-card bg-gradient-to-tr from-emerald-50/45 via-white to-teal-50/45 p-5"
+      >
+        <div className="pointer-events-none absolute -right-10 -top-10 w-32 h-32 rounded-full bg-emerald-400/15" />
+        <div className="pointer-events-none absolute -left-8 -bottom-8 w-24 h-24 rounded-full bg-amber-400/10" />
+
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div className="flex items-center gap-2">
+            <h3 className="font-bold text-slate-900 text-sm sm:text-base flex items-center gap-2">
+              <i className="fi fi-rr-clock text-emerald-600" />
+              <span>Biểu đồ OT (Tháng {otChart.monthNumber})</span>
+            </h3>
+            <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[11px] font-bold">
+              Tổng: {otChart.totalEffectiveOt}h
+            </span>
+          </div>
+          <div className="flex items-center gap-3 text-[11px] font-semibold">
+            <span className="flex items-center gap-1 text-emerald-700">
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+              Ngày thường
+            </span>
+            <span className="flex items-center gap-1 text-amber-700">
+              <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
+              Ngày nghỉ
+            </span>
+          </div>
+        </div>
+
+        <div className="relative z-10 overflow-x-auto pb-1 -mx-1 px-1">
+          {loadingWorkLogs ? (
+            <LoadingState compact label="Đang tải dữ liệu OT..." />
+          ) : (
+            <div className="flex items-end gap-2 min-w-max pt-3">
+              {otChart.days.map((item) => {
+                const heightPct =
+                  item.rawHours <= 0
+                    ? 0
+                    : Math.max(14, Math.round((item.effectiveHours / otChart.maxHours) * 100));
+                return (
+                  <div
+                    key={item.date}
+                    title={
+                      item.rawHours > 0
+                        ? `Ngày ${item.day}/${otChart.monthNumber}: ${item.rawHours}h OT`
+                        : `Ngày ${item.day}/${otChart.monthNumber}${item.isDayOff ? " (Nghỉ)" : ""}`
+                    }
+                    className="w-8 sm:w-9 flex flex-col items-center shrink-0"
+                  >
+                    <span className="text-[10px] font-bold text-slate-700 h-4 flex items-center justify-center whitespace-nowrap">
+                      {item.rawHours > 0 ? `${item.rawHours}h` : ""}
+                    </span>
+                    <div className="w-full h-24 flex items-end justify-center border-b border-slate-200 pb-0.5">
+                      {item.rawHours > 0 ? (
+                        <div
+                          className={`w-5 sm:w-6 rounded-t-xl ${
+                            item.isDayOff ? "bg-amber-500" : "bg-emerald-500"
+                          }`}
+                          style={{ height: `${heightPct}%` }}
+                        />
+                      ) : (
+                        <div
+                          className={`w-4 h-1 rounded-full ${
+                            item.isDayOff ? "bg-amber-300" : "bg-slate-200"
+                          }`}
+                        />
+                      )}
+                    </div>
+                    <span
+                      className={`mt-1 text-[11px] font-semibold ${
+                        item.isDayOff
+                          ? "text-amber-700 font-bold"
+                          : item.rawHours > 0
+                          ? "text-emerald-700 font-bold"
+                          : "text-slate-400"
+                      }`}
+                    >
+                      {String(item.day).padStart(2, "0")}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
           )}
         </div>
       </div>

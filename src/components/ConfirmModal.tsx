@@ -65,14 +65,25 @@ export default function ConfirmModal({
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-sm bg-white rounded-3xl shadow-2xl border border-slate-200 p-5 sm:p-6 space-y-4"
       >
-        <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
-            <i className="fi fi-rr-trash text-lg" />
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+              <i className="fi fi-rr-trash text-lg" />
+            </div>
+            <div className="min-w-0">
+              <h4 className="font-bold text-slate-900 text-base">{title}</h4>
+              <p className="text-sm text-slate-600 mt-1 leading-relaxed">{message}</p>
+            </div>
           </div>
-          <div>
-            <h4 className="font-bold text-slate-900 text-base">{title}</h4>
-            <p className="text-sm text-slate-600 mt-1 leading-relaxed">{message}</p>
-          </div>
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={onCancel}
+            className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center shrink-0 disabled:opacity-50"
+            aria-label="Đóng"
+          >
+            <i className="fi fi-rr-cross-small text-xl" />
+          </button>
         </div>
 
         <div className="grid grid-cols-2 gap-2.5 pt-1">

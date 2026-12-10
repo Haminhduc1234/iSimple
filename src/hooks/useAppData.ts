@@ -24,6 +24,7 @@ import {
   CalendarEvent,
   Family,
   NotificationPriority,
+  SavingsAccount,
   Transaction,
   UserProfile,
   UserRole,
@@ -35,6 +36,7 @@ const LS_EVENTS = "isimple_demo_events";
 const LS_NOTIFS = "isimple_demo_notifications";
 const LS_WORKLOGS = "isimple_demo_worklogs";
 const LS_BASE_SALARY = "isimple_demo_base_salary";
+const LS_SAVINGS = "isimple_demo_savings";
 
 function getInitialDemoTransactions(uid: string): Transaction[] {
   const today = toISODateString(new Date());
@@ -110,6 +112,7 @@ export function useAppData() {
   const [usersList, setUsersList] = useState<UserProfile[]>([]);
   const [families, setFamilies] = useState<Family[]>([]);
   const [workLogs, setWorkLogs] = useState<WorkLog[]>([]);
+  const [savingsAccounts, setSavingsAccounts] = useState<SavingsAccount[]>([]);
   const [baseSalary, setBaseSalary] = useState<number>(0);
   const [loadingStates, setLoadingStates] = useState({
     transactions: true,
@@ -118,6 +121,7 @@ export function useAppData() {
     notifications: true,
     users: true,
     families: true,
+    savings: true,
   });
   const [pushStatus, setPushStatus] = useState<"idle" | "enabled" | "denied" | "unsupported">("idle");
   const [currentFcmToken, setCurrentFcmToken] = useState<string | null>(null);
@@ -125,6 +129,11 @@ export function useAppData() {
     title: string;
     body: string;
     variant?: "info" | "success" | "error";
+    notifType?: "transaction" | "calendar_event" | "notification";
+    refId?: string;
+    eventDate?: string;
+    senderName?: string;
+    priority?: NotificationPriority;
   } | null>(null);
 
   // Kiểm tra trạng thái quyền thông báo trình duyệt
@@ -195,6 +204,10 @@ export function useAppData() {
       if (savedSalary) {
         setBaseSalary(Number(savedSalary) || 0);
       }
+      const savedSavings = localStorage.getItem(LS_SAVINGS);
+      if (savedSavings) {
+        setSavingsAccounts(JSON.parse(savedSavings));
+      }
       setLoadingStates({
         transactions: false,
         events: false,
@@ -202,6 +215,7 @@ export function useAppData() {
         notifications: false,
         users: false,
         families: false,
+        savings: false,
       });
 
       setUsersList([
@@ -231,6 +245,7 @@ export function useAppData() {
       notifications: true,
       users: true,
       families: true,
+      savings: true,
     });
 
     // Firestore real-time subscriptions (không dùng orderBy chung với where để tránh cần Composite Index)
@@ -370,6 +385,24 @@ export function useAppData() {
       );
     }
 
+    const savingsQuery = user.familyId
+      ? query(collection(db, "savings_accounts"), where("familyId", "==", user.familyId))
+      : query(collection(db, "savings_accounts"), where("userId", "==", user.uid));
+    const unsubSavings = onSnapshot(
+      savingsQuery,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...d.data() } as SavingsAccount))
+          .sort((a, b) => b.createdAt - a.createdAt);
+        setSavingsAccounts(list);
+        setLoadingStates((s) => ({ ...s, savings: false }));
+      },
+      (err) => {
+        console.error("Lỗi đọc tài khoản tiết kiệm:", err);
+        setLoadingStates((s) => ({ ...s, savings: false }));
+      }
+    );
+
     return () => {
       unsubTx();
       unsubEv();
@@ -377,6 +410,7 @@ export function useAppData() {
       unsubUsers();
       unsubFamilies();
       unsubPersonalWorkLogs();
+      unsubSavings();
       if (unsubFamilyWorkLogs) unsubFamilyWorkLogs();
     };
   }, [user, isDemoMode]);
@@ -389,9 +423,25 @@ export function useAppData() {
     getFirebaseMessaging().then((messaging) => {
       if (!messaging) return;
       unsubMsg = onMessage(messaging, (payload) => {
-        const title = payload.notification?.title || "Thông báo mới";
-        const body = payload.notification?.body || "";
-        setToastMessage({ title, body });
+        const title = payload.notification?.title || payload.data?.title || "Thông báo mới";
+        const body = payload.notification?.body || payload.data?.body || "";
+        const rawType = payload.data?.notifType;
+        const notifType =
+          rawType === "transaction" || rawType === "calendar_event" || rawType === "notification"
+            ? rawType
+            : "notification";
+        const rawPriority = payload.data?.priority;
+        const priority: NotificationPriority =
+          rawPriority === "important" || rawPriority === "urgent" ? rawPriority : "normal";
+        setToastMessage({
+          title,
+          body,
+          notifType,
+          refId: payload.data?.refId || undefined,
+          eventDate: payload.data?.eventDate || undefined,
+          senderName: payload.data?.senderName || undefined,
+          priority,
+        });
         setTimeout(() => setToastMessage(null), 5000);
       });
     });
@@ -409,6 +459,9 @@ export function useAppData() {
       targetUserName?: string;
       priority: NotificationPriority;
       excludeSelfDevice?: boolean;
+      notifType?: "transaction" | "calendar_event" | "notification";
+      refId?: string;
+      eventDate?: string;
     }) => {
       if (!user) return { ok: false, message: "Chưa đăng nhập" };
 
@@ -424,6 +477,11 @@ export function useAppData() {
             body: payload.body,
             targetUserId: payload.targetUserId,
             excludeToken: payload.excludeSelfDevice ? currentFcmToken || undefined : undefined,
+            notifType: payload.notifType || "notification",
+            refId: payload.refId || "",
+            eventDate: payload.eventDate || "",
+            senderName: user.displayName,
+            priority: payload.priority,
           }),
         });
         const json = await res.json();
@@ -483,15 +541,18 @@ export function useAppData() {
         createdAt: Date.now(),
       };
 
+      let txId = "";
       if (isDemoMode || !isFirebaseConfigured || !db) {
         const created: Transaction = { id: `tx-${Date.now()}`, ...newTx };
+        txId = created.id;
         setTransactions((prev) => {
           const next = [created, ...prev];
           localStorage.setItem(LS_TX, JSON.stringify(next));
           return next;
         });
       } else {
-        await addDoc(collection(db, "transactions"), newTx);
+        const docRef = await addDoc(collection(db, "transactions"), newTx);
+        txId = docRef.id;
       }
 
       const typeLabel = data.type === "income" ? "Thu mới" : "Chi mới";
@@ -503,6 +564,8 @@ export function useAppData() {
         targetUserName: "Tất cả thiết bị",
         priority: "normal",
         excludeSelfDevice: true,
+        notifType: "transaction",
+        refId: txId,
       });
     },
     [user, isDemoMode, sendNotification]
@@ -559,15 +622,18 @@ export function useAppData() {
         createdAt: Date.now(),
       };
 
+      let eventId = "";
       if (isDemoMode || !isFirebaseConfigured || !db) {
         const created: CalendarEvent = { id: `ev-${Date.now()}`, ...newEv };
+        eventId = created.id;
         setEvents((prev) => {
           const next = [created, ...prev];
           localStorage.setItem(LS_EVENTS, JSON.stringify(next));
           return next;
         });
       } else {
-        await addDoc(collection(db, "calendar_events"), newEv);
+        const docRef = await addDoc(collection(db, "calendar_events"), newEv);
+        eventId = docRef.id;
       }
 
       const displayDate = data.date.split("-").reverse().join("/");
@@ -578,6 +644,9 @@ export function useAppData() {
         targetUserName: "Tất cả thiết bị",
         priority: "important",
         excludeSelfDevice: true,
+        notifType: "calendar_event",
+        refId: eventId,
+        eventDate: data.date,
       });
     },
     [user, isDemoMode, sendNotification]
@@ -1084,6 +1153,99 @@ export function useAppData() {
     [user, isDemoMode]
   );
 
+  const addSavingsAccount = useCallback(
+    async (
+      data: Omit<SavingsAccount, "id" | "userId" | "createdAt" | "createdByName" | "familyId">
+    ) => {
+      if (!user) return { ok: false, message: "Chưa đăng nhập" };
+      const cleanItem: Omit<SavingsAccount, "id"> = {
+        name: data.name?.trim() || "Tài khoản tiết kiệm",
+        principal: Math.max(0, Math.round(data.principal)),
+        annualRate: Math.max(0, Number(data.annualRate) || 0),
+        startDate: data.startDate,
+        userId: user.uid,
+        createdByName: user.displayName,
+        ...(user.familyId ? { familyId: user.familyId } : {}),
+        createdAt: Date.now(),
+      };
+
+      if (isDemoMode || !isFirebaseConfigured || !db) {
+        const created: SavingsAccount = { id: `sav-${Date.now()}`, ...cleanItem };
+        setSavingsAccounts((prev) => {
+          const next = [created, ...prev];
+          localStorage.setItem(LS_SAVINGS, JSON.stringify(next));
+          return next;
+        });
+        return { ok: true, message: "Đã tạo tài khoản tiết kiệm." };
+      }
+
+      try {
+        await addDoc(collection(db, "savings_accounts"), cleanItem);
+        return { ok: true, message: "Đã lưu tài khoản tiết kiệm vào database." };
+      } catch (err) {
+        console.error("Lỗi lưu tài khoản tiết kiệm:", err);
+        return { ok: false, message: "Không thể lưu vào database. Kiểm tra quyền Firestore." };
+      }
+    },
+    [user, isDemoMode]
+  );
+
+  const updateSavingsAccount = useCallback(
+    async (
+      id: string,
+      data: Partial<Pick<SavingsAccount, "name" | "principal" | "annualRate" | "startDate">>
+    ) => {
+      if (!user) return { ok: false, message: "Chưa đăng nhập" };
+      const patch = {
+        ...(data.name !== undefined ? { name: data.name.trim() || "Tài khoản tiết kiệm" } : {}),
+        ...(data.principal !== undefined ? { principal: Math.max(0, Math.round(data.principal)) } : {}),
+        ...(data.annualRate !== undefined ? { annualRate: Math.max(0, Number(data.annualRate) || 0) } : {}),
+        ...(data.startDate !== undefined ? { startDate: data.startDate } : {}),
+        updatedAt: Date.now(),
+      };
+
+      if (isDemoMode || !isFirebaseConfigured || !db) {
+        setSavingsAccounts((prev) => {
+          const next = prev.map((item) => (item.id === id ? { ...item, ...patch } : item));
+          localStorage.setItem(LS_SAVINGS, JSON.stringify(next));
+          return next;
+        });
+        return { ok: true, message: "Đã cập nhật tài khoản tiết kiệm." };
+      }
+
+      try {
+        await updateDoc(doc(db, "savings_accounts", id), patch);
+        return { ok: true, message: "Đã cập nhật tài khoản tiết kiệm." };
+      } catch (err) {
+        console.error("Lỗi cập nhật tài khoản tiết kiệm:", err);
+        return { ok: false, message: "Không thể cập nhật database. Kiểm tra quyền Firestore." };
+      }
+    },
+    [user, isDemoMode]
+  );
+
+  const deleteSavingsAccount = useCallback(
+    async (id: string) => {
+      if (isDemoMode || !isFirebaseConfigured || !db) {
+        setSavingsAccounts((prev) => {
+          const next = prev.filter((item) => item.id !== id);
+          localStorage.setItem(LS_SAVINGS, JSON.stringify(next));
+          return next;
+        });
+        return { ok: true, message: "Đã xóa tài khoản tiết kiệm." };
+      }
+
+      try {
+        await deleteDoc(doc(db, "savings_accounts", id));
+        return { ok: true, message: "Đã xóa tài khoản tiết kiệm." };
+      } catch (err) {
+        console.error("Lỗi xóa tài khoản tiết kiệm:", err);
+        return { ok: false, message: "Không thể xóa khỏi database. Kiểm tra quyền Firestore." };
+      }
+    },
+    [isDemoMode]
+  );
+
   const unreadCount = user
     ? notifications.filter(
         (n) =>
@@ -1099,6 +1261,7 @@ export function useAppData() {
     usersList,
     families,
     workLogs,
+    savingsAccounts,
     baseSalary,
     loadingStates,
     unreadCount,
@@ -1125,5 +1288,8 @@ export function useAppData() {
     deleteFamily,
     saveWorkLog,
     saveBaseSalary,
+    addSavingsAccount,
+    updateSavingsAccount,
+    deleteSavingsAccount,
   };
 }

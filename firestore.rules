@@ -30,6 +30,12 @@ service cloud.firestore {
       allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
     }
 
+    // Tài khoản tiết kiệm: cá nhân hoặc chung trong cùng Gia đình
+    match /savings_accounts/{docId} {
+      allow read, update, delete: if canAccessFamilyOrOwn(resource.data);
+      allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
+    }
+
     // Danh sách gia đình (chỉ Super Admin ghi qua Server API)
     match /families/{familyId} {
       allow read: if request.auth != null;

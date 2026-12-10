@@ -46,6 +46,19 @@ export interface WorkLog {
   updatedAt: number;
 }
 
+export interface SavingsAccount {
+  id: string;
+  userId: string;
+  familyId?: string;
+  createdByName?: string;
+  name?: string;
+  principal: number;
+  annualRate: number;
+  startDate: string; // YYYY-MM-DD
+  createdAt: number;
+  updatedAt?: number;
+}
+
 export interface Family {
   id: string;
   name: string;

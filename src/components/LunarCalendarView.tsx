@@ -13,6 +13,9 @@ interface LunarCalendarViewProps {
   workLogs: WorkLog[];
   loadingEvents?: boolean;
   loadingWorkLogs?: boolean;
+  openEventId?: string | null;
+  openEventDate?: string | null;
+  onClearOpenEvent?: () => void;
   onAddEvent: (data: Omit<CalendarEvent, "id" | "userId" | "createdAt">) => Promise<void>;
   onUpdateEvent: (
     id: string,
@@ -30,6 +33,9 @@ export default function LunarCalendarView({
   workLogs,
   loadingEvents = false,
   loadingWorkLogs = false,
+  openEventId,
+  openEventDate,
+  onClearOpenEvent,
   onAddEvent,
   onUpdateEvent,
   onDeleteEvent,
@@ -219,6 +225,29 @@ export default function LunarCalendarView({
     setModalOtHours(existingLog?.otHours ? String(existingLog.otHours) : "");
     setShowEventModal(true);
   };
+
+  useEffect(() => {
+    if (!openEventId && !openEventDate) return;
+    const matched = openEventId ? events.find((ev) => ev.id === openEventId) : undefined;
+    const dateStr = matched?.date || openEventDate;
+    if (!dateStr) return;
+
+    const [y, m, d] = dateStr.split("-").map(Number);
+    if (y && m && d) {
+      const target = new Date(y, m - 1, d);
+      setViewYear(y);
+      setViewMonth(m - 1);
+      const existingLog = workLogsMap[dateStr];
+      setSelectedDate(target);
+      setEditingEventId(null);
+      setEventTitle("");
+      setEventNote("");
+      setModalIsDayOff(Boolean(existingLog?.isDayOff));
+      setModalOtHours(existingLog?.otHours ? String(existingLog.otHours) : "");
+      setShowEventModal(true);
+      onClearOpenEvent?.();
+    }
+  }, [openEventId, openEventDate, events, workLogsMap, onClearOpenEvent]);
 
   const startEditEvent = (ev: CalendarEvent) => {
     const [y, m, d] = ev.date.split("-").map(Number);

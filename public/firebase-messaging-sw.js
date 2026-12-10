@@ -46,14 +46,26 @@ if (apiKey && projectId && messagingSenderId && appId) {
 
 self.addEventListener("notificationclick", (event) => {
   const notif = event.notification;
-  const title = notif.title || notif.data?.title || "Thông báo mới";
-  const body = notif.body || notif.data?.body || "";
+  const rawData = notif.data || {};
+  const msgData = rawData.FCM_MSG?.data || rawData;
+  const title = notif.title || msgData.title || "Thông báo mới";
+  const body = notif.body || msgData.body || "";
+  const notifType = msgData.notifType || "notification";
+  const refId = msgData.refId || "";
+  const eventDate = msgData.eventDate || "";
+  const senderName = msgData.senderName || "";
+  const priority = msgData.priority || "normal";
   notif.close();
 
   const targetParams = new URLSearchParams({
     notifTitle: title,
     notifBody: body,
+    notifType,
   });
+  if (refId) targetParams.set("refId", refId);
+  if (eventDate) targetParams.set("eventDate", eventDate);
+  if (senderName) targetParams.set("notifSender", senderName);
+  if (priority) targetParams.set("notifPriority", priority);
   const targetUrl = `/?${targetParams.toString()}`;
 
   event.waitUntil(
@@ -64,6 +76,11 @@ self.addEventListener("notificationclick", (event) => {
             type: "OPEN_NOTIFICATION",
             title,
             body,
+            notifType,
+            refId,
+            eventDate,
+            senderName,
+            priority,
             createdAt: Date.now(),
           });
           return client.focus();

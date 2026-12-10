@@ -16,6 +16,14 @@
     min-width: 0;
     max-width: 100%;
   }
+
+  input[type="date"]::-webkit-date-and-time-value,
+  input[type="month"]::-webkit-date-and-time-value {
+    text-align: left;
+    min-height: 1.5em;
+    display: flex;
+    align-items: center;
+  }
 }
 
 @layer components {
@@ -60,6 +68,29 @@
 
 .animate-popover {
   animation: popover-in 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes screen-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.988);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-screen {
+  animation: screen-enter 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: opacity, transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-screen,
+  .animate-popover {
+    animation: none;
+  }
 }
 
 @keyframes shimmer {

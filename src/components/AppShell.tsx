@@ -400,24 +400,19 @@ export default function AppShell({
                 <button
                   key={item.id}
                   onClick={() => onTabChange(item.id)}
-                  className="relative z-10 flex flex-col items-center justify-center -mt-6 active:scale-95 transition-transform"
+                  aria-label={item.mobileLabel || item.label}
+                  title={item.mobileLabel || item.label}
+                  className="relative z-10 flex items-center justify-center -mt-4 active:scale-95 transition-transform"
                 >
                   <div
-                    className={`w-[54px] h-[54px] rounded-full flex items-center justify-center backdrop-blur-xl transition-all ${
+                    className={`w-[56px] h-[56px] rounded-full flex items-center justify-center ring-4 ring-white text-white transition-all ${
                       isActive
-                        ? "bg-gradient-to-tr from-brand-700/95 via-brand-600/95 to-indigo-600/95 text-white shadow-[0_10px_24px_rgba(37,99,235,0.45),inset_0_2px_3px_rgba(255,255,255,0.55)] scale-105"
-                        : "bg-gradient-to-tr from-brand-600/90 via-brand-500/90 to-indigo-500/90 text-white shadow-[0_8px_20px_rgba(37,99,235,0.35),inset_0_2px_3px_rgba(255,255,255,0.5)]"
+                        ? "bg-gradient-to-tr from-brand-700 via-brand-600 to-indigo-600 shadow-[0_12px_28px_rgba(37,99,235,0.55)] scale-105"
+                        : "bg-gradient-to-tr from-brand-600 via-brand-600 to-indigo-600 shadow-[0_10px_24px_rgba(37,99,235,0.45)]"
                     }`}
                   >
-                    <i className={`fi ${isActive ? item.activeIcon : item.icon} text-xl`} />
+                    <i className={`fi ${isActive ? item.activeIcon : item.icon} text-[22px]`} />
                   </div>
-                  <span
-                    className={`mt-1 text-[11px] font-bold leading-none ${
-                      isActive ? "text-brand-700" : "text-slate-700"
-                    }`}
-                  >
-                    {item.mobileLabel || item.label}
-                  </span>
                 </button>
               );
             }
@@ -426,27 +421,22 @@ export default function AppShell({
               <button
                 key={item.id}
                 onClick={() => onTabChange(item.id)}
-                className={`relative z-10 flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-2xl transition-all active:scale-95 ${
+                aria-label={item.mobileLabel || item.label}
+                title={item.mobileLabel || item.label}
+                className={`relative z-10 flex items-center justify-center py-2 px-1 rounded-2xl transition-all active:scale-95 ${
                   isActive
                     ? "text-brand-700"
                     : "text-slate-600 hover:text-slate-900"
                 }`}
               >
                 <div className="relative flex items-center justify-center">
-                  <i className={`fi ${isActive ? item.activeIcon : item.icon} text-lg`} />
+                  <i className={`fi ${isActive ? item.activeIcon : item.icon} text-xl`} />
                   {item.id === "notifications" && unreadCount > 0 && (
                     <span className="absolute -top-1.5 -right-2 min-w-[16px] h-[16px] px-1 flex items-center justify-center text-[9px] font-bold rounded-full bg-lunar-500 text-white shadow-xs">
                       {unreadCount > 9 ? "9+" : unreadCount}
                     </span>
                   )}
                 </div>
-                <span
-                  className={`text-[10px] leading-none truncate max-w-full ${
-                    isActive ? "font-bold text-brand-700" : "font-medium"
-                  }`}
-                >
-                  {item.mobileLabel || item.label}
-                </span>
               </button>
             );
           })}
@@ -469,8 +459,13 @@ export default function AppShell({
         onCancel={() => setConfirmDeleteNotif(null)}
         onConfirm={async () => {
           if (confirmDeleteNotif) {
+            const willBeEmpty =
+              notifications.filter((n) => n.id !== confirmDeleteNotif.id).length === 0;
             await onDeleteNotification(confirmDeleteNotif.id);
             setConfirmDeleteNotif(null);
+            if (willBeEmpty) {
+              setShowNotifBox(false);
+            }
           }
         }}
       />

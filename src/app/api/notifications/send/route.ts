@@ -7,12 +7,28 @@ interface SendNotificationBody {
   targetUserId: string; // "all" hoặc uid
   tokens?: string[];
   excludeToken?: string;
+  notifType?: "transaction" | "calendar_event" | "notification";
+  refId?: string;
+  eventDate?: string;
+  senderName?: string;
+  priority?: string;
 }
 
 export async function POST(request: NextRequest) {
   try {
     const payload = (await request.json()) as SendNotificationBody;
-    const { title, body, targetUserId, tokens, excludeToken } = payload;
+    const {
+      title,
+      body,
+      targetUserId,
+      tokens,
+      excludeToken,
+      notifType = "notification",
+      refId = "",
+      eventDate = "",
+      senderName = "",
+      priority = "normal",
+    } = payload;
 
     if (!title?.trim() || !body?.trim()) {
       return NextResponse.json(
@@ -75,6 +91,17 @@ export async function POST(request: NextRequest) {
     }
 
     const pushTag = `isimple-${Date.now()}`;
+    const linkParams = new URLSearchParams({
+      notifTitle: title.trim(),
+      notifBody: body.trim(),
+      notifType,
+      ...(refId ? { refId } : {}),
+      ...(eventDate ? { eventDate } : {}),
+      ...(senderName ? { notifSender: senderName } : {}),
+      ...(priority ? { notifPriority: priority } : {}),
+    });
+    const targetLink = `/?${linkParams.toString()}`;
+
     const response = await admin.messaging().sendEachForMulticast({
       tokens: targetTokens,
       notification: {
@@ -86,6 +113,11 @@ export async function POST(request: NextRequest) {
         body: body.trim(),
         targetUserId,
         tag: pushTag,
+        notifType,
+        refId: refId || "",
+        eventDate: eventDate || "",
+        senderName: senderName || "",
+        priority: priority || "normal",
       },
       webpush: {
         headers: {
@@ -99,7 +131,7 @@ export async function POST(request: NextRequest) {
           tag: pushTag,
         },
         fcmOptions: {
-          link: "/",
+          link: targetLink,
         },
       },
     });

@@ -39,3 +39,18 @@ export function formatTimeAgo(timestamp: number): string {
   if (days < 7) return `${days} ngày trước`;
   return new Date(timestamp).toLocaleDateString("vi-VN");
 }
+
+export function calculateSavingsInterest(principal: number, annualRate: number, startDate: string) {
+  const [y, m, d] = startDate.split("-").map(Number);
+  if (!y || !m || !d || principal <= 0 || annualRate < 0) {
+    return { days: 0, dailyInterest: 0, interest: 0, total: Math.max(0, principal) };
+  }
+  const start = new Date(y, m - 1, d);
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const diffDays = Math.floor((today.getTime() - start.getTime()) / 86400000);
+  const days = Math.max(0, diffDays);
+  const dailyInterest = diffDays >= 0 ? Math.round((principal * (annualRate / 100)) / 365) : 0;
+  const interest = Math.round(principal * (annualRate / 100) * (days / 365));
+  return { days, dailyInterest, interest, total: principal + interest };
+}

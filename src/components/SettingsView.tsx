@@ -2,17 +2,20 @@
 
 import React, { useEffect, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
-import { isFirebaseConfigured } from "@/lib/firebase";
-import { Family, UserProfile, UserRole } from "@/types";
+import { calculateSavingsInterest, formatVND, toISODateString } from "@/lib/format";
+import { Family, SavingsAccount, UserProfile, UserRole } from "@/types";
 import ActionMenu from "@/components/ActionMenu";
 import ConfirmModal from "@/components/ConfirmModal";
+import DateInput from "@/components/DateInput";
 import LoadingState from "@/components/LoadingState";
 
 interface SettingsViewProps {
   usersList: UserProfile[];
   families: Family[];
+  savingsAccounts: SavingsAccount[];
   loadingUsers?: boolean;
   loadingFamilies?: boolean;
+  loadingSavings?: boolean;
   pushStatus: "idle" | "enabled" | "denied" | "unsupported";
   onEnablePush: () => Promise<{ ok: boolean; message: string }>;
   onDisablePush: () => Promise<{ ok: boolean; message: string }>;
@@ -40,6 +43,14 @@ interface SettingsViewProps {
     memberIds: string[];
   }) => Promise<{ ok: boolean; message: string }>;
   onDeleteFamily: (id: string) => Promise<{ ok: boolean; message: string }>;
+  onAddSavingsAccount: (
+    data: Omit<SavingsAccount, "id" | "userId" | "createdAt" | "createdByName" | "familyId">
+  ) => Promise<{ ok: boolean; message: string }>;
+  onUpdateSavingsAccount: (
+    id: string,
+    data: Partial<Pick<SavingsAccount, "name" | "principal" | "annualRate" | "startDate">>
+  ) => Promise<{ ok: boolean; message: string }>;
+  onDeleteSavingsAccount: (id: string) => Promise<{ ok: boolean; message: string }>;
   onNotify?: (title: string, body: string, variant?: "info" | "success" | "error") => void;
 }
 
@@ -52,8 +63,10 @@ const ROLE_BADGE: Record<UserRole, { label: string; classes: string }> = {
 export default function SettingsView({
   usersList,
   families,
+  savingsAccounts,
   loadingUsers = false,
   loadingFamilies = false,
+  loadingSavings = false,
   pushStatus,
   onEnablePush,
   onDisablePush,
@@ -63,9 +76,12 @@ export default function SettingsView({
   onCreateFamily,
   onUpdateFamily,
   onDeleteFamily,
+  onAddSavingsAccount,
+  onUpdateSavingsAccount,
+  onDeleteSavingsAccount,
   onNotify,
 }: SettingsViewProps) {
-  const { user, isDemoMode } = useAuth();
+  const { user } = useAuth();
   const isSuperAdmin = user?.role === "super_admin";
   const isAdminOrSuper = user?.role === "admin" || isSuperAdmin;
 
@@ -100,11 +116,33 @@ export default function SettingsView({
   const [confirmDeleteUser, setConfirmDeleteUser] = useState<UserProfile | null>(null);
   const [confirmDeleteFamily, setConfirmDeleteFamily] = useState<Family | null>(null);
 
+  // Tài khoản tiết kiệm
+  const todayISO = toISODateString(new Date());
+  const [showSavingsModal, setShowSavingsModal] = useState(false);
+  const [editingSavings, setEditingSavings] = useState<SavingsAccount | null>(null);
+  const [savingsName, setSavingsName] = useState("");
+  const [savingsPrincipal, setSavingsPrincipal] = useState("");
+  const [savingsRate, setSavingsRate] = useState("");
+  const [savingsStartDate, setSavingsStartDate] = useState(todayISO);
+  const [savingSavings, setSavingSavings] = useState(false);
+  const [confirmDeleteSavings, setConfirmDeleteSavings] = useState<SavingsAccount | null>(null);
+  const [visibleSavingsFields, setVisibleSavingsFields] = useState<Record<string, boolean>>({});
+  const [expandedSavingsIds, setExpandedSavingsIds] = useState<Record<string, boolean>>({});
+
+  const toggleSavingsField = (key: string) => {
+    setVisibleSavingsFields((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const toggleSavingsExpand = (id: string) => {
+    setExpandedSavingsIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
   useEffect(() => {
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setShowCreateUserModal(false);
         setShowCreateFamilyModal(false);
+        setShowSavingsModal(false);
       }
     };
     document.addEventListener("keydown", handleEsc);
@@ -245,45 +283,100 @@ export default function SettingsView({
     notifyResult(res.ok ? "Xóa gia đình" : "Lỗi xóa gia đình", res);
   };
 
+  const handleSavingsPrincipalChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const digits = e.target.value.replace(/\D/g, "");
+    if (!digits) {
+      setSavingsPrincipal("");
+      return;
+    }
+    setSavingsPrincipal(new Intl.NumberFormat("vi-VN").format(Number(digits)));
+  };
+
+  const openCreateSavingsModal = () => {
+    setEditingSavings(null);
+    setSavingsName("");
+    setSavingsPrincipal("");
+    setSavingsRate("");
+    setSavingsStartDate(todayISO);
+    setShowSavingsModal(true);
+  };
+
+  const openEditSavingsModal = (acc: SavingsAccount) => {
+    setEditingSavings(acc);
+    setSavingsName(acc.name || "");
+    setSavingsPrincipal(new Intl.NumberFormat("vi-VN").format(acc.principal));
+    setSavingsRate(String(acc.annualRate));
+    setSavingsStartDate(acc.startDate);
+    setShowSavingsModal(true);
+  };
+
+  const handleSaveSavings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const principalNum = Number(savingsPrincipal.replace(/\D/g, ""));
+    const rateNum = Number(savingsRate);
+    if (!principalNum || principalNum <= 0 || Number.isNaN(rateNum) || rateNum < 0 || !savingsStartDate) {
+      return;
+    }
+    setSavingSavings(true);
+    try {
+      const res = editingSavings
+        ? await onUpdateSavingsAccount(editingSavings.id, {
+            name: savingsName,
+            principal: principalNum,
+            annualRate: rateNum,
+            startDate: savingsStartDate,
+          })
+        : await onAddSavingsAccount({
+            name: savingsName,
+            principal: principalNum,
+            annualRate: rateNum,
+            startDate: savingsStartDate,
+          });
+      notifyResult(
+        res.ok
+          ? editingSavings
+            ? "Cập nhật tiết kiệm"
+            : "Tạo tài khoản tiết kiệm"
+          : "Lỗi tài khoản tiết kiệm",
+        res
+      );
+      if (res.ok) setShowSavingsModal(false);
+    } finally {
+      setSavingSavings(false);
+    }
+  };
+
+  const handleConfirmDeleteSavings = async () => {
+    if (!confirmDeleteSavings) return;
+    const target = confirmDeleteSavings;
+    setConfirmDeleteSavings(null);
+    const res = await onDeleteSavingsAccount(target.id);
+    notifyResult(res.ok ? "Xóa tài khoản tiết kiệm" : "Lỗi xóa tiết kiệm", res);
+  };
+
+  const savingsSummary = savingsAccounts.reduce(
+    (acc, item) => {
+      const calc = calculateSavingsInterest(item.principal, item.annualRate, item.startDate);
+      return {
+        principal: acc.principal + item.principal,
+        dailyInterest: acc.dailyInterest + calc.dailyInterest,
+        interest: acc.interest + calc.interest,
+        total: acc.total + calc.total,
+      };
+    },
+    { principal: 0, dailyInterest: 0, interest: 0, total: 0 }
+  );
+
+  const previewSavingsCalc = calculateSavingsInterest(
+    Number(savingsPrincipal.replace(/\D/g, "")) || 0,
+    Number(savingsRate) || 0,
+    savingsStartDate
+  );
+
   return (
     <div className="space-y-5">
-      {/* Trạng thái hệ thống */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="relative overflow-hidden rounded-3xl p-4 border border-emerald-200/80 bg-gradient-to-br from-white via-white to-emerald-50/70 shadow-soft flex items-center justify-between">
-          <div className="pointer-events-none absolute -left-6 -top-6 w-20 h-20 rounded-full bg-emerald-400/15" />
-          <div>
-            <p className="text-xs text-slate-500">Chế độ chạy</p>
-            <p className="text-sm font-bold text-slate-900 mt-0.5">
-              {isFirebaseConfigured && !isDemoMode ? "Firebase Production" : "Demo Local"}
-            </p>
-          </div>
-          <span
-            className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
-              isFirebaseConfigured && !isDemoMode
-                ? "bg-emerald-100 text-emerald-700"
-                : "bg-amber-100 text-amber-800"
-            }`}
-          >
-            {isFirebaseConfigured && !isDemoMode ? "Online" : "Demo"}
-          </span>
-        </div>
-
-        <div className="relative overflow-hidden rounded-3xl p-4 border border-purple-200/80 bg-gradient-to-tr from-purple-50/70 via-white to-pink-50/50 shadow-soft flex items-center justify-between">
-          <div className="pointer-events-none absolute left-1/2 -bottom-6 w-16 h-16 rounded-2xl rotate-12 bg-purple-400/15" />
-          <div>
-            <p className="text-xs text-slate-500">Quyền hiện tại của bạn</p>
-            <p className="text-sm font-bold text-slate-900 mt-0.5">{user?.email}</p>
-          </div>
-          <span
-            className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
-              ROLE_BADGE[user?.role || "member"].classes
-            }`}
-          >
-            {ROLE_BADGE[user?.role || "member"].label}
-          </span>
-        </div>
-
-        <div className="relative overflow-hidden rounded-3xl p-4 border border-sky-200/80 bg-gradient-to-bl from-sky-50/70 via-white to-brand-50/70 shadow-soft flex items-center justify-between">
+      {/* Trạng thái nhận thông báo Push */}
+      <div className="relative overflow-hidden rounded-3xl p-4 border border-sky-200/80 bg-gradient-to-bl from-sky-50/70 via-white to-brand-50/70 shadow-soft flex items-center justify-between">
           <div className="pointer-events-none absolute -right-5 -top-5 w-20 h-20 rounded-full border-2 border-sky-300/35" />
           <div>
             <p className="text-xs text-slate-500">Nhận thông báo (Push)</p>
@@ -307,7 +400,6 @@ export default function SettingsView({
               />
             </button>
           )}
-        </div>
       </div>
 
       {/* Danh sách tài khoản + Nút mở Popup tạo tài khoản */}
@@ -583,6 +675,259 @@ export default function SettingsView({
         </div>
       )}
 
+      {/* Tài khoản tiết kiệm & Tính lãi thực tế theo ngày (dưới cùng mục Cài đặt) */}
+      <div className="relative overflow-hidden app-card bg-gradient-to-tr from-emerald-50/45 via-white to-amber-50/40 p-5 sm:p-6 space-y-4">
+        <div className="pointer-events-none absolute -right-10 -bottom-10 w-36 h-36 rounded-full bg-emerald-400/15" />
+        <div className="pointer-events-none absolute left-20 -top-6 w-16 h-16 rounded-2xl rotate-12 border border-amber-200/50" />
+
+        <div className="relative z-10 !mt-0 flex items-center justify-between gap-3">
+          <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
+            <i className="fi fi-rr-coins text-emerald-600" />
+            <span>Tài khoản tiết kiệm ({savingsAccounts.length})</span>
+          </h3>
+          <button
+            type="button"
+            onClick={openCreateSavingsModal}
+            className="min-h-[40px] px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5 shadow-sm transition-all shrink-0"
+          >
+            <i className="fi fi-rr-plus-small text-base" />
+            <span>Tạo tiết kiệm</span>
+          </button>
+        </div>
+
+        {savingsAccounts.length > 0 && (
+          <div className="relative z-10 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div className="relative overflow-hidden p-3.5 rounded-2xl bg-gradient-to-br from-slate-100 via-slate-50 to-sky-100/80 shadow-xs">
+              <div className="pointer-events-none absolute -right-4 -top-4 w-14 h-14 rounded-full bg-sky-400/20" />
+              <div className="pointer-events-none absolute -left-3 -bottom-4 w-10 h-10 rounded-xl rotate-12 bg-slate-400/15" />
+              <p className="relative z-10 text-[11px] font-semibold text-slate-600">Tổng tiền gốc</p>
+              <div className="relative z-10 flex items-center justify-between gap-1.5 mt-1">
+                <p className="text-sm sm:text-base font-bold text-slate-900 truncate">
+                  {visibleSavingsFields["summary-principal"]
+                    ? formatVND(savingsSummary.principal)
+                    : "••••••••"}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => toggleSavingsField("summary-principal")}
+                  title={visibleSavingsFields["summary-principal"] ? "Ẩn" : "Xem"}
+                  aria-label="Ẩn hoặc hiện tổng tiền gốc"
+                  className="w-6 h-6 rounded-lg bg-white/70 hover:bg-white text-slate-600 flex items-center justify-center shrink-0 transition-colors"
+                >
+                  <i
+                    className={`fi ${
+                      visibleSavingsFields["summary-principal"] ? "fi-rr-eye-crossed" : "fi-rr-eye"
+                    } text-xs`}
+                  />
+                </button>
+              </div>
+            </div>
+
+            <div className="relative overflow-hidden p-3.5 rounded-2xl bg-gradient-to-br from-amber-100/90 via-amber-50 to-orange-100/80 shadow-xs">
+              <div className="pointer-events-none absolute -right-4 -bottom-4 w-16 h-16 rounded-full bg-amber-400/20" />
+              <div className="pointer-events-none absolute right-6 -top-3 w-8 h-8 rounded-xl rotate-45 bg-orange-400/15" />
+              <p className="relative z-10 text-[11px] font-semibold text-amber-800">Lãi hôm nay (/ngày)</p>
+              <p className="relative z-10 text-sm sm:text-base font-extrabold text-amber-900 mt-1">
+                +{formatVND(savingsSummary.dailyInterest)}
+              </p>
+            </div>
+
+            <div className="relative overflow-hidden p-3.5 rounded-2xl bg-gradient-to-br from-emerald-100/90 via-emerald-50 to-teal-100/80 shadow-xs">
+              <div className="pointer-events-none absolute -right-5 -top-5 w-16 h-16 rounded-full bg-emerald-400/20" />
+              <div className="pointer-events-none absolute left-1/2 -bottom-4 w-10 h-10 rounded-2xl rotate-12 bg-teal-400/15" />
+              <p className="relative z-10 text-[11px] font-semibold text-emerald-800">Lãi thực tế đến nay</p>
+              <div className="relative z-10 flex items-center justify-between gap-1.5 mt-1">
+                <p className="text-sm sm:text-base font-extrabold text-emerald-800 truncate">
+                  {visibleSavingsFields["summary-interest"]
+                    ? `+${formatVND(savingsSummary.interest)}`
+                    : "••••••••"}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => toggleSavingsField("summary-interest")}
+                  title={visibleSavingsFields["summary-interest"] ? "Ẩn" : "Xem"}
+                  aria-label="Ẩn hoặc hiện lãi thực tế đến nay"
+                  className="w-6 h-6 rounded-lg bg-white/70 hover:bg-white text-emerald-700 flex items-center justify-center shrink-0 transition-colors"
+                >
+                  <i
+                    className={`fi ${
+                      visibleSavingsFields["summary-interest"] ? "fi-rr-eye-crossed" : "fi-rr-eye"
+                    } text-xs`}
+                  />
+                </button>
+              </div>
+            </div>
+
+            <div className="relative overflow-hidden p-3.5 rounded-2xl bg-gradient-to-br from-brand-100/90 via-sky-50 to-indigo-100/85 shadow-xs">
+              <div className="pointer-events-none absolute -right-4 -bottom-4 w-16 h-16 rounded-full bg-indigo-400/20" />
+              <div className="pointer-events-none absolute left-4 -top-4 w-10 h-10 rounded-2xl rotate-12 bg-brand-400/15" />
+              <p className="relative z-10 text-[11px] font-semibold text-brand-800">Tổng gốc + lãi</p>
+              <div className="relative z-10 flex items-center justify-between gap-1.5 mt-1">
+                <p className="text-sm sm:text-base font-extrabold text-brand-800 truncate">
+                  {visibleSavingsFields["summary-total"]
+                    ? formatVND(savingsSummary.total)
+                    : "••••••••"}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => toggleSavingsField("summary-total")}
+                  title={visibleSavingsFields["summary-total"] ? "Ẩn" : "Xem"}
+                  aria-label="Ẩn hoặc hiện tổng gốc và lãi"
+                  className="w-6 h-6 rounded-lg bg-white/70 hover:bg-white text-brand-700 flex items-center justify-center shrink-0 transition-colors"
+                >
+                  <i
+                    className={`fi ${
+                      visibleSavingsFields["summary-total"] ? "fi-rr-eye-crossed" : "fi-rr-eye"
+                    } text-xs`}
+                  />
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div className="relative z-10 space-y-2">
+          {loadingSavings ? (
+            <LoadingState compact label="Đang tải tài khoản tiết kiệm..." />
+          ) : savingsAccounts.length === 0 ? (
+            <p className="text-sm text-slate-400 py-4 text-center">
+              Chưa có tài khoản tiết kiệm nào.
+            </p>
+          ) : (
+            savingsAccounts.map((acc) => {
+              const calc = calculateSavingsInterest(acc.principal, acc.annualRate, acc.startDate);
+              const isExpanded = Boolean(expandedSavingsIds[acc.id]);
+              return (
+                <div
+                  key={acc.id}
+                  className={`rounded-2xl border transition-all overflow-hidden ${
+                    isExpanded
+                      ? "bg-white border-emerald-200/90 shadow-xs"
+                      : "bg-white/85 border-slate-200/80 hover:border-slate-300"
+                  }`}
+                >
+                  <div
+                    onClick={() => toggleSavingsExpand(acc.id)}
+                    className={`cursor-pointer flex items-center justify-between gap-2 px-3.5 py-2.5 transition-colors ${
+                      isExpanded ? "bg-emerald-50/35" : "hover:bg-slate-50/70"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <i
+                        className={`fi fi-rr-angle-small-down text-base text-slate-400 transition-transform duration-200 shrink-0 ${
+                          isExpanded ? "rotate-180 text-emerald-600" : ""
+                        }`}
+                      />
+                      <p className="text-sm font-bold text-slate-900 truncate">
+                        {acc.name || "Tài khoản tiết kiệm"}
+                      </p>
+                      <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100/90 text-amber-800 shrink-0">
+                        {acc.annualRate}%/năm
+                      </span>
+                    </div>
+
+                    <div
+                      className="flex items-center gap-1.5 shrink-0"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <span className="text-xs sm:text-sm font-bold text-emerald-600">
+                        +{formatVND(calc.interest)}
+                      </span>
+                      <ActionMenu
+                        onEdit={() => openEditSavingsModal(acc)}
+                        onDelete={() => setConfirmDeleteSavings(acc)}
+                      />
+                    </div>
+                  </div>
+
+                  {isExpanded && (
+                    <div className="px-3.5 pb-3 pt-2.5 border-t border-emerald-100/80 bg-emerald-50/15 grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-2 text-xs">
+                      <div className="min-w-0">
+                        <span className="text-[11px] text-slate-500 block">Số tiền gốc</span>
+                        <div className="flex items-center gap-1">
+                          <span className="font-bold text-slate-900 truncate">
+                            {visibleSavingsFields[`${acc.id}-principal`]
+                              ? formatVND(acc.principal)
+                              : "••••••••"}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => toggleSavingsField(`${acc.id}-principal`)}
+                            title={visibleSavingsFields[`${acc.id}-principal`] ? "Ẩn" : "Xem"}
+                            aria-label="Ẩn hoặc hiện số tiền gốc"
+                            className="w-5 h-5 rounded-md hover:bg-slate-200/70 text-slate-500 flex items-center justify-center shrink-0 transition-colors"
+                          >
+                            <i
+                              className={`fi ${
+                                visibleSavingsFields[`${acc.id}-principal`]
+                                  ? "fi-rr-eye-crossed"
+                                  : "fi-rr-eye"
+                              } text-[11px]`}
+                            />
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="min-w-0">
+                        <span className="text-[11px] text-slate-500 block">Gửi từ ngày</span>
+                        <span className="font-semibold text-slate-800">
+                          {acc.startDate.split("-").reverse().join("/")}
+                        </span>
+                      </div>
+
+                      <div className="min-w-0">
+                        <span className="text-[11px] text-slate-500 block">Đã cộng lãi</span>
+                        <span className="font-bold text-emerald-700">{calc.days} ngày</span>
+                      </div>
+
+                      <div className="min-w-0">
+                        <span className="text-[11px] text-slate-500 block">Lãi hôm nay</span>
+                        <span className="font-bold text-amber-700">
+                          +{formatVND(calc.dailyInterest)}/ngày
+                        </span>
+                      </div>
+
+                      <div className="min-w-0">
+                        <span className="text-[11px] text-slate-500 block">Tổng lãi</span>
+                        <span className="font-bold text-emerald-600">
+                          +{formatVND(calc.interest)}
+                        </span>
+                      </div>
+
+                      <div className="min-w-0">
+                        <span className="text-[11px] text-slate-500 block">Tổng gốc + lãi</span>
+                        <div className="flex items-center gap-1">
+                          <span className="font-extrabold text-slate-900 truncate">
+                            {visibleSavingsFields[`${acc.id}-total`]
+                              ? formatVND(calc.total)
+                              : "••••••••"}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => toggleSavingsField(`${acc.id}-total`)}
+                            title={visibleSavingsFields[`${acc.id}-total`] ? "Ẩn" : "Xem"}
+                            aria-label="Ẩn hoặc hiện tổng gốc và lãi"
+                            className="w-5 h-5 rounded-md hover:bg-slate-200/70 text-slate-500 flex items-center justify-center shrink-0 transition-colors"
+                          >
+                            <i
+                              className={`fi ${
+                                visibleSavingsFields[`${acc.id}-total`]
+                                  ? "fi-rr-eye-crossed"
+                                  : "fi-rr-eye"
+                              } text-[11px]`}
+                            />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
+      </div>
+
       {/* Popup Tạo tài khoản */}
       {showCreateUserModal && (
         <div
@@ -775,6 +1120,137 @@ export default function SettingsView({
         }
         onCancel={() => setConfirmDeleteFamily(null)}
         onConfirm={handleConfirmDeleteFamily}
+      />
+
+      {/* Popup Tạo / Sửa Tài khoản tiết kiệm */}
+      {showSavingsModal && (
+        <div
+          onClick={() => setShowSavingsModal(false)}
+          className="fixed inset-0 !mt-0 z-[90] bg-slate-900/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200 p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
+                <i className="fi fi-rr-coins text-emerald-600" />
+                <span>
+                  {editingSavings ? "Sửa tài khoản tiết kiệm" : "Tạo tài khoản tiết kiệm"}
+                </span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowSavingsModal(false)}
+                className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center shrink-0"
+                aria-label="Đóng"
+              >
+                <i className="fi fi-rr-cross-small text-xl" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveSavings} className="space-y-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+                  Tên tài khoản (tùy chọn)
+                </label>
+                <input
+                  type="text"
+                  value={savingsName}
+                  onChange={(e) => setSavingsName(e.target.value)}
+                  placeholder="VD: Sổ tiết kiệm kỳ hạn 12 tháng"
+                  className="app-input"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+                  Số tiền gốc (VNĐ)
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  required
+                  value={savingsPrincipal}
+                  onChange={handleSavingsPrincipalChange}
+                  placeholder="VD: 50.000.000"
+                  className="app-input text-base font-bold"
+                  autoFocus
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="min-w-0">
+                  <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+                    Lãi suất (%/năm)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    required
+                    value={savingsRate}
+                    onChange={(e) => setSavingsRate(e.target.value)}
+                    placeholder="VD: 5.5"
+                    className="app-input"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+                    Ngày bắt đầu gửi
+                  </label>
+                  <DateInput
+                    required
+                    value={savingsStartDate}
+                    onChange={setSavingsStartDate}
+                    aria-label="Ngày bắt đầu gửi"
+                  />
+                </div>
+              </div>
+
+              {Number(savingsPrincipal.replace(/\D/g, "")) > 0 && savingsStartDate && (
+                <div className="p-3.5 rounded-2xl bg-emerald-50/80 border border-emerald-200/80 space-y-1">
+                  <div className="flex items-center justify-between text-xs text-slate-600">
+                    <span>Số ngày đã cộng lãi đến hôm nay</span>
+                    <span className="font-bold text-slate-900">{previewSavingsCalc.days} ngày</span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs text-amber-700">
+                    <span>Lãi cộng hôm nay (/ngày)</span>
+                    <span className="font-bold">+{formatVND(previewSavingsCalc.dailyInterest)}/ngày</span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs text-emerald-700">
+                    <span>Tiền lãi thực tế</span>
+                    <span className="font-bold">+{formatVND(previewSavingsCalc.interest)}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-sm font-extrabold text-slate-900 pt-1 border-t border-emerald-200/60">
+                    <span>Tổng gốc + lãi</span>
+                    <span>{formatVND(previewSavingsCalc.total)}</span>
+                  </div>
+                </div>
+              )}
+
+              <button type="submit" disabled={savingSavings} className="app-btn-primary">
+                {savingSavings
+                  ? "Đang lưu..."
+                  : editingSavings
+                    ? "Cập nhật tài khoản"
+                    : "Tạo tài khoản tiết kiệm"}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      <ConfirmModal
+        open={Boolean(confirmDeleteSavings)}
+        title="Xác nhận xóa tài khoản tiết kiệm"
+        message={
+          confirmDeleteSavings
+            ? `Bạn có chắc muốn xóa "${confirmDeleteSavings.name || "Tài khoản tiết kiệm"}" (${formatVND(confirmDeleteSavings.principal)})?`
+            : ""
+        }
+        onCancel={() => setConfirmDeleteSavings(null)}
+        onConfirm={handleConfirmDeleteSavings}
       />
     </div>
   );
