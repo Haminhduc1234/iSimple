@@ -309,187 +309,181 @@ export default function ExpenseTrackerView({
               onClick={() => setShowHistory(true)}
               title="Lịch sử giao dịch"
               aria-label="Lịch sử giao dịch"
-              className="w-10 h-10 rounded-2xl bg-emerald-50 hover:bg-emerald-100 active:scale-95 text-emerald-700 border border-emerald-200/70 flex items-center justify-center transition-all"
+              className="relative w-10 h-10 rounded-2xl bg-gradient-to-tr from-brand-600 to-indigo-600 hover:from-brand-700 hover:to-indigo-700 active:scale-95 text-white shadow-[0_6px_16px_-4px_rgba(37,99,235,0.45)] ring-2 ring-white/80 flex items-center justify-center transition-all"
             >
               <i className="fi fi-rr-time-past text-lg" />
             </button>
           </div>
         </div>
 
-            {/* Toggle Thu / Chi to rõ */}
-            <div className="grid grid-cols-2 gap-2 p-1.5 bg-slate-100 rounded-2xl">
+        {/* Toggle Thu / Chi to rõ */}
+        <div className="grid grid-cols-2 gap-2 p-1.5 bg-slate-100 rounded-2xl">
+          <button
+            type="button"
+            onClick={() => handleTypeChange("expense")}
+            className={`min-h-[46px] rounded-xl text-sm font-bold transition-all ${type === "expense"
+                ? "bg-rose-600 text-white shadow-sm"
+                : "text-slate-600 hover:text-slate-900"
+              }`}
+          >
+            Chi
+          </button>
+          <button
+            type="button"
+            onClick={() => handleTypeChange("income")}
+            className={`min-h-[46px] rounded-xl text-sm font-bold transition-all ${type === "income"
+                ? "bg-emerald-600 text-white shadow-sm"
+                : "text-slate-600 hover:text-slate-900"
+              }`}
+          >
+            Thu
+          </button>
+        </div>
+
+        <div>
+          <div className="flex items-center justify-between mb-1.5">
+            <label className="block text-xs font-semibold text-slate-600">Số tiền (VNĐ)</label>
+            {amount && (
               <button
                 type="button"
-                onClick={() => handleTypeChange("expense")}
-                className={`min-h-[46px] rounded-xl text-sm font-bold transition-all ${
-                  type === "expense"
-                    ? "bg-rose-600 text-white shadow-sm"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
+                onClick={() => setAmount("")}
+                className="text-[11px] font-semibold text-slate-400 hover:text-rose-600 transition-colors"
               >
-                Chi
+                Xóa số tiền
               </button>
-              <button
-                type="button"
-                onClick={() => handleTypeChange("income")}
-                className={`min-h-[46px] rounded-xl text-sm font-bold transition-all ${
-                  type === "income"
-                    ? "bg-emerald-600 text-white shadow-sm"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                Thu
-              </button>
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="block text-xs font-semibold text-slate-600">Số tiền (VNĐ)</label>
-                {amount && (
-                  <button
-                    type="button"
-                    onClick={() => setAmount("")}
-                    className="text-[11px] font-semibold text-slate-400 hover:text-rose-600 transition-colors"
-                  >
-                    Xóa số tiền
-                  </button>
-                )}
-              </div>
-              <div className="relative">
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  required
-                  value={amount}
-                  onChange={handleAmountChange}
-                  placeholder="VD: 50.000"
-                  className="app-input !pr-14 text-lg font-bold"
-                />
-                <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
-                  VNĐ
-                </span>
-              </div>
-              <div className="flex flex-wrap gap-1.5 mt-2">
-                {zeroPresets.map((zeros) => (
-                  <button
-                    key={zeros}
-                    type="button"
-                    disabled={numericAmount <= 0}
-                    onClick={() => handleAppendZeros(zeros)}
-                    className="px-3 py-1 rounded-xl bg-white hover:bg-brand-50 active:scale-95 border border-slate-200 hover:border-brand-200 text-xs font-bold text-slate-600 hover:text-brand-700 disabled:opacity-45 disabled:pointer-events-none transition-all"
-                  >
-                    +{zeros}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1.5">Danh mục</label>
-              <div className="flex overflow-x-auto gap-2 pb-1 -mx-1 px-1 sm:grid sm:grid-cols-3 sm:overflow-visible sm:pb-0 sm:mx-0 sm:px-0">
-                {categories.map((cat) => {
-                  const selected = category === cat.name;
-                  return (
-                    <button
-                      key={cat.name}
-                      type="button"
-                      onClick={() => setCategory(cat.name)}
-                      className={`shrink-0 min-h-[44px] px-3.5 py-2 rounded-2xl border text-xs sm:text-sm flex items-center justify-center gap-2 whitespace-nowrap transition-all active:scale-95 ${
-                        selected
-                          ? "border-brand-600 bg-brand-50 text-brand-700 font-bold shadow-xs"
-                          : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                      }`}
-                    >
-                      <i className={`fi ${cat.icon} text-base`} />
-                      <span>{cat.name}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="min-w-0">
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="block text-xs font-semibold text-slate-600">Ngày</label>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => setDate(todayISO)}
-                      className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold transition-colors ${
-                        date === todayISO
-                          ? "bg-brand-100 text-brand-700"
-                          : "bg-slate-100 text-slate-500 hover:bg-slate-200"
-                      }`}
-                    >
-                      Hôm nay
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDate(yesterdayISO)}
-                      className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold transition-colors ${
-                        date === yesterdayISO
-                          ? "bg-brand-100 text-brand-700"
-                          : "bg-slate-100 text-slate-500 hover:bg-slate-200"
-                      }`}
-                    >
-                      Hôm qua
-                    </button>
-                  </div>
-                </div>
-                <DateInput
-                  required
-                  value={date}
-                  onChange={setDate}
-                  aria-label="Ngày giao dịch"
-                />
-              </div>
-              <div className="min-w-0">
-                <label className="block text-xs font-semibold text-slate-600 mb-1.5">Ghi chú</label>
-                <input
-                  type="text"
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                  placeholder="Chi tiết..."
-                  className="app-input"
-                />
-              </div>
-            </div>
-
-            {recentNotes.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] font-semibold text-slate-400 mr-0.5">Gần đây:</span>
-                {recentNotes.map((item) => (
-                  <button
-                    key={item}
-                    type="button"
-                    onClick={() => setNote(item)}
-                    className={`px-2.5 py-1 rounded-xl border text-xs transition-all active:scale-95 ${
-                      note.trim() === item
-                        ? "border-brand-300 bg-brand-50 text-brand-700 font-semibold"
-                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                    }`}
-                  >
-                    {item}
-                  </button>
-                ))}
-              </div>
             )}
+          </div>
+          <div className="relative">
+            <input
+              type="text"
+              inputMode="numeric"
+              required
+              value={amount}
+              onChange={handleAmountChange}
+              placeholder="VD: 50.000"
+              className="app-input !pr-14 text-lg font-bold"
+            />
+            <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
+              VNĐ
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-1.5 mt-2">
+            {zeroPresets.map((zeros) => (
+              <button
+                key={zeros}
+                type="button"
+                disabled={numericAmount <= 0}
+                onClick={() => handleAppendZeros(zeros)}
+                className="px-3 py-1 rounded-xl bg-white hover:bg-brand-50 active:scale-95 border border-slate-200 hover:border-brand-200 text-xs font-bold text-slate-600 hover:text-brand-700 disabled:opacity-45 disabled:pointer-events-none transition-all"
+              >
+                +{zeros}
+              </button>
+            ))}
+          </div>
+        </div>
 
-            <button
-              type="submit"
-              disabled={submitting || numericAmount <= 0}
-              className="app-btn-primary disabled:opacity-50"
-            >
-              {submitting
-                ? "Đang lưu..."
-                : editingTxId
-                  ? "Cập nhật giao dịch"
-                  : type === "expense"
-                    ? "Lưu khoản chi"
-                    : "Lưu khoản thu"}
-            </button>
-          </form>
+        <div>
+          <label className="block text-xs font-semibold text-slate-600 mb-1.5">Danh mục</label>
+          <div className="flex overflow-x-auto gap-2 pb-1 -mx-1 px-1 sm:grid sm:grid-cols-3 sm:overflow-visible sm:pb-0 sm:mx-0 sm:px-0">
+            {categories.map((cat) => {
+              const selected = category === cat.name;
+              return (
+                <button
+                  key={cat.name}
+                  type="button"
+                  onClick={() => setCategory(cat.name)}
+                  className={`shrink-0 min-h-[44px] px-3.5 py-2 rounded-2xl border text-xs sm:text-sm flex items-center justify-center gap-2 whitespace-nowrap transition-all active:scale-95 ${selected
+                      ? "border-brand-600 bg-brand-50 text-brand-700 font-bold shadow-xs"
+                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                    }`}
+                >
+                  <i className={`fi ${cat.icon} text-base`} />
+                  <span>{cat.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="block text-xs font-semibold text-slate-600">Ngày</label>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setDate(todayISO)}
+                  className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold transition-colors ${date === todayISO
+                      ? "bg-brand-100 text-brand-700"
+                      : "bg-slate-100 text-slate-500 hover:bg-slate-200"
+                    }`}
+                >
+                  Hôm nay
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDate(yesterdayISO)}
+                  className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold transition-colors ${date === yesterdayISO
+                      ? "bg-brand-100 text-brand-700"
+                      : "bg-slate-100 text-slate-500 hover:bg-slate-200"
+                    }`}
+                >
+                  Hôm qua
+                </button>
+              </div>
+            </div>
+            <DateInput
+              required
+              value={date}
+              onChange={setDate}
+              aria-label="Ngày giao dịch"
+            />
+          </div>
+          <div className="min-w-0">
+            <label className="block text-xs font-semibold text-slate-600 mb-1.5">Ghi chú</label>
+            <input
+              type="text"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="Chi tiết..."
+              className="app-input"
+            />
+          </div>
+        </div>
+
+        {recentNotes.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-semibold text-slate-400 mr-0.5">Gần đây:</span>
+            {recentNotes.map((item) => (
+              <button
+                key={item}
+                type="button"
+                onClick={() => setNote(item)}
+                className={`px-2.5 py-1 rounded-xl border text-xs transition-all active:scale-95 ${note.trim() === item
+                    ? "border-brand-300 bg-brand-50 text-brand-700 font-semibold"
+                    : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                  }`}
+              >
+                {item}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <button
+          type="submit"
+          disabled={submitting || numericAmount <= 0}
+          className="app-btn-primary disabled:opacity-50"
+        >
+          {submitting
+            ? "Đang lưu..."
+            : editingTxId
+              ? "Cập nhật giao dịch"
+              : type === "expense"
+                ? "Lưu khoản chi"
+                : "Lưu khoản thu"}
+        </button>
+      </form>
 
       {/* Popup Lịch sử giao dịch & Bộ lọc */}
       <Modal
@@ -497,134 +491,131 @@ export default function ExpenseTrackerView({
         onClose={() => setShowHistory(false)}
         size="lg"
         zIndex={90}
-        headerClassName="bg-gradient-to-r from-emerald-50/50 via-white to-teal-50/50 !p-3.5 sm:!p-5"
-        bodyClassName="!p-3.5 sm:!p-5 space-y-3 sm:space-y-4"
+        headerClassName="bg-gradient-to-r from-emerald-50/50 via-white to-teal-50/50 !p-3.5 sm:!p-5 !items-center"
+        bodyClassName="!p-0"
         customHeader={
-          <div className="space-y-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
-                <i className="fi fi-rr-time-past text-base" />
-              </div>
-              <h3 className="font-bold text-slate-900 text-base sm:text-lg truncate">
-                Lịch sử giao dịch ({filteredTransactions.length})
-              </h3>
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+              <i className="fi fi-rr-time-past text-sm sm:text-base" />
             </div>
-
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              {hasActiveFilter && (
-                <button
-                  type="button"
-                  onClick={handleResetFilters}
-                  className="min-h-[38px] px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-95"
-                >
-                  <i className="fi fi-rr-cross-circle text-xs" />
-                  <span>Xóa lọc</span>
-                </button>
-              )}
+            <h3 className="font-bold text-slate-900 text-sm sm:text-lg truncate">
+              Lịch sử ({filteredTransactions.length})
+            </h3>
+          </div>
+        }
+        headerActions={
+          <div className="flex items-center gap-1.5">
+            {hasActiveFilter && (
               <button
                 type="button"
-                onClick={() => setShowFilter(true)}
-                className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-95 ${
-                  showFilter || hasActiveFilter
-                    ? "bg-brand-50 border-brand-200 text-brand-700"
-                    : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
-                }`}
+                onClick={handleResetFilters}
+                title="Xóa lọc"
+                aria-label="Xóa lọc"
+                className="h-9 px-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-1 transition-all active:scale-95"
               >
-                <i className="fi fi-rr-filter text-xs" />
-                <span>Lọc</span>
+                <i className="fi fi-rr-cross-circle text-xs" />
+                <span className="hidden sm:inline">Xóa lọc</span>
               </button>
-              <button
-                type="button"
-                disabled={filteredTransactions.length === 0}
-                onClick={handleExportCsv}
-                className="min-h-[38px] px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50 transition-all"
-              >
-                <i className="fi fi-rr-download text-xs" />
-                <span>Export CSV</span>
-              </button>
-            </div>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowFilter(true)}
+              title="Lọc"
+              aria-label="Lọc"
+              className={`h-9 px-2.5 sm:px-3 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-95 ${
+                showFilter || hasActiveFilter
+                  ? "bg-brand-50 border-brand-200 text-brand-700"
+                  : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              <i className="fi fi-rr-filter text-xs" />
+              <span>Lọc</span>
+            </button>
+            <button
+              type="button"
+              disabled={filteredTransactions.length === 0}
+              onClick={handleExportCsv}
+              title="Export CSV"
+              aria-label="Export CSV"
+              className="h-9 px-2.5 sm:px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50 transition-all"
+            >
+              <i className="fi fi-rr-download text-xs" />
+              <span className="hidden sm:inline">Export CSV</span>
+              <span className="sm:hidden">CSV</span>
+            </button>
           </div>
         }
       >
         {loadingTx ? (
-                  <LoadingState label="Đang tải lịch sử giao dịch..." />
-                ) : groupedByDate.length === 0 ? (
-                  <div className="text-center py-12 text-slate-400">
-                    <i className="fi fi-rr-receipt text-3xl mb-2 block" />
-                    <p className="text-sm">Không có giao dịch nào phù hợp bộ lọc.</p>
-                  </div>
-                ) : (
-                  <div className="space-y-5">
-                    {groupedByDate.map(([dateStr, items]) => {
-                      const dayNet = items.reduce(
-                        (sum, item) => sum + (item.type === "income" ? item.amount : -item.amount),
-                        0
-                      );
-                      return (
-                        <div key={dateStr} className="space-y-2">
-                          <div className="flex items-center justify-between text-xs font-semibold text-slate-500 px-1">
-                            <span>Ngày {dateStr.split("-").reverse().join("/")}</span>
-                            <span className={dayNet >= 0 ? "text-emerald-600" : "text-rose-600"}>
-                              {dayNet >= 0 ? "+" : ""}
-                              {formatVND(dayNet)}
-                            </span>
-                          </div>
-
-                          <div className="divide-y divide-slate-100 rounded-2xl border border-slate-100 bg-white">
-                            {items.map((tx) => (
-                              <div
-                                key={tx.id}
-                                onClick={() => setDetailTx(tx)}
-                                className="cursor-pointer p-2.5 sm:p-3 flex items-center justify-between gap-2.5 hover:bg-slate-50 transition-colors"
-                              >
-                                <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-                                  <div
-                                    className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                                      tx.type === "income"
-                                        ? "bg-emerald-100 text-emerald-700"
-                                        : "bg-rose-100 text-rose-700"
-                                    }`}
-                                  >
-                                    <i className={`fi ${getCategoryIcon(tx.category, tx.type)} text-sm`} />
-                                  </div>
-                                  <div className="min-w-0">
-                                    <p className="text-sm text-slate-900 truncate">
-                                      <span className="font-semibold">{tx.category}</span>
-                                      {tx.note && (
-                                        <span className="text-slate-500 font-normal"> · {tx.note}</span>
-                                      )}
-                                    </p>
-                                    {(tx.createdByName || tx.updatedByName) && (
-                                      <p className="text-[11px] text-slate-400 truncate">
-                                        {tx.createdByName ? `Tạo: ${tx.createdByName}` : ""}
-                                        {tx.updatedByName ? ` · Sửa: ${tx.updatedByName}` : ""}
-                                      </p>
-                                    )}
-                                  </div>
-                                </div>
-
-                                <div className="flex items-center gap-1.5 shrink-0">
-                                  <span
-                                    className={`text-sm font-bold ${
-                                      tx.type === "income" ? "text-emerald-600" : "text-rose-600"
-                                    }`}
-                                  >
-                                    {tx.type === "income" ? "+" : "-"}
-                                    {formatVND(tx.amount)}
-                                  </span>
-                                  <ActionMenu
-                                    onEdit={() => startEditTx(tx)}
-                                    onDelete={() => setConfirmDeleteTx(tx)}
-                                  />
-                                </div>
-                              </div>
-                            ))}
-                          </div>
+          <div className="p-3.5 sm:p-5">
+            <LoadingState label="Đang tải lịch sử giao dịch..." />
+          </div>
+        ) : groupedByDate.length === 0 ? (
+          <div className="text-center py-12 px-4 text-slate-400">
+            <i className="fi fi-rr-receipt text-3xl mb-2 block" />
+            <p className="text-sm">Không có giao dịch nào phù hợp bộ lọc.</p>
+          </div>
+        ) : (
+          <div className="bg-white">
+            {groupedByDate.map(([dateStr, items]) => (
+              <div key={dateStr}>
+                <div className="px-3.5 py-1.5 sm:px-5 bg-slate-50/95 border-y border-slate-100 text-[11px] font-bold text-slate-500">
+                  Ngày {dateStr.split("-").reverse().join("/")}
+                </div>
+                <div className="divide-y divide-slate-100">
+                  {items.map((tx) => (
+                    <div
+                      key={tx.id}
+                      onClick={() => setDetailTx(tx)}
+                      className="cursor-pointer px-3.5 py-2 sm:px-5 sm:py-2.5 flex items-center justify-between gap-2 hover:bg-slate-50 transition-colors"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div
+                          className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                            tx.type === "income"
+                              ? "bg-emerald-100 text-emerald-700"
+                              : "bg-rose-100 text-rose-700"
+                          }`}
+                        >
+                          <i className={`fi ${getCategoryIcon(tx.category, tx.type)} text-xs sm:text-sm`} />
                         </div>
-                      );
-                    })}
-                  </div>
-                )}
+                        <div className="min-w-0">
+                          <p className="text-xs sm:text-sm text-slate-900 truncate leading-snug">
+                            <span className="font-semibold">{tx.category}</span>
+                            {tx.note && (
+                              <span className="text-slate-500 font-normal"> · {tx.note}</span>
+                            )}
+                          </p>
+                          {(tx.createdByName || tx.updatedByName) && (
+                            <p className="text-[10px] sm:text-[11px] text-slate-400 truncate leading-tight">
+                              {tx.createdByName ? `Tạo: ${tx.createdByName}` : ""}
+                              {tx.updatedByName ? ` · Sửa: ${tx.updatedByName}` : ""}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        <span
+                          className={`text-xs sm:text-sm font-bold ${
+                            tx.type === "income" ? "text-emerald-600" : "text-rose-600"
+                          }`}
+                        >
+                          {tx.type === "income" ? "+" : "-"}
+                          {formatVND(tx.amount)}
+                        </span>
+                        <ActionMenu
+                          onEdit={() => startEditTx(tx)}
+                          onDelete={() => setConfirmDeleteTx(tx)}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </Modal>
 
       {/* Popup Bộ lọc lịch sử giao dịch (nằm đè lên popup lịch sử) */}
@@ -644,103 +635,102 @@ export default function ExpenseTrackerView({
         }
       >
 
-              <div className="space-y-3">
-                <div className="grid grid-cols-3 gap-1.5 bg-slate-100 p-1 rounded-xl text-xs font-semibold">
-                  {(["all", "expense", "income"] as const).map((tab) => (
-                    <button
-                      key={tab}
-                      type="button"
-                      onClick={() => setFilterType(tab)}
-                      className={`py-2 rounded-lg transition-colors ${
-                        filterType === tab ? "bg-white text-slate-900 shadow-xs" : "text-slate-500"
-                      }`}
-                    >
-                      {tab === "all" ? "Tất cả" : tab === "expense" ? "Chi" : "Thu"}
-                    </button>
-                  ))}
-                </div>
+        <div className="space-y-3">
+          <div className="grid grid-cols-3 gap-1.5 bg-slate-100 p-1 rounded-xl text-xs font-semibold">
+            {(["all", "expense", "income"] as const).map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setFilterType(tab)}
+                className={`py-2 rounded-lg transition-colors ${filterType === tab ? "bg-white text-slate-900 shadow-xs" : "text-slate-500"
+                  }`}
+              >
+                {tab === "all" ? "Tất cả" : tab === "expense" ? "Chi" : "Thu"}
+              </button>
+            ))}
+          </div>
 
-                <div className="space-y-2">
-                  <div className="flex items-center justify-end gap-1.5">
-                    <button
-                      type="button"
-                      onClick={handleQuickThisMonth}
-                      className="px-2.5 py-1 rounded-lg bg-brand-50 hover:bg-brand-100 text-brand-700 text-xs font-semibold transition-colors"
-                    >
-                      Tháng này
-                    </button>
-                    {(filterFromDate || filterToDate) && (
-                      <button
-                        type="button"
-                        onClick={handleClearDates}
-                        className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold"
-                      >
-                        Xóa ngày
-                      </button>
-                    )}
-                  </div>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <div className="min-w-0">
-                      <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-                        Từ ngày
-                      </label>
-                      <DateInput
-                        value={filterFromDate}
-                        onChange={setFilterFromDate}
-                        aria-label="Từ ngày"
-                        className="!min-h-[42px] !py-2 text-xs sm:text-sm"
-                      />
-                    </div>
-                    <div className="min-w-0">
-                      <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-                        Đến ngày
-                      </label>
-                      <DateInput
-                        value={filterToDate}
-                        onChange={setFilterToDate}
-                        aria-label="Đến ngày"
-                        className="!min-h-[42px] !py-2 text-xs sm:text-sm"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="min-w-0">
-                  <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-                    Người thêm
-                  </label>
-                  <select
-                    value={filterCreator}
-                    onChange={(e) => setFilterCreator(e.target.value)}
-                    aria-label="Người thêm"
-                    className="app-select !min-h-[42px] !py-2 text-xs sm:text-sm"
-                  >
-                    <option value="all">Tất cả người thêm</option>
-                    {creatorOptions.map((c) => (
-                      <option key={c.uid} value={c.uid}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5 pt-2">
+          <div className="space-y-2">
+            <div className="flex items-center justify-end gap-1.5">
+              <button
+                type="button"
+                onClick={handleQuickThisMonth}
+                className="px-2.5 py-1 rounded-lg bg-brand-50 hover:bg-brand-100 text-brand-700 text-xs font-semibold transition-colors"
+              >
+                Tháng này
+              </button>
+              {(filterFromDate || filterToDate) && (
                 <button
                   type="button"
-                  onClick={handleResetFilters}
-                  className="app-btn-secondary w-full"
+                  onClick={handleClearDates}
+                  className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold"
                 >
-                  Đặt lại
+                  Xóa ngày
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setShowFilter(false)}
-                  className="app-btn-primary w-full"
-                >
-                  Áp dụng ({filteredTransactions.length})
-                </button>
+              )}
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="min-w-0">
+                <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                  Từ ngày
+                </label>
+                <DateInput
+                  value={filterFromDate}
+                  onChange={setFilterFromDate}
+                  aria-label="Từ ngày"
+                  className="!min-h-[42px] !py-2 text-xs sm:text-sm"
+                />
               </div>
+              <div className="min-w-0">
+                <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                  Đến ngày
+                </label>
+                <DateInput
+                  value={filterToDate}
+                  onChange={setFilterToDate}
+                  aria-label="Đến ngày"
+                  className="!min-h-[42px] !py-2 text-xs sm:text-sm"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="min-w-0">
+            <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+              Người thêm
+            </label>
+            <select
+              value={filterCreator}
+              onChange={(e) => setFilterCreator(e.target.value)}
+              aria-label="Người thêm"
+              className="app-select !min-h-[42px] !py-2 text-xs sm:text-sm"
+            >
+              <option value="all">Tất cả người thêm</option>
+              {creatorOptions.map((c) => (
+                <option key={c.uid} value={c.uid}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5 pt-2">
+          <button
+            type="button"
+            onClick={handleResetFilters}
+            className="app-btn-secondary w-full"
+          >
+            Đặt lại
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowFilter(false)}
+            className="app-btn-primary w-full"
+          >
+            Áp dụng ({filteredTransactions.length})
+          </button>
+        </div>
       </Modal>
 
       {/* Popup Chi tiết giao dịch */}
@@ -754,11 +744,10 @@ export default function ExpenseTrackerView({
           activeDetailTx && (
             <div className="flex items-center gap-3 min-w-0">
               <div
-                className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${
-                  activeDetailTx.type === "income"
+                className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${activeDetailTx.type === "income"
                     ? "bg-emerald-100 text-emerald-700"
                     : "bg-rose-100 text-rose-700"
-                }`}
+                  }`}
               >
                 <i
                   className={`fi ${getCategoryIcon(activeDetailTx.category, activeDetailTx.type)} text-lg`}
@@ -766,11 +755,10 @@ export default function ExpenseTrackerView({
               </div>
               <div className="min-w-0">
                 <span
-                  className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
-                    activeDetailTx.type === "income"
+                  className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold ${activeDetailTx.type === "income"
                       ? "bg-emerald-100 text-emerald-700"
                       : "bg-rose-100 text-rose-700"
-                  }`}
+                    }`}
                 >
                   {activeDetailTx.type === "income" ? "Khoản Thu" : "Khoản Chi"}
                 </span>
@@ -787,9 +775,8 @@ export default function ExpenseTrackerView({
             <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/70 text-center">
               <p className="text-xs font-semibold text-slate-500 uppercase">Số tiền</p>
               <p
-                className={`text-2xl sm:text-3xl font-extrabold mt-1 ${
-                  activeDetailTx.type === "income" ? "text-emerald-600" : "text-rose-600"
-                }`}
+                className={`text-2xl sm:text-3xl font-extrabold mt-1 ${activeDetailTx.type === "income" ? "text-emerald-600" : "text-rose-600"
+                  }`}
               >
                 {activeDetailTx.type === "income" ? "+" : "-"}
                 {formatVND(activeDetailTx.amount)}

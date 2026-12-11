@@ -504,7 +504,7 @@ export default function LunarCalendarView({
 
           <div className="overflow-x-auto pb-2 -mx-1 px-1">
             {loadingWorkLogs ? (
-              <LoadingState compact label="Đang tải dữ liệu OT..." />
+              <LoadingState compact variant="chart" label="Đang tải dữ liệu OT..." />
             ) : (
               <div className="flex items-end gap-2 min-w-max pt-4">
                 {otStats.allMonthDays.map((item) => {

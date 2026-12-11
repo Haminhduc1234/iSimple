@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { convertSolar2Lunar, getWeekdayNameVi } from "@/lib/lunar";
-import { calculateSavingsInterest, formatShortVND, formatVND, toISODateString } from "@/lib/format";
+import { calculateSavingsInterest, formatVND, toISODateString } from "@/lib/format";
 import { CalendarEvent, SavingsAccount, Transaction, WorkLog } from "@/types";
 import { AppTab } from "@/components/AppShell";
 import LoadingState from "@/components/LoadingState";
@@ -37,6 +37,17 @@ export default function DashboardView({
   const todayISO = toISODateString(today);
   const [txChartFilter, setTxChartFilter] = useState<"both" | "income" | "expense">("both");
   const [showTotalInterest, setShowTotalInterest] = useState(false);
+  const [visibleTxFields, setVisibleTxFields] = useState<
+    Record<"income" | "expense" | "balance", boolean>
+  >({
+    income: false,
+    expense: false,
+    balance: false,
+  });
+
+  const toggleTxField = (field: "income" | "expense" | "balance") => {
+    setVisibleTxFields((prev) => ({ ...prev, [field]: !prev[field] }));
+  };
 
   const [lunarDay, lunarMonth, , isLeap] = convertSolar2Lunar(
     today.getDate(),
@@ -44,35 +55,34 @@ export default function DashboardView({
     today.getFullYear()
   );
 
-  // Dữ liệu biểu đồ đường Thu / Chi theo 6 tháng gần nhất
+  // Dữ liệu biểu đồ đường Thu / Chi theo 7 ngày gần nhất
   const chartData = useMemo(() => {
-    const months: { prefix: string; label: string; income: number; expense: number }[] = [];
-    for (let i = 5; i >= 0; i--) {
-      const d = new Date(today.getFullYear(), today.getMonth() - i, 1);
-      const y = d.getFullYear();
-      const m = d.getMonth() + 1;
-      const prefix = `${y}-${String(m).padStart(2, "0")}`;
-      const label = `T${m}`;
-      const monthTx = transactions.filter((t) => t.date.startsWith(prefix));
-      const income = monthTx
+    const days: { date: string; label: string; income: number; expense: number }[] = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i);
+      const iso = toISODateString(d);
+      const label = `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(
+        2,
+        "0"
+      )}`;
+      const dayTx = transactions.filter((t) => t.date === iso);
+      const income = dayTx
         .filter((t) => t.type === "income")
         .reduce((s, t) => s + t.amount, 0);
-      const expense = monthTx
+      const expense = dayTx
         .filter((t) => t.type === "expense")
         .reduce((s, t) => s + t.amount, 0);
-      months.push({ prefix, label, income, expense });
+      days.push({ date: iso, label, income, expense });
     }
     const maxVal = Math.max(
       100000,
-      ...months.map((m) => {
-        if (txChartFilter === "income") return m.income;
-        if (txChartFilter === "expense") return m.expense;
-        return Math.max(m.income, m.expense);
+      ...days.map((d) => {
+        if (txChartFilter === "income") return d.income;
+        if (txChartFilter === "expense") return d.expense;
+        return Math.max(d.income, d.expense);
       })
     );
-    const totalIncome = months.reduce((s, m) => s + m.income, 0);
-    const totalExpense = months.reduce((s, m) => s + m.expense, 0);
-    return { months, maxVal, totalIncome, totalExpense };
+    return { days, maxVal };
   }, [transactions, todayISO, txChartFilter]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const todayEvents = events.filter((e) => e.date === todayISO);
@@ -80,6 +90,16 @@ export default function DashboardView({
     .filter((e) => e.date > todayISO)
     .sort((a, b) => a.date.localeCompare(b.date))
     .slice(0, 5);
+
+  const txSummary = useMemo(() => {
+    let income = 0;
+    let expense = 0;
+    for (const t of transactions) {
+      if (t.type === "income") income += t.amount;
+      else expense += t.amount;
+    }
+    return { income, expense, balance: income - expense };
+  }, [transactions]);
 
   const savingsSummary = useMemo(() => {
     return savingsAccounts.reduce(
@@ -139,7 +159,7 @@ export default function DashboardView({
   const plotHeight = svgHeight - padTop - padBottom;
   const plotWidth = svgWidth - padLeft - padRight;
   const baseLineY = padTop + plotHeight;
-  const stepX = chartData.months.length > 1 ? plotWidth / (chartData.months.length - 1) : plotWidth;
+  const stepX = chartData.days.length > 1 ? plotWidth / (chartData.days.length - 1) : plotWidth;
 
   const getX = (idx: number) => padLeft + idx * stepX;
   const getY = (val: number) =>
@@ -166,8 +186,8 @@ export default function DashboardView({
     return `${line} L ${last.x},${baseLineY} L ${first.x},${baseLineY} Z`;
   };
 
-  const incomePts = chartData.months.map((m, idx) => ({ x: getX(idx), y: getY(m.income) }));
-  const expensePts = chartData.months.map((m, idx) => ({ x: getX(idx), y: getY(m.expense) }));
+  const incomePts = chartData.days.map((d, idx) => ({ x: getX(idx), y: getY(d.income) }));
+  const expensePts = chartData.days.map((d, idx) => ({ x: getX(idx), y: getY(d.expense) }));
 
   const incomeLinePath = buildSmoothLinePath(incomePts);
   const incomeAreaPath = buildAreaPath(incomePts);
@@ -253,7 +273,7 @@ export default function DashboardView({
               </div>
 
               {loadingSavings ? (
-                <LoadingState compact label="Đang tải tài khoản tiết kiệm..." />
+                <LoadingState compact variant="cards" label="Đang tải tài khoản tiết kiệm..." />
               ) : (
                 <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="relative overflow-hidden p-4 rounded-2xl bg-gradient-to-br from-amber-100/90 via-amber-50 to-orange-100/80 shadow-xs flex items-center justify-between gap-3">
@@ -356,25 +376,10 @@ export default function DashboardView({
           </div>
         </div>
 
-        {/* Chú thích tổng Thu / Chi */}
-        <div className="relative z-10 flex items-center gap-4 text-xs font-semibold mb-2">
-          {showIncome && (
-            <span className="flex items-center gap-1.5 text-emerald-700">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-              Thu: +{formatShortVND(chartData.totalIncome)}
-            </span>
-          )}
-          {showExpense && (
-            <span className="flex items-center gap-1.5 text-rose-700">
-              <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
-              Chi: -{formatShortVND(chartData.totalExpense)}
-            </span>
-          )}
-        </div>
-
+        {/* Biểu đồ xu hướng Thu / Chi (chỉ hiển thị đường tăng trưởng, không hiển thị tiền) */}
         <div className="w-full overflow-hidden">
           {loadingTx ? (
-            <LoadingState compact label="Đang tải biểu đồ thu chi..." />
+            <LoadingState compact variant="chart" label="Đang tải biểu đồ thu chi..." />
           ) : (
             <svg viewBox={`0 0 ${svgWidth} ${svgHeight}`} className="w-full h-auto block">
               <defs>
@@ -431,63 +436,31 @@ export default function DashboardView({
                 />
               )}
 
-              {/* Điểm dữ liệu & nhãn tháng */}
-              {chartData.months.map((m, idx) => {
+              {/* Điểm dữ liệu & nhãn ngày (7 ngày gần nhất) */}
+              {chartData.days.map((d, idx) => {
                 const cx = getX(idx);
                 return (
-                  <g key={m.prefix}>
+                  <g key={d.date}>
                     {showIncome && (
-                      <g>
-                        <circle
-                          cx={cx}
-                          cy={getY(m.income)}
-                          r="4.2"
-                          fill="#059669"
-                          stroke="#fff"
-                          strokeWidth="1.8"
-                        >
-                          <title>Thu {m.label}: {formatVND(m.income)}</title>
-                        </circle>
-                        {m.income > 0 && (
-                          <text
-                            x={cx}
-                            y={Math.max(12, getY(m.income) - 8)}
-                            textAnchor="middle"
-                            fontSize="10"
-                            fontWeight="700"
-                            fill="#047857"
-                          >
-                            {formatShortVND(m.income)}
-                          </text>
-                        )}
-                      </g>
+                      <circle
+                        cx={cx}
+                        cy={getY(d.income)}
+                        r="4.2"
+                        fill="#059669"
+                        stroke="#fff"
+                        strokeWidth="1.8"
+                      />
                     )}
 
                     {showExpense && (
-                      <g>
-                        <circle
-                          cx={cx}
-                          cy={getY(m.expense)}
-                          r="4.2"
-                          fill="#e11d48"
-                          stroke="#fff"
-                          strokeWidth="1.8"
-                        >
-                          <title>Chi {m.label}: {formatVND(m.expense)}</title>
-                        </circle>
-                        {m.expense > 0 && txChartFilter === "expense" && (
-                          <text
-                            x={cx}
-                            y={Math.max(12, getY(m.expense) - 8)}
-                            textAnchor="middle"
-                            fontSize="10"
-                            fontWeight="700"
-                            fill="#be123c"
-                          >
-                            {formatShortVND(m.expense)}
-                          </text>
-                        )}
-                      </g>
+                      <circle
+                        cx={cx}
+                        cy={getY(d.expense)}
+                        r="4.2"
+                        fill="#e11d48"
+                        stroke="#fff"
+                        strokeWidth="1.8"
+                      />
                     )}
 
                     <text
@@ -498,7 +471,7 @@ export default function DashboardView({
                       fontWeight="600"
                       fill="#64748b"
                     >
-                      {m.label}
+                      {d.label}
                     </text>
                   </g>
                 );
@@ -506,6 +479,114 @@ export default function DashboardView({
             </svg>
           )}
         </div>
+
+        {/* 1 Card gộp Tổng thu, Tổng chi & Số dư (ẩn sau nút mắt) */}
+        {!loadingTx && (
+          <div className="relative z-10 overflow-hidden rounded-2xl bg-gradient-to-r from-emerald-50/90 via-sky-50/80 to-rose-50/85 p-3 sm:p-4 mt-3.5 shadow-xs">
+            <div className="pointer-events-none absolute -right-5 -top-5 w-20 h-20 rounded-full bg-rose-400/15" />
+            <div className="pointer-events-none absolute -left-5 -bottom-5 w-20 h-20 rounded-full bg-emerald-400/15" />
+            <div className="pointer-events-none absolute left-1/2 -top-3 w-10 h-10 rounded-xl rotate-12 bg-brand-400/10" />
+
+            <div className="relative z-10 grid grid-cols-1 lg:grid-cols-3 divide-y lg:divide-y-0 lg:divide-x divide-slate-200/70">
+              {/* Tổng thu */}
+              <div className="pb-2 lg:pb-0 lg:pr-3 flex items-center justify-between gap-2 min-w-0">
+                <p className="text-xs font-semibold text-emerald-800 flex items-center gap-1.5 shrink-0">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                  <span>Tổng thu</span>
+                </p>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <MaskedAmount
+                    value={`+${formatVND(txSummary.income)}`}
+                    visible={visibleTxFields.income}
+                    className="text-sm sm:text-base font-extrabold text-emerald-800"
+                  />
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleTxField("income");
+                    }}
+                    title={visibleTxFields.income ? "Ẩn" : "Xem"}
+                    aria-label="Ẩn hoặc hiện tổng thu"
+                    className="w-6 h-6 rounded-lg bg-white/80 hover:bg-white text-emerald-700 flex items-center justify-center shrink-0 transition-colors"
+                  >
+                    <i
+                      className={`fi ${
+                        visibleTxFields.income ? "fi-rr-eye-crossed" : "fi-rr-eye"
+                      } text-xs`}
+                    />
+                  </button>
+                </div>
+              </div>
+
+              {/* Tổng chi */}
+              <div className="py-2 lg:py-0 lg:px-3 flex items-center justify-between gap-2 min-w-0">
+                <p className="text-xs font-semibold text-rose-800 flex items-center gap-1.5 shrink-0">
+                  <span className="w-2 h-2 rounded-full bg-rose-500" />
+                  <span>Tổng chi</span>
+                </p>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <MaskedAmount
+                    value={`-${formatVND(txSummary.expense)}`}
+                    visible={visibleTxFields.expense}
+                    className="text-sm sm:text-base font-extrabold text-rose-800"
+                  />
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleTxField("expense");
+                    }}
+                    title={visibleTxFields.expense ? "Ẩn" : "Xem"}
+                    aria-label="Ẩn hoặc hiện tổng chi"
+                    className="w-6 h-6 rounded-lg bg-white/80 hover:bg-white text-rose-700 flex items-center justify-center shrink-0 transition-colors"
+                  >
+                    <i
+                      className={`fi ${
+                        visibleTxFields.expense ? "fi-rr-eye-crossed" : "fi-rr-eye"
+                      } text-xs`}
+                    />
+                  </button>
+                </div>
+              </div>
+
+              {/* Số dư */}
+              <div className="pt-2 lg:pt-0 lg:pl-3 flex items-center justify-between gap-2 min-w-0">
+                <p className="text-xs font-semibold text-brand-800 flex items-center gap-1.5 shrink-0">
+                  <span className="w-2 h-2 rounded-full bg-brand-600" />
+                  <span>Số dư</span>
+                </p>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <MaskedAmount
+                    value={`${txSummary.balance >= 0 ? "" : "-"}${formatVND(
+                      Math.abs(txSummary.balance)
+                    )}`}
+                    visible={visibleTxFields.balance}
+                    className={`text-sm sm:text-base font-extrabold ${
+                      txSummary.balance >= 0 ? "text-brand-800" : "text-rose-700"
+                    }`}
+                  />
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleTxField("balance");
+                    }}
+                    title={visibleTxFields.balance ? "Ẩn" : "Xem"}
+                    aria-label="Ẩn hoặc hiện số dư"
+                    className="w-6 h-6 rounded-lg bg-white/80 hover:bg-white text-brand-700 flex items-center justify-center shrink-0 transition-colors"
+                  >
+                    <i
+                      className={`fi ${
+                        visibleTxFields.balance ? "fi-rr-eye-crossed" : "fi-rr-eye"
+                      } text-xs`}
+                    />
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Biểu đồ OT tháng hiện tại (đặt dưới Biểu đồ Thu / Chi) */}
@@ -540,7 +621,7 @@ export default function DashboardView({
 
         <div className="relative z-10 overflow-x-auto pb-1 -mx-1 px-1">
           {loadingWorkLogs ? (
-            <LoadingState compact label="Đang tải dữ liệu OT..." />
+            <LoadingState compact variant="chart" label="Đang tải dữ liệu OT..." />
           ) : (
             <div className="flex items-end gap-2 min-w-max pt-3">
               {otChart.days.map((item) => {
