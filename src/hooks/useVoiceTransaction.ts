@@ -283,6 +283,7 @@ export function useVoiceTransaction({
           if (finalText) {
             void parseTranscriptWithServer(finalText);
           } else {
+            setError("Chưa nghe rõ nội dung. Vui lòng thử lại.");
             setStatus("idle");
           }
         };

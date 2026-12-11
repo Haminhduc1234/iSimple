@@ -244,7 +244,7 @@ function parseAmountFromText(lower: string): number {
     return Math.round(base * 1_000_000 + extra);
   }
 
-  const thousandMatch = lower.match(/(\d+(?:[.,]\d+)?)\s*(?:nghìn|ngàn|k)\s*(rưỡi)?\b/);
+  const thousandMatch = lower.match(/(\d+(?:[.,]\d+)?)\s*(?:nghìn|ngàn|k|ka|ca)\s*(rưỡi)?\b/);
   if (thousandMatch) {
     const base = Number(thousandMatch[1].replace(",", "."));
     const extra = thousandMatch[2] === "rưỡi" ? 500 : 0;
@@ -264,10 +264,10 @@ function parseAmountFromText(lower: string): number {
     return Math.round(base * 10_000);
   }
 
-  // Số có dấu chấm ngăn cách hàng nghìn: 50.000 hoặc 1.200.000
-  const formattedMatch = lower.match(/\b(\d{1,3}(?:\.\d{3})+)\b/);
+  // Số có dấu chấm hoặc khoảng trắng ngăn cách hàng nghìn: 50.000, 50 000, 1.200.000
+  const formattedMatch = lower.match(/\b(\d{1,3}(?:[.\s]\d{3})+)\b/);
   if (formattedMatch) {
-    return Number(formattedMatch[1].replace(/\./g, ""));
+    return Number(formattedMatch[1].replace(/[.\s]/g, ""));
   }
 
   // Số nguyên >= 1000 đứng độc lập (tránh nhầm với ngày/tháng)
@@ -279,6 +279,23 @@ function parseAmountFromText(lower: string): number {
   return 0;
 }
 
+function cleanNoteFromVoice(rawText: string): string {
+  let note = rawText.trim();
+  // Bỏ tiền tố "Thu" / "Chi" ở đầu câu theo cú pháp "Thu/Chi + Cái gì + Số tiền"
+  note = note.replace(/^(?:khoản\s+)?(?:thu|chi)(?=\s|$|[:.,!?-])[\s:,-]*/i, "").trim();
+  // Bỏ phần số tiền + đơn vị ở cuối câu nếu còn
+  note = note
+    .replace(
+      /(?:hết|mất|là|tổng)?\s*(?:nửa\s*(?:triệu|củ|lít)|\d+(?:[.,]\d+)?\s*(?:triệu|tr|củ|nghìn|ngàn|k|ka|ca|lít|xị)(?:\s*(?:\d+|rưỡi))?|\d{1,3}(?:[.\s]\d{3})+|\d{4,10})\s*(?:đồng|vnđ|vnd|đ)?$/i,
+      ""
+    )
+    .trim();
+  const finalNote = note || rawText.trim();
+  return finalNote
+    ? finalNote.charAt(0).toUpperCase() + finalNote.slice(1)
+    : "";
+}
+
 export function parseVietnameseTransactionText(
   rawText: string,
   todayISO: string
@@ -286,8 +303,21 @@ export function parseVietnameseTransactionText(
   const cleaned = rawText.trim();
   const lower = cleaned.toLowerCase();
 
-  const isIncome = INCOME_KEYWORDS.some((kw) => lower.includes(kw));
-  const type: TransactionType = isIncome ? "income" : "expense";
+  // Ưu tiên cú pháp bắt đầu bằng "Thu ..." hoặc "Chi ..." (dùng ranh giới khoảng trắng để không nhầm "thuê", "thứ"...)
+  let type: TransactionType;
+  if (/^(?:khoản\s+)?thu(?=\s|$|[:.,!?-])/i.test(lower)) {
+    type = "income";
+  } else if (/^(?:khoản\s+)?chi(?=\s|$|[:.,!?-])/i.test(lower)) {
+    type = "expense";
+  } else if (
+    /(?:^|\s)thu(?=\s|$|[:.,!?-])/i.test(lower) ||
+    INCOME_KEYWORDS.some((kw) => lower.includes(kw))
+  ) {
+    type = "income";
+  } else {
+    type = "expense";
+  }
+
   const amount = parseAmountFromText(lower);
   const date = parseDateFromText(lower, todayISO);
 
@@ -299,10 +329,11 @@ export function parseVietnameseTransactionText(
       break;
     }
   }
+  if (!category && amount > 0) {
+    category = "Khác";
+  }
 
-  const note = cleaned
-    ? cleaned.charAt(0).toUpperCase() + cleaned.slice(1)
-    : "";
+  const note = cleanNoteFromVoice(cleaned);
 
   return {
     type,

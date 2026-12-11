@@ -602,19 +602,104 @@ export default function ExpenseTrackerView({
           </div>
         )}
 
-        <button
-          type="submit"
-          disabled={submitting || numericAmount <= 0}
-          className="app-btn-primary disabled:opacity-50"
-        >
-          {submitting
-            ? "Đang lưu..."
-            : editingTxId
-              ? "Cập nhật giao dịch"
-              : type === "expense"
-                ? "Lưu khoản chi"
-                : "Lưu khoản thu"}
-        </button>
+        {voiceMode !== "unsupported" &&
+          (voiceStatus === "processing" || (voiceStatus === "idle" && (voiceError || voiceFeedback))) && (
+            <div>
+              {voiceStatus === "processing" && (
+                <div className="p-3 rounded-2xl bg-brand-50 border border-brand-200 text-xs font-semibold text-brand-700 flex items-center gap-2">
+                  <i className="fi fi-rr-spinner animate-spin text-sm" />
+                  <span>Đang phân tích giọng nói...</span>
+                </div>
+              )}
+
+              {voiceStatus === "idle" && (voiceError || voiceFeedback) && (
+                <div
+                  className={`p-3 rounded-2xl border text-xs font-semibold flex items-start justify-between gap-2 ${voiceError || voiceFeedback?.variant === "error"
+                    ? "bg-rose-50 border-rose-200 text-rose-700"
+                    : voiceFeedback?.variant === "success"
+                      ? "bg-emerald-50 border-emerald-200 text-emerald-700"
+                      : "bg-amber-50 border-amber-200 text-amber-800"
+                    }`}
+                >
+                  <span className="leading-relaxed">{voiceError || voiceFeedback?.text}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearVoiceError();
+                      setVoiceFeedback(null);
+                    }}
+                    aria-label="Đóng thông báo"
+                    className="shrink-0 opacity-70 hover:opacity-100 mt-0.5"
+                  >
+                    <i className="fi fi-rr-cross-small text-sm leading-none" />
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+        <div className="flex items-center gap-2.5">
+          <button
+            type="submit"
+            disabled={submitting || numericAmount <= 0}
+            className="app-btn-primary flex-1 disabled:opacity-50"
+          >
+            {submitting
+              ? "Đang lưu..."
+              : editingTxId
+                ? "Cập nhật giao dịch"
+                : type === "expense"
+                  ? "Lưu khoản chi"
+                  : "Lưu khoản thu"}
+          </button>
+
+          {voiceMode !== "unsupported" && (
+            <div className="relative shrink-0">
+              {voiceStatus === "listening" && (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -inset-1 rounded-2xl bg-rose-500/30 animate-pulse"
+                />
+              )}
+              <button
+                type="button"
+                disabled={submitting || voiceStatus === "processing"}
+                onClick={() => {
+                  setVoiceFeedback(null);
+                  clearVoiceError();
+                  if (voiceStatus === "listening") {
+                    stopListening();
+                  } else {
+                    void startListening();
+                  }
+                }}
+                title={
+                  voiceStatus === "listening"
+                    ? "Dừng nghe và phân tích"
+                    : "Nhập nhanh bằng giọng nói"
+                }
+                aria-label={
+                  voiceStatus === "listening"
+                    ? "Dừng nghe và phân tích"
+                    : "Nhập nhanh bằng giọng nói"
+                }
+                className={`relative min-h-[48px] w-12 rounded-2xl active:scale-95 text-white flex items-center justify-center transition-all disabled:opacity-50 ${voiceStatus === "listening"
+                  ? "bg-rose-600 hover:bg-rose-700 shadow-sm"
+                  : "bg-gradient-to-tr from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 shadow-sm"
+                  }`}
+              >
+                <i
+                  className={`fi ${voiceStatus === "processing"
+                    ? "fi-rr-spinner animate-spin"
+                    : voiceStatus === "listening"
+                      ? "fi-sr-stop"
+                      : "fi-rr-microphone"
+                    } text-lg leading-none`}
+                />
+              </button>
+            </div>
+          )}
+        </div>
       </form>
 
       {/* Popup Lịch sử giao dịch & Bộ lọc */}
@@ -992,90 +1077,6 @@ export default function ExpenseTrackerView({
           }
         }}
       />
-
-      {voiceMode !== "unsupported" && (
-        <div className="fixed bottom-[40px] right-4 sm:right-6 z-40 flex flex-col items-end gap-2.5 pointer-events-none">
-          {(voiceStatus === "processing" || (voiceStatus === "idle" && (voiceError || voiceFeedback))) && (
-            <div className="pointer-events-auto w-72 sm:w-80 max-w-[calc(100vw-2rem)]">
-              {voiceStatus === "processing" && (
-                <div className="p-3 rounded-2xl bg-white/95 backdrop-blur-md border border-brand-200 shadow-xl text-xs font-semibold text-brand-700 flex items-center gap-2">
-                  <i className="fi fi-rr-spinner animate-spin text-sm" />
-                  <span>Đang phân tích giọng nói...</span>
-                </div>
-              )}
-
-              {voiceStatus === "idle" && (voiceError || voiceFeedback) && (
-                <div
-                  className={`p-3 rounded-2xl border shadow-xl text-xs font-semibold flex items-start justify-between gap-2 backdrop-blur-md ${voiceError || voiceFeedback?.variant === "error"
-                    ? "bg-rose-50/95 border-rose-200 text-rose-700"
-                    : voiceFeedback?.variant === "success"
-                      ? "bg-emerald-50/95 border-emerald-200 text-emerald-700"
-                      : "bg-amber-50/95 border-amber-200 text-amber-800"
-                    }`}
-                >
-                  <span className="leading-relaxed">{voiceError || voiceFeedback?.text}</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      clearVoiceError();
-                      setVoiceFeedback(null);
-                    }}
-                    aria-label="Đóng thông báo"
-                    className="shrink-0 opacity-70 hover:opacity-100 mt-0.5"
-                  >
-                    <i className="fi fi-rr-cross-small text-sm leading-none" />
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-
-          <div className="pointer-events-auto relative">
-            {voiceStatus === "listening" && (
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute -inset-1.5 rounded-full bg-rose-500/35 animate-pulse"
-              />
-            )}
-            <button
-              type="button"
-              disabled={submitting || voiceStatus === "processing"}
-              onClick={() => {
-                setVoiceFeedback(null);
-                clearVoiceError();
-                if (voiceStatus === "listening") {
-                  stopListening();
-                } else {
-                  void startListening();
-                }
-              }}
-              title={
-                voiceStatus === "listening"
-                  ? "Dừng nghe và phân tích"
-                  : "Nhập nhanh bằng giọng nói"
-              }
-              aria-label={
-                voiceStatus === "listening"
-                  ? "Dừng nghe và phân tích"
-                  : "Nhập nhanh bằng giọng nói"
-              }
-              className={`relative w-14 h-14 rounded-full active:scale-95 text-white ring-4 ring-white/90 flex items-center justify-center transition-all disabled:opacity-50 ${voiceStatus === "listening"
-                ? "bg-rose-600 hover:bg-rose-700 shadow-[0_10px_24px_-4px_rgba(225,29,72,0.55)]"
-                : "bg-gradient-to-tr from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 shadow-[0_10px_24px_-4px_rgba(16,185,129,0.5)]"
-                }`}
-            >
-              <i
-                className={`fi ${voiceStatus === "processing"
-                  ? "fi-rr-spinner animate-spin"
-                  : voiceStatus === "listening"
-                    ? "fi-sr-stop"
-                    : "fi-rr-microphone"
-                  } text-xl leading-none`}
-              />
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
