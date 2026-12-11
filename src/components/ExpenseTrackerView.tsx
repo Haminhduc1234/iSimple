@@ -178,11 +178,9 @@ export default function ExpenseTrackerView({
   const {
     status: voiceStatus,
     mode: voiceMode,
-    liveTranscript,
     error: voiceError,
     startListening,
     stopListening,
-    cancelListening,
     clearError: clearVoiceError,
   } = useVoiceTransaction({
     todayISO,
@@ -997,57 +995,8 @@ export default function ExpenseTrackerView({
 
       {voiceMode !== "unsupported" && (
         <div className="fixed bottom-[40px] right-4 sm:right-6 z-40 flex flex-col items-end gap-2.5 pointer-events-none">
-          {(voiceStatus !== "idle" || voiceError || voiceFeedback) && (
+          {(voiceStatus === "processing" || (voiceStatus === "idle" && (voiceError || voiceFeedback))) && (
             <div className="pointer-events-auto w-72 sm:w-80 max-w-[calc(100vw-2rem)]">
-              {voiceStatus === "listening" && (
-                <div className="p-3.5 rounded-2xl bg-white/95 backdrop-blur-md border border-rose-200 shadow-xl space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="flex items-end gap-0.5 h-4 shrink-0" aria-hidden="true">
-                        <span className="w-1 h-2 bg-rose-500 rounded-full animate-bounce" style={{ animationDelay: "0ms" }} />
-                        <span className="w-1 h-4 bg-rose-600 rounded-full animate-bounce" style={{ animationDelay: "120ms" }} />
-                        <span className="w-1 h-2.5 bg-rose-500 rounded-full animate-bounce" style={{ animationDelay: "240ms" }} />
-                        <span className="w-1 h-3.5 bg-rose-600 rounded-full animate-bounce" style={{ animationDelay: "360ms" }} />
-                      </span>
-                      <span className="text-xs font-bold text-rose-700 truncate">
-                        Đang nghe...
-                      </span>
-                    </div>
-                    <span className="text-[10px] font-medium text-slate-400 shrink-0">
-                      Tự dừng khi xong
-                    </span>
-                  </div>
-
-                  <p className="text-xs text-slate-700 bg-rose-50/70 rounded-xl px-2.5 py-2 min-h-[34px] flex items-center">
-                    {liveTranscript ? (
-                      <span className="italic">&ldquo;{liveTranscript}&rdquo;</span>
-                    ) : (
-                      <span className="text-slate-400">
-                        VD: &ldquo;Ăn phở 45k&rdquo;, &ldquo;Nhận lương 15 triệu&rdquo;
-                      </span>
-                    )}
-                  </p>
-
-                  <div className="flex items-center justify-end gap-1.5">
-                    <button
-                      type="button"
-                      onClick={cancelListening}
-                      className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold transition-colors"
-                    >
-                      Hủy
-                    </button>
-                    <button
-                      type="button"
-                      onClick={stopListening}
-                      className="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition-colors"
-                    >
-                      <i className="fi fi-sr-stop text-[10px]" />
-                      <span>Dừng</span>
-                    </button>
-                  </div>
-                </div>
-              )}
-
               {voiceStatus === "processing" && (
                 <div className="p-3 rounded-2xl bg-white/95 backdrop-blur-md border border-brand-200 shadow-xl text-xs font-semibold text-brand-700 flex items-center gap-2">
                   <i className="fi fi-rr-spinner animate-spin text-sm" />
@@ -1085,7 +1034,7 @@ export default function ExpenseTrackerView({
             {voiceStatus === "listening" && (
               <span
                 aria-hidden="true"
-                className="absolute inset-0 rounded-full bg-rose-500/40 animate-ping"
+                className="pointer-events-none absolute -inset-1.5 rounded-full bg-rose-500/35 animate-pulse"
               />
             )}
             <button
