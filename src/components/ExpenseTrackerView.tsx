@@ -2,14 +2,13 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { formatVND, toISODateString } from "@/lib/format";
-import { ParsedVoiceTransaction } from "@/lib/voiceParser";
-import { useVoiceTransaction } from "@/hooks/useVoiceTransaction";
 import { Transaction, TransactionType } from "@/types";
 import ActionMenu from "@/components/ActionMenu";
 import ConfirmModal from "@/components/ConfirmModal";
 import DateInput from "@/components/DateInput";
 import LoadingState from "@/components/LoadingState";
 import Modal from "@/components/Modal";
+import SwipeableRow from "@/components/SwipeableRow";
 
 interface ExpenseTrackerViewProps {
   transactions: Transaction[];
@@ -71,6 +70,7 @@ export default function ExpenseTrackerView({
   const [detailTx, setDetailTx] = useState<Transaction | null>(null);
   const [cachedDetailTx, setCachedDetailTx] = useState<Transaction | null>(null);
   const [confirmDeleteTx, setConfirmDeleteTx] = useState<Transaction | null>(null);
+  const [openSwipedTxId, setOpenSwipedTxId] = useState<string | null>(null);
 
   useEffect(() => {
     if (detailTx) {
@@ -96,100 +96,6 @@ export default function ExpenseTrackerView({
   const [date, setDate] = useState(todayISO);
   const [note, setNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [voiceFeedback, setVoiceFeedback] = useState<{
-    variant: "success" | "info" | "error";
-    text: string;
-  } | null>(null);
-
-  useEffect(() => {
-    if (!voiceFeedback) return;
-    const timer = window.setTimeout(() => setVoiceFeedback(null), 5000);
-    return () => window.clearTimeout(timer);
-  }, [voiceFeedback]);
-
-  const handleVoiceParsed = async (parsed: ParsedVoiceTransaction) => {
-    const validCategories =
-      parsed.type === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
-    const matchedCategory = validCategories.some((c) => c.name === parsed.category)
-      ? parsed.category
-      : "";
-
-    // Tự động lưu ngay nếu không ở chế độ sửa và đã nhận diện đủ Số tiền + Danh mục
-    if (!editingTxId && parsed.amount > 0 && matchedCategory) {
-      setSubmitting(true);
-      try {
-        await onAddTransaction({
-          type: parsed.type,
-          amount: parsed.amount,
-          category: matchedCategory,
-          date: parsed.date || todayISO,
-          note: parsed.note.trim(),
-        });
-        setType(parsed.type);
-        setCategory(matchedCategory);
-        setAmount("");
-        setNote("");
-        setDate(todayISO);
-        setVoiceFeedback({
-          variant: "success",
-          text: `Đã tự động lưu: ${parsed.type === "income" ? "Thu" : "Chi"} ${formatVND(
-            parsed.amount
-          )} • ${matchedCategory}${parsed.note ? ` (${parsed.note})` : ""}`,
-        });
-      } catch {
-        setType(parsed.type);
-        setCategory(matchedCategory);
-        setAmount(new Intl.NumberFormat("vi-VN").format(parsed.amount));
-        setDate(parsed.date || todayISO);
-        setNote(parsed.note);
-        setVoiceFeedback({
-          variant: "error",
-          text: "Không thể tự động lưu giao dịch. Vui lòng thử bấm Lưu lại.",
-        });
-      } finally {
-        setSubmitting(false);
-      }
-      return;
-    }
-
-    // Thiếu Số tiền hoặc Danh mục (hoặc đang sửa): điền sẵn vào form để kiểm tra
-    setType(parsed.type);
-    if (matchedCategory) {
-      setCategory(matchedCategory);
-    }
-    if (parsed.amount > 0) {
-      setAmount(new Intl.NumberFormat("vi-VN").format(parsed.amount));
-    }
-    if (parsed.date) {
-      setDate(parsed.date);
-    }
-    if (parsed.note) {
-      setNote(parsed.note);
-    }
-    setVoiceFeedback({
-      variant: "info",
-      text:
-        parsed.amount <= 0
-          ? "Chưa nghe rõ số tiền. Đã điền nội dung, bạn nhập thêm số tiền rồi bấm Lưu nhé."
-          : "Chưa xác định được danh mục. Bạn chọn danh mục rồi bấm Lưu nhé.",
-    });
-  };
-
-  const {
-    status: voiceStatus,
-    mode: voiceMode,
-    liveTranscript,
-    error: voiceError,
-    startListening,
-    stopListening,
-    clearError: clearVoiceError,
-  } = useVoiceTransaction({
-    todayISO,
-    transactionType: type,
-    onResult: (parsed) => {
-      void handleVoiceParsed(parsed);
-    },
-  });
 
   const handleTypeChange = (nextType: TransactionType) => {
     setType(nextType);
@@ -604,125 +510,28 @@ export default function ExpenseTrackerView({
           </div>
         )}
 
-        {voiceMode !== "unsupported" &&
-          ((voiceStatus === "listening" && liveTranscript) ||
-            voiceStatus === "processing" ||
-            (voiceStatus === "idle" && (voiceError || voiceFeedback))) && (
-            <div>
-              {voiceStatus === "listening" && liveTranscript && (
-                <div className="p-2.5 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-center gap-2">
-                  <i className="fi fi-rr-microphone text-rose-600 shrink-0" />
-                  <span className="truncate">
-                    Nghe được: <strong className="italic">&ldquo;{liveTranscript}&rdquo;</strong>
-                  </span>
-                </div>
-              )}
-
-              {voiceStatus === "processing" && (
-                <div className="p-3 rounded-2xl bg-brand-50 border border-brand-200 text-xs font-semibold text-brand-700 flex items-center gap-2">
-                  <i className="fi fi-rr-spinner animate-spin text-sm shrink-0" />
-                  <span className="truncate">
-                    {liveTranscript
-                      ? `Đang xử lý: "${liveTranscript}"`
-                      : "Đang phân tích giọng nói..."}
-                  </span>
-                </div>
-              )}
-
-              {voiceStatus === "idle" && (voiceError || voiceFeedback) && (
-                <div
-                  className={`p-3 rounded-2xl border text-xs font-semibold flex items-start justify-between gap-2 ${voiceError || voiceFeedback?.variant === "error"
-                    ? "bg-rose-50 border-rose-200 text-rose-700"
-                    : voiceFeedback?.variant === "success"
-                      ? "bg-emerald-50 border-emerald-200 text-emerald-700"
-                      : "bg-amber-50 border-amber-200 text-amber-800"
-                    }`}
-                >
-                  <span className="leading-relaxed">{voiceError || voiceFeedback?.text}</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      clearVoiceError();
-                      setVoiceFeedback(null);
-                    }}
-                    aria-label="Đóng thông báo"
-                    className="shrink-0 opacity-70 hover:opacity-100 mt-0.5"
-                  >
-                    <i className="fi fi-rr-cross-small text-sm leading-none" />
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-
-        <div className="flex items-center gap-2.5">
-          <button
-            type="submit"
-            disabled={submitting || numericAmount <= 0}
-            className="app-btn-primary flex-1 disabled:opacity-50"
-          >
-            {submitting
-              ? "Đang lưu..."
-              : editingTxId
-                ? "Cập nhật giao dịch"
-                : type === "expense"
-                  ? "Lưu khoản chi"
-                  : "Lưu khoản thu"}
-          </button>
-
-          {voiceMode !== "unsupported" && (
-            <div className="relative shrink-0">
-              {voiceStatus === "listening" && (
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute -inset-1 rounded-2xl bg-rose-500/30 animate-pulse"
-                />
-              )}
-              <button
-                type="button"
-                disabled={submitting || voiceStatus === "processing"}
-                onClick={() => {
-                  setVoiceFeedback(null);
-                  clearVoiceError();
-                  if (voiceStatus === "listening") {
-                    stopListening();
-                  } else {
-                    void startListening();
-                  }
-                }}
-                title={
-                  voiceStatus === "listening"
-                    ? "Dừng nghe và phân tích"
-                    : "Nhập nhanh bằng giọng nói"
-                }
-                aria-label={
-                  voiceStatus === "listening"
-                    ? "Dừng nghe và phân tích"
-                    : "Nhập nhanh bằng giọng nói"
-                }
-                className={`relative min-h-[48px] w-12 rounded-2xl active:scale-95 text-white flex items-center justify-center transition-all disabled:opacity-50 ${voiceStatus === "listening"
-                  ? "bg-rose-600 hover:bg-rose-700 shadow-sm"
-                  : "bg-gradient-to-tr from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 shadow-sm"
-                  }`}
-              >
-                <i
-                  className={`fi ${voiceStatus === "processing"
-                    ? "fi-rr-spinner animate-spin"
-                    : voiceStatus === "listening"
-                      ? "fi-sr-stop"
-                      : "fi-rr-microphone"
-                    } text-lg leading-none`}
-                />
-              </button>
-            </div>
-          )}
-        </div>
+        <button
+          type="submit"
+          disabled={submitting || numericAmount <= 0}
+          className="app-btn-primary disabled:opacity-50"
+        >
+          {submitting
+            ? "Đang lưu..."
+            : editingTxId
+              ? "Cập nhật giao dịch"
+              : type === "expense"
+                ? "Lưu khoản chi"
+                : "Lưu khoản thu"}
+        </button>
       </form>
 
       {/* Popup Lịch sử giao dịch & Bộ lọc */}
       <Modal
         open={showHistory}
-        onClose={() => setShowHistory(false)}
+        onClose={() => {
+          setShowHistory(false);
+          setOpenSwipedTxId(null);
+        }}
         size="lg"
         zIndex={90}
         headerClassName="bg-gradient-to-r from-emerald-50/50 via-white to-teal-50/50 !p-3.5 sm:!p-5 !items-center"
@@ -797,10 +606,18 @@ export default function ExpenseTrackerView({
                 </div>
                 <div className="divide-y divide-slate-100">
                   {items.map((tx) => (
-                    <div
+                    <SwipeableRow
                       key={tx.id}
-                      onClick={() => setDetailTx(tx)}
-                      className="cursor-pointer px-3.5 py-2 sm:px-5 sm:py-2.5 flex items-center justify-between gap-2 hover:bg-slate-50 transition-colors"
+                      isOpen={openSwipedTxId === tx.id}
+                      onOpenChange={(open) => setOpenSwipedTxId(open ? tx.id : null)}
+                      onSelect={() => setDetailTx(tx)}
+                      onImmediateDelete={async () => {
+                        await onDeleteTransaction(tx.id);
+                        setOpenSwipedTxId((prev) => (prev === tx.id ? null : prev));
+                      }}
+                      deleteAriaLabel="Xóa giao dịch ngay"
+                      containerClassName="bg-white"
+                      contentClassName="bg-white cursor-pointer px-3.5 py-2 sm:px-5 sm:py-2.5 flex items-center justify-between gap-2 hover:bg-slate-50"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <div
@@ -840,7 +657,7 @@ export default function ExpenseTrackerView({
                           onDelete={() => setConfirmDeleteTx(tx)}
                         />
                       </div>
-                    </div>
+                    </SwipeableRow>
                   ))}
                 </div>
               </div>

@@ -7,6 +7,7 @@ import { AppNotification, NotificationPriority, UserProfile } from "@/types";
 import ConfirmModal from "@/components/ConfirmModal";
 import LoadingState from "@/components/LoadingState";
 import NotificationDetailModal from "@/components/NotificationDetailModal";
+import SwipeableRow from "@/components/SwipeableRow";
 
 interface NotificationsViewProps {
   notifications: AppNotification[];
@@ -54,6 +55,7 @@ export default function NotificationsView({
   const [sending, setSending] = useState(false);
   const [confirmDeleteNotif, setConfirmDeleteNotif] = useState<AppNotification | null>(null);
   const [detailNotif, setDetailNotif] = useState<AppNotification | null>(null);
+  const [openSwipedNotifId, setOpenSwipedNotifId] = useState<string | null>(null);
 
   const handleTogglePush = async () => {
     if (pushStatus === "enabled") {
@@ -222,8 +224,8 @@ export default function NotificationsView({
           {loadingNotifs ? (
             <LoadingState label="Đang tải thông báo..." />
           ) : notifications.length === 0 ? (
-            <div className="text-center py-12 text-slate-400">
-              <i className="fi fi-rr-bell-slash text-3xl mb-2 block" />
+            <div className="py-12 px-4 flex flex-col items-center justify-center gap-3 text-center text-slate-400">
+              <i className="fi fi-rr-bell-slash text-3xl leading-none text-slate-300" />
               <p className="text-sm">Chưa có thông báo nào.</p>
             </div>
           ) : (
@@ -232,16 +234,24 @@ export default function NotificationsView({
                 const isRead = user ? n.readBy.includes(user.uid) : true;
                 const badge = PRIORITY_BADGE[n.priority] || PRIORITY_BADGE.normal;
                 return (
-                  <div
+                  <SwipeableRow
                     key={n.id}
-                    onClick={() => {
+                    isOpen={openSwipedNotifId === n.id}
+                    onOpenChange={(open) => setOpenSwipedNotifId(open ? n.id : null)}
+                    onSelect={() => {
                       if (!isRead) onMarkRead(n.id);
                       setDetailNotif(n);
                     }}
-                    className={`p-4 rounded-2xl border transition-all cursor-pointer ${
+                    onImmediateDelete={async () => {
+                      await onDeleteNotification(n.id);
+                      setOpenSwipedNotifId((prev) => (prev === n.id ? null : prev));
+                    }}
+                    deleteAriaLabel="Xóa thông báo ngay"
+                    containerClassName="rounded-2xl"
+                    contentClassName={`p-4 rounded-2xl border transition-all cursor-pointer ${
                       isRead
                         ? "bg-white border-slate-100"
-                        : "bg-brand-50/40 border-brand-200 shadow-xs"
+                        : "bg-brand-50 border-brand-200 shadow-xs"
                     }`}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
@@ -281,7 +291,7 @@ export default function NotificationsView({
                       </span>
                       {!isRead && <span className="text-brand-600 font-semibold">Nhấn để đánh dấu đã đọc</span>}
                     </div>
-                  </div>
+                  </SwipeableRow>
                 );
               })}
             </div>

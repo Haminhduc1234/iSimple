@@ -9,6 +9,7 @@ import AppLogo from "@/components/AppLogo";
 import ConfirmModal from "@/components/ConfirmModal";
 import LoadingState from "@/components/LoadingState";
 import NotificationDetailModal from "@/components/NotificationDetailModal";
+import SwipeableRow from "@/components/SwipeableRow";
 
 export type AppTab = "dashboard" | "calendar" | "expenses" | "notifications" | "settings";
 
@@ -62,6 +63,7 @@ export default function AppShell({
   const [togglingPush, setTogglingPush] = useState(false);
   const [confirmDeleteNotif, setConfirmDeleteNotif] = useState<AppNotification | null>(null);
   const [detailNotif, setDetailNotif] = useState<AppNotification | null>(null);
+  const [openSwipedNotifId, setOpenSwipedNotifId] = useState<string | null>(null);
 
   const headerActionsRef = useRef<HTMLDivElement>(null);
 
@@ -78,12 +80,14 @@ export default function AppShell({
       ) {
         setShowNotifBox(false);
         setShowProfileMenu(false);
+        setOpenSwipedNotifId(null);
       }
     };
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setShowNotifBox(false);
         setShowProfileMenu(false);
+        setOpenSwipedNotifId(null);
       }
     };
     document.addEventListener("mousedown", handleClickOutside);
@@ -285,9 +289,9 @@ export default function AppShell({
                       <LoadingState compact label="Đang tải thông báo..." />
                     </div>
                   ) : notifications.length === 0 ? (
-                    <div className="py-10 text-center text-slate-400 text-sm bg-white rounded-2xl border border-slate-200/70">
-                      <i className="fi fi-rr-bell-slash text-2xl mb-1.5 block text-slate-300" />
-                      Chưa có thông báo nào.
+                    <div className="py-10 px-4 flex flex-col items-center justify-center gap-3 text-center text-slate-400 text-sm bg-white rounded-2xl border border-slate-200/70">
+                      <i className="fi fi-rr-bell-slash text-2xl leading-none text-slate-300" />
+                      <p>Chưa có thông báo nào.</p>
                     </div>
                   ) : (
                     notifications.slice(0, 15).map((n) => {
@@ -299,14 +303,27 @@ export default function AppShell({
                             ? "bg-amber-100 text-amber-700"
                             : "bg-brand-100 text-brand-600";
                       return (
-                        <div
+                        <SwipeableRow
                           key={n.id}
-                          onClick={() => {
+                          isOpen={openSwipedNotifId === n.id}
+                          onOpenChange={(open) => setOpenSwipedNotifId(open ? n.id : null)}
+                          onSelect={() => {
                             if (!isRead) onMarkRead(n.id);
                             setDetailNotif(n);
                           }}
-                          className={`p-3.5 rounded-2xl border cursor-pointer transition-all flex items-start gap-3 ${isRead
-                            ? "bg-white/90 border-slate-200/80 hover:bg-white"
+                          onImmediateDelete={async () => {
+                            const willBeEmpty =
+                              notifications.filter((item) => item.id !== n.id).length === 0;
+                            await onDeleteNotification(n.id);
+                            setOpenSwipedNotifId((prev) => (prev === n.id ? null : prev));
+                            if (willBeEmpty) {
+                              setShowNotifBox(false);
+                            }
+                          }}
+                          deleteAriaLabel="Xóa thông báo ngay"
+                          containerClassName="rounded-2xl"
+                          contentClassName={`p-3.5 rounded-2xl border cursor-pointer transition-all flex items-start gap-3 ${isRead
+                            ? "bg-white border-slate-200/80 hover:bg-slate-50"
                             : "bg-white border-brand-300 border-l-4 border-l-brand-600 shadow-sm hover:shadow-md"
                             }`}
                         >
@@ -340,7 +357,7 @@ export default function AppShell({
                           >
                             <i className="fi fi-rr-trash text-xs" />
                           </button>
-                        </div>
+                        </SwipeableRow>
                       );
                     })
                   )}
