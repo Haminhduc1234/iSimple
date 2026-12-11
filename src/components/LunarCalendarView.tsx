@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { convertSolar2Lunar, getLunarDateInfo, getWeekdayNameVi } from "@/lib/lunar";
 import { formatVND, toISODateString } from "@/lib/format";
 import { CalendarEvent, WorkLog } from "@/types";
@@ -64,6 +64,8 @@ export default function LunarCalendarView({
 
   // Popup & Input Lương cơ bản (chỉ nhập để xem nhanh, mặc định ẩn dạng ***, không lưu DB)
   const [showSalaryModal, setShowSalaryModal] = useState(false);
+  const otScrollRef = useRef<HTMLDivElement | null>(null);
+  const todayOtBarRef = useRef<HTMLButtonElement | null>(null);
   const [showSalary, setShowSalary] = useState(false);
   const [salaryInput, setSalaryInput] = useState("");
   const baseSalary = useMemo(
@@ -186,6 +188,26 @@ export default function LunarCalendarView({
       maxHours,
     };
   }, [workLogs, workLogsMap, monthPrefix, daysInViewMonth, baseSalary]);
+
+  // Tự động cuộn biểu đồ OT đến cột ngày hôm nay khi đang xem tháng hiện tại
+  useEffect(() => {
+    if (loadingWorkLogs) return;
+    const container = otScrollRef.current;
+    const target = todayOtBarRef.current;
+    if (!container) return;
+    if (!target) {
+      container.scrollTo({ left: 0 });
+      return;
+    }
+    const containerRect = container.getBoundingClientRect();
+    const targetRect = target.getBoundingClientRect();
+    const targetLeft =
+      container.scrollLeft +
+      (targetRect.left - containerRect.left) -
+      container.clientWidth / 2 +
+      targetRect.width / 2;
+    container.scrollTo({ left: Math.max(0, targetLeft), behavior: "smooth" });
+  }, [loadingWorkLogs, viewYear, viewMonth, todayISO]);
 
   const handlePrevMonth = () => {
     if (viewMonth === 0) {
@@ -502,12 +524,13 @@ export default function LunarCalendarView({
             </span>
           </div>
 
-          <div className="overflow-x-auto pb-2 -mx-1 px-1">
+          <div ref={otScrollRef} className="overflow-x-auto pb-2 -mx-1 px-1">
             {loadingWorkLogs ? (
               <LoadingState compact variant="chart" label="Đang tải dữ liệu OT..." />
             ) : (
               <div className="flex items-end gap-2 min-w-max pt-4">
                 {otStats.allMonthDays.map((item) => {
+                  const isToday = item.date === todayISO;
                   const heightPct =
                     item.rawHours <= 0
                       ? 0
@@ -516,6 +539,8 @@ export default function LunarCalendarView({
                   return (
                     <button
                       key={item.date}
+                      ref={isToday ? todayOtBarRef : undefined}
+                      aria-current={isToday ? "date" : undefined}
                       type="button"
                       onClick={() => handleSelectDay(new Date(viewYear, viewMonth, item.day))}
                       title={
@@ -523,7 +548,10 @@ export default function LunarCalendarView({
                           ? `Ngày ${item.day}/${viewMonth + 1}: ${item.rawHours}h OT`
                           : `Ngày ${item.day}/${viewMonth + 1}${item.isDayOff ? " (Nghỉ)" : ""}`
                       }
-                      className="w-8 sm:w-9 flex flex-col items-center group shrink-0"
+                      className={`w-8 sm:w-9 flex flex-col items-center group shrink-0 rounded-xl py-1 transition-colors ${isToday
+                        ? "bg-emerald-50/90 ring-1 ring-emerald-400/70"
+                        : ""
+                        }`}
                     >
                       {/* Nhãn giờ OT phía trên cột */}
                       <span className="text-[10px] font-bold text-slate-700 h-4 flex items-center justify-center whitespace-nowrap">
@@ -548,11 +576,13 @@ export default function LunarCalendarView({
 
                       {/* Nhãn ngày */}
                       <span
-                        className={`mt-1.5 text-[11px] font-semibold ${item.isDayOff
-                          ? "text-amber-700 font-bold"
-                          : item.rawHours > 0
-                            ? "text-emerald-700 font-bold"
-                            : "text-slate-400"
+                        className={`mt-1.5 text-[11px] font-semibold ${isToday
+                          ? `px-1.5 py-0.5 rounded-md text-white font-bold ${item.isDayOff ? "bg-amber-500" : "bg-emerald-600"}`
+                          : item.isDayOff
+                            ? "text-amber-700 font-bold"
+                            : item.rawHours > 0
+                              ? "text-emerald-700 font-bold"
+                              : "text-slate-400"
                           }`}
                       >
                         {String(item.day).padStart(2, "0")}
@@ -644,14 +674,9 @@ export default function LunarCalendarView({
               {getWeekdayNameVi(selectedDate)}
             </p>
             <h4 className="text-lg font-bold text-slate-900 mt-0.5">
-              Dương: {String(selectedDate.getDate()).padStart(2, "0")}/
+              {String(selectedDate.getDate()).padStart(2, "0")}/
               {String(selectedDate.getMonth() + 1).padStart(2, "0")}/{selectedDate.getFullYear()}
             </h4>
-            <p className="text-sm font-semibold text-lunar-600 mt-0.5">
-              Âm: {String(selectedLunar.lunarDay).padStart(2, "0")}/
-              {String(selectedLunar.lunarMonth).padStart(2, "0")}/{selectedLunar.lunarYear}
-              {selectedLunar.isLeap ? " (Nhuận)" : ""}
-            </p>
           </div>
         }
         headerActions={
@@ -666,7 +691,6 @@ export default function LunarCalendarView({
               }`}
           >
             <i className="fi fi-rr-umbrella-beach text-sm" />
-            <span>Ngày nghỉ</span>
           </button>
         }
       >
@@ -709,7 +733,7 @@ export default function LunarCalendarView({
           </div>
 
           <div className="flex flex-wrap gap-1.5">
-            {["0.5", "1", "1.5", "2", "2.5", "3"].map((h) => {
+            {["1", "1.5", "2", "2.5", "3"].map((h) => {
               const active = modalOtHours === h;
               return (
                 <button

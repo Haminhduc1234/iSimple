@@ -2,6 +2,8 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { formatVND, toISODateString } from "@/lib/format";
+import { ParsedVoiceTransaction } from "@/lib/voiceParser";
+import { useVoiceTransaction } from "@/hooks/useVoiceTransaction";
 import { Transaction, TransactionType } from "@/types";
 import ActionMenu from "@/components/ActionMenu";
 import ConfirmModal from "@/components/ConfirmModal";
@@ -94,6 +96,100 @@ export default function ExpenseTrackerView({
   const [date, setDate] = useState(todayISO);
   const [note, setNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [voiceFeedback, setVoiceFeedback] = useState<{
+    variant: "success" | "info" | "error";
+    text: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!voiceFeedback) return;
+    const timer = window.setTimeout(() => setVoiceFeedback(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [voiceFeedback]);
+
+  const handleVoiceParsed = async (parsed: ParsedVoiceTransaction) => {
+    const validCategories =
+      parsed.type === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+    const matchedCategory = validCategories.some((c) => c.name === parsed.category)
+      ? parsed.category
+      : "";
+
+    // Tự động lưu ngay nếu không ở chế độ sửa và đã nhận diện đủ Số tiền + Danh mục
+    if (!editingTxId && parsed.amount > 0 && matchedCategory) {
+      setSubmitting(true);
+      try {
+        await onAddTransaction({
+          type: parsed.type,
+          amount: parsed.amount,
+          category: matchedCategory,
+          date: parsed.date || todayISO,
+          note: parsed.note.trim(),
+        });
+        setType(parsed.type);
+        setCategory(matchedCategory);
+        setAmount("");
+        setNote("");
+        setDate(todayISO);
+        setVoiceFeedback({
+          variant: "success",
+          text: `Đã tự động lưu: ${parsed.type === "income" ? "Thu" : "Chi"} ${formatVND(
+            parsed.amount
+          )} • ${matchedCategory}${parsed.note ? ` (${parsed.note})` : ""}`,
+        });
+      } catch {
+        setType(parsed.type);
+        setCategory(matchedCategory);
+        setAmount(new Intl.NumberFormat("vi-VN").format(parsed.amount));
+        setDate(parsed.date || todayISO);
+        setNote(parsed.note);
+        setVoiceFeedback({
+          variant: "error",
+          text: "Không thể tự động lưu giao dịch. Vui lòng thử bấm Lưu lại.",
+        });
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
+    // Thiếu Số tiền hoặc Danh mục (hoặc đang sửa): điền sẵn vào form để kiểm tra
+    setType(parsed.type);
+    if (matchedCategory) {
+      setCategory(matchedCategory);
+    }
+    if (parsed.amount > 0) {
+      setAmount(new Intl.NumberFormat("vi-VN").format(parsed.amount));
+    }
+    if (parsed.date) {
+      setDate(parsed.date);
+    }
+    if (parsed.note) {
+      setNote(parsed.note);
+    }
+    setVoiceFeedback({
+      variant: "info",
+      text:
+        parsed.amount <= 0
+          ? "Chưa nghe rõ số tiền. Đã điền nội dung, bạn nhập thêm số tiền rồi bấm Lưu nhé."
+          : "Chưa xác định được danh mục. Bạn chọn danh mục rồi bấm Lưu nhé.",
+    });
+  };
+
+  const {
+    status: voiceStatus,
+    mode: voiceMode,
+    liveTranscript,
+    error: voiceError,
+    startListening,
+    stopListening,
+    cancelListening,
+    clearError: clearVoiceError,
+  } = useVoiceTransaction({
+    todayISO,
+    onResult: (parsed) => {
+      void handleVoiceParsed(parsed);
+    },
+  });
 
   const handleTypeChange = (nextType: TransactionType) => {
     setType(nextType);
@@ -109,29 +205,62 @@ export default function ExpenseTrackerView({
     setAmount(new Intl.NumberFormat("vi-VN").format(Number(digits)));
   };
 
-  const handleAppendZeros = (zeros: string) => {
-    const digits = amount.replace(/\D/g, "");
-    if (!digits || Number(digits) <= 0) return;
-    const nextDigits = `${digits}${zeros}`;
-    if (nextDigits.length > 12) return;
-    setAmount(new Intl.NumberFormat("vi-VN").format(Number(nextDigits)));
+  const [hiddenRecentNotes, setHiddenRecentNotes] = useState<Record<TransactionType, string[]>>({
+    expense: [],
+    income: [],
+  });
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem("isimple_hidden_recent_notes");
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as Partial<Record<TransactionType, unknown>>;
+      setHiddenRecentNotes({
+        expense: Array.isArray(parsed.expense)
+          ? parsed.expense.filter((x): x is string => typeof x === "string")
+          : [],
+        income: Array.isArray(parsed.income)
+          ? parsed.income.filter((x): x is string => typeof x === "string")
+          : [],
+      });
+    } catch {
+      // Ignore invalid localStorage data
+    }
+  }, []);
+
+  const handleHideRecentNote = (noteText: string) => {
+    const key = noteText.trim().toLowerCase();
+    if (!key) return;
+    setHiddenRecentNotes((prev) => {
+      if (prev[type].includes(key)) return prev;
+      const next = {
+        ...prev,
+        [type]: [...prev[type], key],
+      };
+      try {
+        window.localStorage.setItem("isimple_hidden_recent_notes", JSON.stringify(next));
+      } catch {
+        // Ignore storage quota errors
+      }
+      return next;
+    });
   };
 
-  const zeroPresets = ["0", "00", "000", "0000"];
-
   const recentNotes = useMemo(() => {
+    const hiddenSet = new Set(hiddenRecentNotes[type]);
     const seen = new Set<string>();
     const list: string[] = [];
     for (const tx of transactions) {
       if (tx.type !== type || !tx.note) continue;
       const trimmed = tx.note.trim();
-      if (!trimmed || seen.has(trimmed.toLowerCase())) continue;
-      seen.add(trimmed.toLowerCase());
+      const lower = trimmed.toLowerCase();
+      if (!trimmed || hiddenSet.has(lower) || seen.has(lower)) continue;
+      seen.add(lower);
       list.push(trimmed);
       if (list.length >= 5) break;
     }
     return list;
-  }, [transactions, type]);
+  }, [transactions, type, hiddenRecentNotes]);
 
   const numericAmount = Number(amount.replace(/\D/g, "")) || 0;
 
@@ -292,7 +421,7 @@ export default function ExpenseTrackerView({
         <div className="relative z-10 !mt-0 flex items-center justify-between gap-2">
           <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
             <i className={`fi ${editingTxId ? "fi-rr-edit" : "fi-rr-add"} text-brand-600`} />
-            <span>{editingTxId ? "Sửa giao dịch" : "Thêm giao dịch"}</span>
+            <span>{editingTxId ? "Sửa thu chi" : "Thêm thu chi"}</span>
           </h3>
           <div className="flex items-center gap-2">
             {editingTxId && (
@@ -302,6 +431,44 @@ export default function ExpenseTrackerView({
                 className="text-xs font-semibold text-slate-500 hover:text-slate-800"
               >
                 Hủy
+              </button>
+            )}
+            {voiceMode !== "unsupported" && (
+              <button
+                type="button"
+                disabled={submitting || voiceStatus === "processing"}
+                onClick={() => {
+                  setVoiceFeedback(null);
+                  clearVoiceError();
+                  if (voiceStatus === "listening") {
+                    stopListening();
+                  } else {
+                    void startListening();
+                  }
+                }}
+                title={
+                  voiceStatus === "listening"
+                    ? "Dừng nghe và phân tích"
+                    : "Nhập nhanh bằng giọng nói"
+                }
+                aria-label={
+                  voiceStatus === "listening"
+                    ? "Dừng nghe và phân tích"
+                    : "Nhập nhanh bằng giọng nói"
+                }
+                className={`relative w-10 h-10 rounded-2xl active:scale-95 text-white ring-2 ring-white/80 flex items-center justify-center transition-all disabled:opacity-50 ${voiceStatus === "listening"
+                  ? "bg-rose-600 hover:bg-rose-700 animate-pulse shadow-[0_6px_16px_-4px_rgba(225,29,72,0.5)]"
+                  : "bg-gradient-to-tr from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 shadow-[0_6px_16px_-4px_rgba(16,185,129,0.45)]"
+                  }`}
+              >
+                <i
+                  className={`fi ${voiceStatus === "processing"
+                    ? "fi-rr-spinner animate-spin"
+                    : voiceStatus === "listening"
+                      ? "fi-sr-stop"
+                      : "fi-rr-microphone"
+                    } text-base leading-none`}
+                />
               </button>
             )}
             <button
@@ -316,14 +483,81 @@ export default function ExpenseTrackerView({
           </div>
         </div>
 
+        {(voiceStatus !== "idle" || voiceError || voiceFeedback) && (
+          <div className="relative z-10">
+            {voiceStatus === "listening" && (
+              <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-bold text-rose-700 flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping shrink-0" />
+                    <span>Đang nghe... (VD: &ldquo;Ăn phở 45k&rdquo;, &ldquo;Nhận lương 15 triệu&rdquo;)</span>
+                  </p>
+                  {liveTranscript && (
+                    <p className="text-xs text-slate-700 mt-1 italic truncate">
+                      &ldquo;{liveTranscript}&rdquo;
+                    </p>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={stopListening}
+                    className="px-2.5 py-1 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold"
+                  >
+                    Xong
+                  </button>
+                  <button
+                    type="button"
+                    onClick={cancelListening}
+                    className="px-2 py-1 rounded-xl bg-white border border-rose-200 text-rose-700 text-xs font-semibold hover:bg-rose-100"
+                  >
+                    Hủy
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {voiceStatus === "processing" && (
+              <div className="p-3 rounded-2xl bg-brand-50 border border-brand-200 text-xs font-semibold text-brand-700 flex items-center gap-2">
+                <i className="fi fi-rr-spinner animate-spin" />
+                <span>Đang phân tích giọng nói...</span>
+              </div>
+            )}
+
+            {voiceStatus === "idle" && (voiceError || voiceFeedback) && (
+              <div
+                className={`p-3 rounded-2xl border text-xs font-semibold flex items-center justify-between gap-2 ${voiceError || voiceFeedback?.variant === "error"
+                  ? "bg-rose-50 border-rose-200 text-rose-700"
+                  : voiceFeedback?.variant === "success"
+                    ? "bg-emerald-50 border-emerald-200 text-emerald-700"
+                    : "bg-amber-50 border-amber-200 text-amber-800"
+                  }`}
+              >
+                <span>{voiceError || voiceFeedback?.text}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearVoiceError();
+                    setVoiceFeedback(null);
+                  }}
+                  aria-label="Đóng thông báo"
+                  className="shrink-0 opacity-70 hover:opacity-100"
+                >
+                  <i className="fi fi-rr-cross-small text-sm leading-none" />
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Toggle Thu / Chi to rõ */}
         <div className="grid grid-cols-2 gap-2 p-1.5 bg-slate-100 rounded-2xl">
           <button
             type="button"
             onClick={() => handleTypeChange("expense")}
             className={`min-h-[46px] rounded-xl text-sm font-bold transition-all ${type === "expense"
-                ? "bg-rose-600 text-white shadow-sm"
-                : "text-slate-600 hover:text-slate-900"
+              ? "bg-rose-600 text-white shadow-sm"
+              : "text-slate-600 hover:text-slate-900"
               }`}
           >
             Chi
@@ -332,8 +566,8 @@ export default function ExpenseTrackerView({
             type="button"
             onClick={() => handleTypeChange("income")}
             className={`min-h-[46px] rounded-xl text-sm font-bold transition-all ${type === "income"
-                ? "bg-emerald-600 text-white shadow-sm"
-                : "text-slate-600 hover:text-slate-900"
+              ? "bg-emerald-600 text-white shadow-sm"
+              : "text-slate-600 hover:text-slate-900"
               }`}
           >
             Thu
@@ -367,19 +601,6 @@ export default function ExpenseTrackerView({
               VNĐ
             </span>
           </div>
-          <div className="flex flex-wrap gap-1.5 mt-2">
-            {zeroPresets.map((zeros) => (
-              <button
-                key={zeros}
-                type="button"
-                disabled={numericAmount <= 0}
-                onClick={() => handleAppendZeros(zeros)}
-                className="px-3 py-1 rounded-xl bg-white hover:bg-brand-50 active:scale-95 border border-slate-200 hover:border-brand-200 text-xs font-bold text-slate-600 hover:text-brand-700 disabled:opacity-45 disabled:pointer-events-none transition-all"
-              >
-                +{zeros}
-              </button>
-            ))}
-          </div>
         </div>
 
         <div>
@@ -392,12 +613,12 @@ export default function ExpenseTrackerView({
                   key={cat.name}
                   type="button"
                   onClick={() => setCategory(cat.name)}
-                  className={`shrink-0 min-h-[44px] px-3.5 py-2 rounded-2xl border text-xs sm:text-sm flex items-center justify-center gap-2 whitespace-nowrap transition-all active:scale-95 ${selected
-                      ? "border-brand-600 bg-brand-50 text-brand-700 font-bold shadow-xs"
-                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                  className={`shrink-0 min-h-[34px] px-3 py-1.5 rounded-xl border text-xs sm:text-sm flex items-center justify-center gap-1.5 whitespace-nowrap transition-all active:scale-95 ${selected
+                    ? "border-brand-600 bg-brand-50 text-brand-700 font-bold shadow-xs"
+                    : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
                     }`}
                 >
-                  <i className={`fi ${cat.icon} text-base`} />
+                  <i className={`fi ${cat.icon} text-sm`} />
                   <span>{cat.name}</span>
                 </button>
               );
@@ -414,8 +635,8 @@ export default function ExpenseTrackerView({
                   type="button"
                   onClick={() => setDate(todayISO)}
                   className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold transition-colors ${date === todayISO
-                      ? "bg-brand-100 text-brand-700"
-                      : "bg-slate-100 text-slate-500 hover:bg-slate-200"
+                    ? "bg-brand-100 text-brand-700"
+                    : "bg-slate-100 text-slate-500 hover:bg-slate-200"
                     }`}
                 >
                   Hôm nay
@@ -424,8 +645,8 @@ export default function ExpenseTrackerView({
                   type="button"
                   onClick={() => setDate(yesterdayISO)}
                   className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold transition-colors ${date === yesterdayISO
-                      ? "bg-brand-100 text-brand-700"
-                      : "bg-slate-100 text-slate-500 hover:bg-slate-200"
+                    ? "bg-brand-100 text-brand-700"
+                    : "bg-slate-100 text-slate-500 hover:bg-slate-200"
                     }`}
                 >
                   Hôm qua
@@ -454,19 +675,38 @@ export default function ExpenseTrackerView({
         {recentNotes.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-[11px] font-semibold text-slate-400 mr-0.5">Gần đây:</span>
-            {recentNotes.map((item) => (
-              <button
-                key={item}
-                type="button"
-                onClick={() => setNote(item)}
-                className={`px-2.5 py-1 rounded-xl border text-xs transition-all active:scale-95 ${note.trim() === item
+            {recentNotes.map((item) => {
+              const active = note.trim() === item;
+              return (
+                <div
+                  key={item}
+                  className={`inline-flex items-center rounded-xl border text-xs transition-all ${active
                     ? "border-brand-300 bg-brand-50 text-brand-700 font-semibold"
                     : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                  }`}
-              >
-                {item}
-              </button>
-            ))}
+                    }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setNote(item)}
+                    className="pl-2.5 pr-1.5 py-1 active:scale-95"
+                  >
+                    {item}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleHideRecentNote(item)}
+                    aria-label={`Xóa gợi ý ${item}`}
+                    title="Xóa gợi ý"
+                    className={`pr-2 pl-0.5 py-1 transition-colors ${active
+                      ? "text-brand-400 hover:text-rose-600"
+                      : "text-slate-400 hover:text-rose-600"
+                      }`}
+                  >
+                    <i className="fi fi-rr-cross-small text-xs leading-none" />
+                  </button>
+                </div>
+              );
+            })}
           </div>
         )}
 
@@ -522,11 +762,10 @@ export default function ExpenseTrackerView({
               onClick={() => setShowFilter(true)}
               title="Lọc"
               aria-label="Lọc"
-              className={`h-9 px-2.5 sm:px-3 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-95 ${
-                showFilter || hasActiveFilter
+              className={`h-9 px-2.5 sm:px-3 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-95 ${showFilter || hasActiveFilter
                   ? "bg-brand-50 border-brand-200 text-brand-700"
                   : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
-              }`}
+                }`}
             >
               <i className="fi fi-rr-filter text-xs" />
               <span>Lọc</span>
@@ -571,11 +810,10 @@ export default function ExpenseTrackerView({
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <div
-                          className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                            tx.type === "income"
+                          className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center shrink-0 ${tx.type === "income"
                               ? "bg-emerald-100 text-emerald-700"
                               : "bg-rose-100 text-rose-700"
-                          }`}
+                            }`}
                         >
                           <i className={`fi ${getCategoryIcon(tx.category, tx.type)} text-xs sm:text-sm`} />
                         </div>
@@ -597,9 +835,8 @@ export default function ExpenseTrackerView({
 
                       <div className="flex items-center gap-1 shrink-0">
                         <span
-                          className={`text-xs sm:text-sm font-bold ${
-                            tx.type === "income" ? "text-emerald-600" : "text-rose-600"
-                          }`}
+                          className={`text-xs sm:text-sm font-bold ${tx.type === "income" ? "text-emerald-600" : "text-rose-600"
+                            }`}
                         >
                           {tx.type === "income" ? "+" : "-"}
                           {formatVND(tx.amount)}
@@ -745,8 +982,8 @@ export default function ExpenseTrackerView({
             <div className="flex items-center gap-3 min-w-0">
               <div
                 className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${activeDetailTx.type === "income"
-                    ? "bg-emerald-100 text-emerald-700"
-                    : "bg-rose-100 text-rose-700"
+                  ? "bg-emerald-100 text-emerald-700"
+                  : "bg-rose-100 text-rose-700"
                   }`}
               >
                 <i
@@ -756,8 +993,8 @@ export default function ExpenseTrackerView({
               <div className="min-w-0">
                 <span
                   className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold ${activeDetailTx.type === "income"
-                      ? "bg-emerald-100 text-emerald-700"
-                      : "bg-rose-100 text-rose-700"
+                    ? "bg-emerald-100 text-emerald-700"
+                    : "bg-rose-100 text-rose-700"
                     }`}
                 >
                   {activeDetailTx.type === "income" ? "Khoản Thu" : "Khoản Chi"}

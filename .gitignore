@@ -22,9 +22,8 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
-# Local env files (chỉ giữ lại .env.example)
+# Local env files
 .env*
-!.env.example
 
 # Firebase & Service Account Keys (tuyệt đối không push key bí mật lên GitHub)
 .firebase/

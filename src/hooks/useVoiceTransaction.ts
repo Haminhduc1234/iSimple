@@ -1,0 +1,361 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  ParsedVoiceTransaction,
+  parseVietnameseTransactionText,
+} from "@/lib/voiceParser";
+
+interface SpeechRecognitionAlternativeLike {
+  transcript: string;
+}
+
+interface SpeechRecognitionResultLike {
+  isFinal: boolean;
+  0: SpeechRecognitionAlternativeLike;
+}
+
+interface SpeechRecognitionEventLike {
+  resultIndex: number;
+  results: ArrayLike<SpeechRecognitionResultLike>;
+}
+
+interface SpeechRecognitionErrorEventLike {
+  error: string;
+}
+
+interface SpeechRecognitionLike {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  maxAlternatives: number;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: ((event: SpeechRecognitionErrorEventLike) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+  abort: () => void;
+}
+
+type SpeechRecognitionConstructor = new () => SpeechRecognitionLike;
+
+function getSpeechRecognitionCtor(): SpeechRecognitionConstructor | null {
+  if (typeof window === "undefined") return null;
+  const win = window as unknown as {
+    SpeechRecognition?: SpeechRecognitionConstructor;
+    webkitSpeechRecognition?: SpeechRecognitionConstructor;
+  };
+  return win.SpeechRecognition || win.webkitSpeechRecognition || null;
+}
+
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const result = typeof reader.result === "string" ? reader.result : "";
+      const commaIdx = result.indexOf(",");
+      resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result);
+    };
+    reader.onerror = () => reject(new Error("Không đọc được dữ liệu âm thanh."));
+    reader.readAsDataURL(blob);
+  });
+}
+
+export type VoiceStatus = "idle" | "listening" | "processing";
+export type VoiceMode = "speech" | "audio" | "unsupported";
+
+interface UseVoiceTransactionOptions {
+  todayISO: string;
+  onResult: (parsed: ParsedVoiceTransaction, source: "gemini" | "fallback") => void;
+}
+
+export function useVoiceTransaction({
+  todayISO,
+  onResult,
+}: UseVoiceTransactionOptions) {
+  const [status, setStatus] = useState<VoiceStatus>("idle");
+  const [liveTranscript, setLiveTranscript] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [mode, setMode] = useState<VoiceMode>("unsupported");
+
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const transcriptRef = useRef("");
+  const cancelledRef = useRef(false);
+  const onResultRef = useRef(onResult);
+  const todayISORef = useRef(todayISO);
+
+  onResultRef.current = onResult;
+  todayISORef.current = todayISO;
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (getSpeechRecognitionCtor()) {
+      setMode("speech");
+    } else if (
+      typeof navigator !== "undefined" &&
+      Boolean(navigator.mediaDevices?.getUserMedia) &&
+      typeof MediaRecorder !== "undefined"
+    ) {
+      setMode("audio");
+    } else {
+      setMode("unsupported");
+    }
+  }, []);
+
+  const stopMediaStream = useCallback(() => {
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((t) => t.stop());
+      mediaStreamRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      cancelledRef.current = true;
+      try {
+        recognitionRef.current?.abort();
+      } catch {
+        // Ignore cleanup errors
+      }
+      try {
+        if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+          mediaRecorderRef.current.stop();
+        }
+      } catch {
+        // Ignore cleanup errors
+      }
+      stopMediaStream();
+    };
+  }, [stopMediaStream]);
+
+  const parseTranscriptWithServer = useCallback(async (text: string) => {
+    const trimmed = text.trim();
+    if (!trimmed) {
+      setStatus("idle");
+      setError("Chưa nghe rõ nội dung. Vui lòng thử lại.");
+      return;
+    }
+    setStatus("processing");
+    try {
+      const res = await fetch("/api/transactions/parse-voice", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: trimmed, todayISO: todayISORef.current }),
+      });
+      const json = (await res.json()) as {
+        ok?: boolean;
+        source?: "gemini" | "fallback";
+        data?: ParsedVoiceTransaction;
+        error?: string;
+      };
+      if (res.ok && json.ok && json.data) {
+        onResultRef.current(json.data, json.source || "fallback");
+      } else {
+        const fallback = parseVietnameseTransactionText(trimmed, todayISORef.current);
+        onResultRef.current(fallback, "fallback");
+      }
+    } catch {
+      const fallback = parseVietnameseTransactionText(trimmed, todayISORef.current);
+      onResultRef.current(fallback, "fallback");
+    } finally {
+      setStatus("idle");
+    }
+  }, []);
+
+  const parseAudioWithServer = useCallback(async (blob: Blob, mimeType: string) => {
+    setStatus("processing");
+    try {
+      const audioBase64 = await blobToBase64(blob);
+      const res = await fetch("/api/transactions/parse-voice", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          audioBase64,
+          mimeType,
+          todayISO: todayISORef.current,
+        }),
+      });
+      const json = (await res.json()) as {
+        ok?: boolean;
+        source?: "gemini" | "fallback";
+        data?: ParsedVoiceTransaction;
+        error?: string;
+      };
+      if (!res.ok || !json.ok || !json.data) {
+        setError(json.error || "Không thể nhận diện đoạn ghi âm.");
+        return;
+      }
+      onResultRef.current(json.data, json.source || "gemini");
+    } catch {
+      setError("Lỗi kết nối khi phân tích giọng nói.");
+    } finally {
+      setStatus("idle");
+    }
+  }, []);
+
+  const startListening = useCallback(async () => {
+    if (status !== "idle") return;
+    setError(null);
+    setLiveTranscript("");
+    transcriptRef.current = "";
+    cancelledRef.current = false;
+
+    const SpeechCtor = getSpeechRecognitionCtor();
+    if (SpeechCtor) {
+      try {
+        const recognition = new SpeechCtor();
+        recognition.lang = "vi-VN";
+        recognition.interimResults = true;
+        recognition.continuous = false;
+        recognition.maxAlternatives = 1;
+
+        recognition.onresult = (event) => {
+          let combined = "";
+          for (let i = 0; i < event.results.length; i++) {
+            combined += event.results[i][0]?.transcript || "";
+          }
+          transcriptRef.current = combined.trim();
+          setLiveTranscript(transcriptRef.current);
+        };
+
+        recognition.onerror = (event) => {
+          if (cancelledRef.current) return;
+          if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+            setError("Vui lòng cấp quyền Micro cho trình duyệt.");
+          } else if (event.error === "no-speech") {
+            setError("Không nghe thấy giọng nói. Hãy thử lại.");
+          } else if (event.error !== "aborted") {
+            setError("Không thể nhận diện giọng nói trên trình duyệt.");
+          }
+          setStatus("idle");
+        };
+
+        recognition.onend = () => {
+          recognitionRef.current = null;
+          if (cancelledRef.current) {
+            setStatus("idle");
+            return;
+          }
+          const finalText = transcriptRef.current.trim();
+          if (finalText) {
+            void parseTranscriptWithServer(finalText);
+          } else {
+            setStatus("idle");
+          }
+        };
+
+        recognitionRef.current = recognition;
+        setStatus("listening");
+        recognition.start();
+        return;
+      } catch {
+        setError("Không khởi động được Micro.");
+        setStatus("idle");
+        return;
+      }
+    }
+
+    // Fallback MediaRecorder (cho iOS Safari / trình duyệt không có Web Speech API)
+    if (navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== "undefined") {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        mediaStreamRef.current = stream;
+        audioChunksRef.current = [];
+
+        const preferredMime = MediaRecorder.isTypeSupported("audio/webm")
+          ? "audio/webm"
+          : MediaRecorder.isTypeSupported("audio/mp4")
+            ? "audio/mp4"
+            : "";
+
+        const recorder = preferredMime
+          ? new MediaRecorder(stream, { mimeType: preferredMime })
+          : new MediaRecorder(stream);
+
+        recorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) {
+            audioChunksRef.current.push(e.data);
+          }
+        };
+
+        recorder.onstop = () => {
+          const mimeType = recorder.mimeType || preferredMime || "audio/webm";
+          const blob = new Blob(audioChunksRef.current, { type: mimeType });
+          audioChunksRef.current = [];
+          mediaRecorderRef.current = null;
+          stopMediaStream();
+
+          if (cancelledRef.current) {
+            setStatus("idle");
+            return;
+          }
+          if (blob.size < 256) {
+            setError("Đoạn ghi âm quá ngắn. Vui lòng thử lại.");
+            setStatus("idle");
+            return;
+          }
+          void parseAudioWithServer(blob, mimeType);
+        };
+
+        mediaRecorderRef.current = recorder;
+        setStatus("listening");
+        recorder.start();
+      } catch {
+        stopMediaStream();
+        setError("Vui lòng cấp quyền Micro để ghi âm.");
+        setStatus("idle");
+      }
+      return;
+    }
+
+    setError("Trình duyệt này chưa hỗ trợ nhập bằng giọng nói.");
+  }, [parseAudioWithServer, parseTranscriptWithServer, status, stopMediaStream]);
+
+  const stopListening = useCallback(() => {
+    if (status !== "listening") return;
+    if (recognitionRef.current) {
+      recognitionRef.current.stop();
+    } else if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+      mediaRecorderRef.current.stop();
+    }
+  }, [status]);
+
+  const cancelListening = useCallback(() => {
+    cancelledRef.current = true;
+    setLiveTranscript("");
+    setError(null);
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.abort();
+      } catch {
+        // Ignore
+      }
+      recognitionRef.current = null;
+    }
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+      try {
+        mediaRecorderRef.current.stop();
+      } catch {
+        // Ignore
+      }
+    }
+    stopMediaStream();
+    setStatus("idle");
+  }, [stopMediaStream]);
+
+  const clearError = useCallback(() => setError(null), []);
+
+  return {
+    status,
+    mode,
+    liveTranscript,
+    error,
+    startListening,
+    stopListening,
+    cancelListening,
+    clearError,
+  };
+}

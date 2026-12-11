@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { convertSolar2Lunar, getWeekdayNameVi } from "@/lib/lunar";
 import { calculateSavingsInterest, formatVND, toISODateString } from "@/lib/format";
@@ -37,6 +37,8 @@ export default function DashboardView({
   const todayISO = toISODateString(today);
   const [txChartFilter, setTxChartFilter] = useState<"both" | "income" | "expense">("both");
   const [showTotalInterest, setShowTotalInterest] = useState(false);
+  const otScrollRef = useRef<HTMLDivElement | null>(null);
+  const todayOtBarRef = useRef<HTMLDivElement | null>(null);
   const [visibleTxFields, setVisibleTxFields] = useState<
     Record<"income" | "expense" | "balance", boolean>
   >({
@@ -148,6 +150,22 @@ export default function DashboardView({
     const maxHours = Math.max(2, ...days.map((d) => d.effectiveHours));
     return { days, totalEffectiveOt, maxHours, monthNumber: month + 1 };
   }, [workLogs, todayISO]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Tự động cuộn biểu đồ OT đến cột ngày hôm nay
+  useEffect(() => {
+    if (loadingWorkLogs) return;
+    const container = otScrollRef.current;
+    const target = todayOtBarRef.current;
+    if (!container || !target) return;
+    const containerRect = container.getBoundingClientRect();
+    const targetRect = target.getBoundingClientRect();
+    const targetLeft =
+      container.scrollLeft +
+      (targetRect.left - containerRect.left) -
+      container.clientWidth / 2 +
+      targetRect.width / 2;
+    container.scrollTo({ left: Math.max(0, targetLeft), behavior: "smooth" });
+  }, [loadingWorkLogs, todayISO, otChart.days.length]);
 
   // Tính tọa độ SVG cho biểu đồ đường theo tháng (viewBox 560 x 175)
   const svgWidth = 560;
@@ -619,12 +637,13 @@ export default function DashboardView({
           </div>
         </div>
 
-        <div className="relative z-10 overflow-x-auto pb-1 -mx-1 px-1">
+        <div ref={otScrollRef} className="relative z-10 overflow-x-auto pb-1 -mx-1 px-1">
           {loadingWorkLogs ? (
             <LoadingState compact variant="chart" label="Đang tải dữ liệu OT..." />
           ) : (
             <div className="flex items-end gap-2 min-w-max pt-3">
               {otChart.days.map((item) => {
+                const isToday = item.date === todayISO;
                 const heightPct =
                   item.rawHours <= 0
                     ? 0
@@ -632,12 +651,17 @@ export default function DashboardView({
                 return (
                   <div
                     key={item.date}
+                    ref={isToday ? todayOtBarRef : undefined}
+                    aria-current={isToday ? "date" : undefined}
                     title={
                       item.rawHours > 0
                         ? `Ngày ${item.day}/${otChart.monthNumber}: ${item.rawHours}h OT`
                         : `Ngày ${item.day}/${otChart.monthNumber}${item.isDayOff ? " (Nghỉ)" : ""}`
                     }
-                    className="w-8 sm:w-9 flex flex-col items-center shrink-0"
+                    className={`w-8 sm:w-9 flex flex-col items-center shrink-0 rounded-xl py-1 transition-colors ${isToday
+                      ? "bg-emerald-50/90 ring-1 ring-emerald-400/70"
+                      : ""
+                      }`}
                   >
                     <span className="text-[10px] font-bold text-slate-700 h-4 flex items-center justify-center whitespace-nowrap">
                       {item.rawHours > 0 ? `${item.rawHours}h` : ""}
@@ -657,11 +681,13 @@ export default function DashboardView({
                       )}
                     </div>
                     <span
-                      className={`mt-1 text-[11px] font-semibold ${item.isDayOff
-                        ? "text-amber-700 font-bold"
-                        : item.rawHours > 0
-                          ? "text-emerald-700 font-bold"
-                          : "text-slate-400"
+                      className={`mt-1 text-[11px] font-semibold ${isToday
+                        ? `px-1.5 py-0.5 rounded-md text-white font-bold ${item.isDayOff ? "bg-amber-500" : "bg-emerald-600"}`
+                        : item.isDayOff
+                          ? "text-amber-700 font-bold"
+                          : item.rawHours > 0
+                            ? "text-emerald-700 font-bold"
+                            : "text-slate-400"
                         }`}
                     >
                       {String(item.day).padStart(2, "0")}
