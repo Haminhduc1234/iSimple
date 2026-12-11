@@ -34,7 +34,7 @@
 
   /* Input, Textarea đồng bộ, to rõ, hiện đại */
   .app-input {
-    @apply block w-full min-w-0 max-w-full box-border min-h-[48px] px-4 py-3 rounded-2xl border border-slate-200 bg-slate-50/70 text-base text-slate-900 placeholder:text-slate-400 shadow-sm hover:border-slate-300 hover:bg-white focus:bg-white focus:outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-500/15 transition-all disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed;
+    @apply block w-full min-w-0 max-w-full box-border min-h-[44px] sm:min-h-[48px] px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-2xl border border-slate-200 bg-slate-50/70 text-base text-slate-900 placeholder:text-slate-400 shadow-sm hover:border-slate-300 hover:bg-white focus:bg-white focus:outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-500/15 transition-all disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed;
   }
 
   /* Selectbox đồng bộ với mũi tên custom sắc nét trên mọi trình duyệt */
@@ -47,11 +47,11 @@
 
   /* Nút bấm chính to, dễ chạm */
   .app-btn-primary {
-    @apply w-full min-h-[48px] px-5 py-3 rounded-2xl bg-brand-600 hover:bg-brand-700 active:scale-[0.98] text-white font-semibold text-base shadow-sm flex items-center justify-center gap-2 transition-all disabled:opacity-60;
+    @apply w-full min-h-[44px] sm:min-h-[48px] px-4 py-2.5 sm:px-5 sm:py-3 rounded-2xl bg-brand-600 hover:bg-brand-700 active:scale-[0.98] text-white font-semibold text-base shadow-sm flex items-center justify-center gap-2 transition-all disabled:opacity-60;
   }
 
   .app-btn-secondary {
-    @apply min-h-[48px] px-4 py-3 rounded-2xl bg-white border border-slate-300 hover:bg-slate-50 active:scale-[0.98] text-slate-800 font-semibold text-sm sm:text-base flex items-center justify-center gap-2 transition-all;
+    @apply min-h-[44px] sm:min-h-[48px] px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-2xl bg-white border border-slate-300 hover:bg-slate-50 active:scale-[0.98] text-slate-800 font-semibold text-sm sm:text-base flex items-center justify-center gap-2 transition-all;
   }
 }
 
@@ -77,13 +77,12 @@
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: none;
   }
 }
 
 .animate-screen {
-  animation: screen-enter 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
-  will-change: opacity, transform;
+  animation: screen-enter 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {

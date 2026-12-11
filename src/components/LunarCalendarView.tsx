@@ -7,6 +7,7 @@ import { CalendarEvent, WorkLog } from "@/types";
 import ActionMenu from "@/components/ActionMenu";
 import ConfirmModal from "@/components/ConfirmModal";
 import LoadingState from "@/components/LoadingState";
+import Modal from "@/components/Modal";
 
 interface LunarCalendarViewProps {
   events: CalendarEvent[];
@@ -47,6 +48,7 @@ export default function LunarCalendarView({
   const [viewMonth, setViewMonth] = useState(today.getMonth()); // 0..11
   const [selectedDate, setSelectedDate] = useState<Date>(today);
   const [showEventModal, setShowEventModal] = useState(false);
+  const [showEventFormModal, setShowEventFormModal] = useState(false);
 
   // Form thêm / sửa sự kiện trong popup
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
@@ -68,17 +70,6 @@ export default function LunarCalendarView({
     () => Number(salaryInput.replace(/\D/g, "")) || 0,
     [salaryInput]
   );
-
-  useEffect(() => {
-    const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setShowEventModal(false);
-        setShowSalaryModal(false);
-      }
-    };
-    document.addEventListener("keydown", handleEsc);
-    return () => document.removeEventListener("keydown", handleEsc);
-  }, []);
 
   const workLogsMap = useMemo(() => {
     const map: Record<string, WorkLog> = {};
@@ -249,6 +240,13 @@ export default function LunarCalendarView({
     }
   }, [openEventId, openEventDate, events, workLogsMap, onClearOpenEvent]);
 
+  const openCreateEventModal = () => {
+    setEditingEventId(null);
+    setEventTitle("");
+    setEventNote("");
+    setShowEventFormModal(true);
+  };
+
   const startEditEvent = (ev: CalendarEvent) => {
     const [y, m, d] = ev.date.split("-").map(Number);
     if (y && m && d) {
@@ -260,7 +258,7 @@ export default function LunarCalendarView({
     setEditingEventId(ev.id);
     setEventTitle(ev.title);
     setEventNote(ev.note || "");
-    setShowEventModal(true);
+    setShowEventFormModal(true);
   };
 
   const handleAddOrUpdateEvent = async (e: React.FormEvent) => {
@@ -283,6 +281,7 @@ export default function LunarCalendarView({
       }
       setEventTitle("");
       setEventNote("");
+      setShowEventFormModal(false);
     } finally {
       setSavingEvent(false);
     }
@@ -319,6 +318,7 @@ export default function LunarCalendarView({
         `Ngày ${selectedISO.split("-").reverse().join("/")}: ${hours}h OT`,
         "success"
       );
+      setShowEventModal(false);
     } finally {
       setSavingWorkLog(false);
     }
@@ -339,7 +339,7 @@ export default function LunarCalendarView({
   const modalEstimatedPay = modalEffectiveHours * otStats.hourlyRate * modalMultiplier;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3 sm:space-y-5">
       {/* Bảng lịch tháng */}
       <div className="relative overflow-hidden app-card bg-gradient-to-tr from-sky-50/45 via-white to-violet-50/45 p-4 sm:p-6">
         <div className="pointer-events-none absolute -left-12 -top-12 w-44 h-44 rounded-full bg-sky-400/10" />
@@ -369,9 +369,8 @@ export default function LunarCalendarView({
           {WEEKDAYS.map((day, idx) => (
             <div
               key={day}
-              className={`text-xs font-semibold py-1.5 ${
-                idx >= 5 ? "text-lunar-600" : "text-slate-500"
-              }`}
+              className={`text-xs font-semibold py-1.5 ${idx >= 5 ? "text-lunar-600" : "text-slate-500"
+                }`}
             >
               {day}
             </div>
@@ -397,22 +396,20 @@ export default function LunarCalendarView({
               <button
                 key={iso}
                 onClick={() => handleSelectDay(date)}
-                className={`relative min-h-[62px] sm:min-h-[82px] p-1 sm:p-2 rounded-2xl flex flex-col items-center justify-between border transition-all active:scale-95 ${
-                  isSelected
-                    ? "bg-brand-600 text-white border-brand-600 shadow-sm"
-                    : isToday
+                className={`relative min-h-[62px] sm:min-h-[82px] p-1 sm:p-2 rounded-2xl flex flex-col items-center justify-between border transition-all active:scale-95 ${isSelected
+                  ? "bg-brand-600 text-white border-brand-600 shadow-sm"
+                  : isToday
                     ? "bg-brand-50 text-brand-700 border-brand-300"
                     : log?.isDayOff && inCurrentMonth
-                    ? "bg-amber-50/80 hover:bg-amber-100/70 border-amber-200 text-slate-900"
-                    : inCurrentMonth
-                    ? "bg-white hover:bg-slate-50 border-slate-100 text-slate-900"
-                    : "bg-slate-50/50 border-transparent text-slate-300"
-                }`}
+                      ? "bg-amber-50/80 hover:bg-amber-100/70 border-amber-200 text-slate-900"
+                      : inCurrentMonth
+                        ? "bg-white hover:bg-slate-50 border-slate-100 text-slate-900"
+                        : "bg-slate-50/50 border-transparent text-slate-300"
+                  }`}
               >
                 <span
-                  className={`text-sm sm:text-base font-bold ${
-                    !isSelected && isSunday && inCurrentMonth ? "text-lunar-600" : ""
-                  }`}
+                  className={`text-sm sm:text-base font-bold ${!isSelected && isSunday && inCurrentMonth ? "text-lunar-600" : ""
+                    }`}
                 >
                   {date.getDate()}
                 </span>
@@ -422,20 +419,18 @@ export default function LunarCalendarView({
                   <div className="flex flex-wrap items-center justify-center gap-0.5">
                     {log.isDayOff && (
                       <span
-                        className={`text-[9px] px-1 rounded font-bold ${
-                          isSelected ? "bg-white/25 text-white" : "bg-amber-200/80 text-amber-900"
-                        }`}
+                        className={`text-[9px] px-1 rounded font-bold ${isSelected ? "bg-white/25 text-white" : "bg-amber-200/80 text-amber-900"
+                          }`}
                       >
                         Nghỉ
                       </span>
                     )}
                     {log.otHours > 0 && (
                       <span
-                        className={`text-[9px] px-1 rounded font-bold ${
-                          isSelected
-                            ? "bg-emerald-400/30 text-white"
-                            : "bg-emerald-100 text-emerald-700"
-                        }`}
+                        className={`text-[9px] px-1 rounded font-bold ${isSelected
+                          ? "bg-emerald-400/30 text-white"
+                          : "bg-emerald-100 text-emerald-700"
+                          }`}
                       >
                         +{log.otHours}h
                       </span>
@@ -444,24 +439,22 @@ export default function LunarCalendarView({
                 ) : null}
 
                 <span
-                  className={`text-[10px] sm:text-xs font-medium ${
-                    isSelected
-                      ? "text-white/90"
-                      : isLunarSpecial && inCurrentMonth
+                  className={`text-[10px] sm:text-xs font-medium ${isSelected
+                    ? "text-white/90"
+                    : isLunarSpecial && inCurrentMonth
                       ? "text-lunar-600 font-semibold"
                       : inCurrentMonth
-                      ? "text-slate-400"
-                      : "text-slate-300"
-                  }`}
+                        ? "text-slate-400"
+                        : "text-slate-300"
+                    }`}
                 >
                   {ld === 1 ? `${ld}/${lm}` : ld}
                 </span>
 
                 {hasEvent && (
                   <span
-                    className={`w-2 h-2 rounded-full absolute top-1.5 right-1.5 ${
-                      isSelected ? "bg-amber-300" : "bg-brand-500"
-                    }`}
+                    className={`w-2 h-2 rounded-full absolute top-1.5 right-1.5 ${isSelected ? "bg-amber-300" : "bg-brand-500"
+                      }`}
                   />
                 )}
               </button>
@@ -479,10 +472,10 @@ export default function LunarCalendarView({
           <div className="flex items-center gap-2">
             <h3 className="font-bold text-slate-900 text-sm sm:text-base flex items-center gap-2">
               <i className="fi fi-rr-clock text-emerald-600" />
-              <span>Biểu đồ OT (Tháng {viewMonth + 1})</span>
+              <span>OT (Tháng {viewMonth + 1})</span>
             </h3>
             <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[11px] font-bold">
-              Tổng: {otStats.totalEffectiveOtHours}h
+              {otStats.totalEffectiveOtHours}h
             </span>
           </div>
 
@@ -492,7 +485,7 @@ export default function LunarCalendarView({
             className="min-h-[40px] px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5 shadow-sm transition-all"
           >
             <i className="fi fi-rr-calculator text-xs sm:text-sm" />
-            <span>Tính lương OT</span>
+            <span>Tính toán OT</span>
           </button>
         </div>
 
@@ -513,71 +506,68 @@ export default function LunarCalendarView({
             {loadingWorkLogs ? (
               <LoadingState compact label="Đang tải dữ liệu OT..." />
             ) : (
-            <div className="flex items-end gap-2 min-w-max pt-4">
-              {otStats.allMonthDays.map((item) => {
-                const heightPct =
-                  item.rawHours <= 0
-                    ? 0
-                    : Math.max(14, Math.round((item.effectiveHours / otStats.maxHours) * 100));
+              <div className="flex items-end gap-2 min-w-max pt-4">
+                {otStats.allMonthDays.map((item) => {
+                  const heightPct =
+                    item.rawHours <= 0
+                      ? 0
+                      : Math.max(14, Math.round((item.effectiveHours / otStats.maxHours) * 100));
 
-                return (
-                  <button
-                    key={item.date}
-                    type="button"
-                    onClick={() => handleSelectDay(new Date(viewYear, viewMonth, item.day))}
-                    title={
-                      item.rawHours > 0
-                        ? `Ngày ${item.day}/${viewMonth + 1}: ${item.rawHours}h OT`
-                        : `Ngày ${item.day}/${viewMonth + 1}${item.isDayOff ? " (Nghỉ)" : ""}`
-                    }
-                    className="w-8 sm:w-9 flex flex-col items-center group shrink-0"
-                  >
-                    {/* Nhãn giờ OT phía trên cột */}
-                    <span className="text-[10px] font-bold text-slate-700 h-4 flex items-center justify-center whitespace-nowrap">
-                      {item.rawHours > 0 ? `${item.rawHours}h` : ""}
-                    </span>
+                  return (
+                    <button
+                      key={item.date}
+                      type="button"
+                      onClick={() => handleSelectDay(new Date(viewYear, viewMonth, item.day))}
+                      title={
+                        item.rawHours > 0
+                          ? `Ngày ${item.day}/${viewMonth + 1}: ${item.rawHours}h OT`
+                          : `Ngày ${item.day}/${viewMonth + 1}${item.isDayOff ? " (Nghỉ)" : ""}`
+                      }
+                      className="w-8 sm:w-9 flex flex-col items-center group shrink-0"
+                    >
+                      {/* Nhãn giờ OT phía trên cột */}
+                      <span className="text-[10px] font-bold text-slate-700 h-4 flex items-center justify-center whitespace-nowrap">
+                        {item.rawHours > 0 ? `${item.rawHours}h` : ""}
+                      </span>
 
-                    {/* Vùng cột đứng */}
-                    <div className="w-full h-28 flex items-end justify-center border-b border-slate-200 pb-0.5">
-                      {item.rawHours > 0 ? (
-                        <div
-                          className={`w-5 sm:w-6 rounded-t-xl transition-all group-hover:opacity-85 ${
-                            item.isDayOff ? "bg-amber-500" : "bg-emerald-500"
-                          }`}
-                          style={{ height: `${heightPct}%` }}
-                        />
-                      ) : (
-                        <div
-                          className={`w-4 h-1 rounded-full ${
-                            item.isDayOff ? "bg-amber-300" : "bg-slate-200"
-                          }`}
-                        />
-                      )}
-                    </div>
+                      {/* Vùng cột đứng */}
+                      <div className="w-full h-28 flex items-end justify-center border-b border-slate-200 pb-0.5">
+                        {item.rawHours > 0 ? (
+                          <div
+                            className={`w-5 sm:w-6 rounded-t-xl transition-all group-hover:opacity-85 ${item.isDayOff ? "bg-amber-500" : "bg-emerald-500"
+                              }`}
+                            style={{ height: `${heightPct}%` }}
+                          />
+                        ) : (
+                          <div
+                            className={`w-4 h-1 rounded-full ${item.isDayOff ? "bg-amber-300" : "bg-slate-200"
+                              }`}
+                          />
+                        )}
+                      </div>
 
-                    {/* Nhãn ngày */}
-                    <span
-                      className={`mt-1.5 text-[11px] font-semibold ${
-                        item.isDayOff
+                      {/* Nhãn ngày */}
+                      <span
+                        className={`mt-1.5 text-[11px] font-semibold ${item.isDayOff
                           ? "text-amber-700 font-bold"
                           : item.rawHours > 0
-                          ? "text-emerald-700 font-bold"
-                          : "text-slate-400"
-                      }`}
-                    >
-                      {String(item.day).padStart(2, "0")}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+                            ? "text-emerald-700 font-bold"
+                            : "text-slate-400"
+                          }`}
+                      >
+                        {String(item.day).padStart(2, "0")}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             )}
           </div>
         </div>
       </div>
 
       {/* Danh sách sự kiện trong tháng */}
-      <div className="relative overflow-hidden app-card bg-gradient-to-bl from-amber-50/45 via-white to-indigo-50/45 p-5">
+      <div className="relative overflow-hidden app-card bg-gradient-to-bl from-amber-50/45 via-white to-indigo-50/45 p-3.5 sm:p-5">
         <div className="pointer-events-none absolute -left-8 -bottom-8 w-28 h-28 rounded-full bg-amber-400/15" />
         <div className="pointer-events-none absolute right-8 -top-6 w-20 h-20 rounded-full border border-indigo-200/50" />
         <h3 className="relative z-10 font-bold text-slate-900 text-sm sm:text-base mb-3">
@@ -588,307 +578,431 @@ export default function LunarCalendarView({
         ) : monthEvents.length === 0 ? (
           <p className="text-sm text-slate-400">Chạm vào một ngày trên lịch để tạo sự kiện.</p>
         ) : (
-          <div className="space-y-2.5">
-            {monthEvents.map((ev) => (
-              <div
-                key={ev.id}
-                className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/70 flex items-center justify-between gap-3"
-              >
-                <div className="min-w-0">
-                  <p className="font-bold text-sm text-slate-900 truncate">{ev.title}</p>
-                  {ev.note && <p className="text-xs text-slate-500 truncate mt-0.5">{ev.note}</p>}
-                  {(ev.createdByName || ev.updatedByName) && (
-                    <p className="text-[11px] text-slate-400 truncate mt-0.5">
-                      {ev.createdByName ? `Tạo: ${ev.createdByName}` : ""}
-                      {ev.updatedByName ? ` · Sửa: ${ev.updatedByName}` : ""}
-                    </p>
-                  )}
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <span className="px-2.5 py-1 rounded-xl bg-brand-50 text-brand-700 text-xs font-bold">
-                    {ev.date.split("-").reverse().join("/")}
-                  </span>
-                  <ActionMenu
-                    onEdit={() => startEditEvent(ev)}
-                    onDelete={() => setConfirmDeleteEvent(ev)}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Popup tạo & xem sự kiện + chấm công OT khi click vào ngày */}
-      {showEventModal && (
-        <div
-          onClick={() => setShowEventModal(false)}
-          className="fixed inset-0 !mt-0 z-[90] bg-slate-900/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200 p-5 sm:p-6 space-y-5 max-h-[90vh] overflow-y-auto"
-          >
-            <div className="flex items-start justify-between border-b border-slate-100 pb-3.5">
-              <div>
-                <p className="text-xs font-bold text-brand-600 uppercase">
-                  {getWeekdayNameVi(selectedDate)}
-                </p>
-                <h4 className="text-lg font-bold text-slate-900 mt-0.5">
-                  Dương: {String(selectedDate.getDate()).padStart(2, "0")}/
-                  {String(selectedDate.getMonth() + 1).padStart(2, "0")}/{selectedDate.getFullYear()}
-                </h4>
-                <p className="text-sm font-semibold text-lunar-600 mt-0.5">
-                  Âm: {String(selectedLunar.lunarDay).padStart(2, "0")}/
-                  {String(selectedLunar.lunarMonth).padStart(2, "0")}/{selectedLunar.lunarYear}
-                  {selectedLunar.isLeap ? " (Nhuận)" : ""}
-                </p>
-              </div>
-              <button
-                onClick={() => setShowEventModal(false)}
-                className="w-10 h-10 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center"
-                aria-label="Đóng"
-              >
-                <i className="fi fi-rr-cross-small text-xl" />
-              </button>
-            </div>
-
-            {(selectedLunar.solarHoliday || selectedLunar.lunarHoliday) && (
-              <div className="p-3 rounded-2xl bg-amber-50 border border-amber-100 text-amber-800 text-xs font-semibold flex items-center gap-2">
-                <i className="fi fi-sr-star text-amber-500" />
-                <span>{selectedLunar.lunarHoliday || selectedLunar.solarHoliday}</span>
-              </div>
-            )}
-
-            {/* Đánh dấu ngày nghỉ độc lập (lưu ngay khi bấm) */}
-            <div className="p-3.5 rounded-2xl bg-amber-50/80 border border-amber-200/80 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
-                  <i className="fi fi-rr-umbrella-beach text-base" />
-                </div>
-                <div>
-                  <p className="text-sm font-bold text-slate-900">Ngày nghỉ</p>
-                  <p className="text-[11px] text-amber-800">
-                    {modalIsDayOff ? "Đang đánh dấu là ngày nghỉ" : "Ngày làm việc bình thường"}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={handleToggleDayOff}
-                className={`relative inline-flex h-7 w-12 items-center rounded-full transition-colors shrink-0 ${
-                  modalIsDayOff ? "bg-amber-500" : "bg-slate-300"
-                }`}
-                aria-label="Đánh dấu ngày nghỉ"
-              >
-                <span
-                  className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
-                    modalIsDayOff ? "translate-x-6" : "translate-x-1"
-                  }`}
-                />
-              </button>
-            </div>
-
-            {/* Nhập giờ Tăng ca (OT) */}
-            <form
-              onSubmit={handleSaveModalWorkLog}
-              className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200/80 space-y-3"
-            >
-              <h5 className="font-bold text-slate-900 text-sm flex items-center gap-2">
-                <i className="fi fi-rr-clock text-emerald-600" />
-                <span>Giờ tăng ca (OT)</span>
-              </h5>
-
-              <div className="flex gap-2">
-                <input
-                  type="number"
-                  min={0}
-                  max={24}
-                  step={0.5}
-                  value={modalOtHours}
-                  onChange={(e) => setModalOtHours(e.target.value)}
-                  placeholder="Số giờ tăng ca (VD: 2)"
-                  className="app-input !bg-white flex-1"
-                />
-                <button
-                  type="submit"
-                  disabled={savingWorkLog}
-                  className="min-h-[48px] px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-sm font-semibold shrink-0"
+          <div className="relative z-10 space-y-2.5">
+            {monthEvents.map((ev) => {
+              const [, evMonth, evDay] = ev.date.split("-");
+              return (
+                <div
+                  key={ev.id}
+                  onClick={() => {
+                    const [y, m, d] = ev.date.split("-").map(Number);
+                    if (y && m && d) handleSelectDay(new Date(y, m - 1, d));
+                  }}
+                  className="cursor-pointer relative overflow-hidden p-3 rounded-2xl bg-gradient-to-r from-white via-brand-50/40 to-indigo-50/50 shadow-xs hover:shadow-md transition-all flex items-center justify-between gap-3"
                 >
-                  {savingWorkLog ? "Lưu..." : "Lưu OT"}
-                </button>
-              </div>
-
-              {modalParsedHours > 0 && baseSalary > 0 && (
-                <p className="text-xs text-emerald-800 font-medium">
-                  Ước tính lương OT: <strong>{formatVND(Math.round(modalEstimatedPay))}</strong>
-                </p>
-              )}
-            </form>
-
-            {/* Sự kiện hiện có của ngày */}
-            {selectedDayEvents.length > 0 && (
-              <div className="space-y-2">
-                {selectedDayEvents.map((ev) => (
-                  <div
-                    key={ev.id}
-                    className="p-3 rounded-2xl bg-brand-50/70 border border-brand-100 flex items-start justify-between gap-2"
-                  >
+                  <div className="pointer-events-none absolute -right-4 -bottom-4 w-16 h-16 rounded-full bg-indigo-400/10" />
+                  <div className="relative z-10 flex items-center gap-3 min-w-0">
+                    <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-brand-600 to-indigo-600 text-white flex flex-col items-center justify-center shrink-0 shadow-xs">
+                      <span className="text-[10px] font-semibold uppercase leading-none opacity-85">
+                        T{Number(evMonth)}
+                      </span>
+                      <span className="text-base font-extrabold leading-tight">{evDay}</span>
+                    </div>
                     <div className="min-w-0">
-                      <p className="text-sm font-bold text-slate-900">{ev.title}</p>
-                      {ev.note && <p className="text-xs text-slate-600 mt-0.5">{ev.note}</p>}
+                      <p className="font-bold text-sm text-slate-900 truncate">{ev.title}</p>
+                      {ev.note && (
+                        <p className="text-xs text-slate-600 truncate mt-0.5">{ev.note}</p>
+                      )}
                       {(ev.createdByName || ev.updatedByName) && (
-                        <p className="text-[11px] text-slate-400 mt-0.5">
-                          {ev.createdByName ? `Tạo: ${ev.createdByName}` : ""}
-                          {ev.updatedByName ? ` · Sửa: ${ev.updatedByName}` : ""}
+                        <p className="text-[11px] text-slate-400 truncate mt-0.5 flex items-center gap-1">
+                          <i className="fi fi-rr-user text-[10px]" />
+                          <span>
+                            {ev.createdByName ? ev.createdByName : ""}
+                            {ev.updatedByName ? ` · Sửa: ${ev.updatedByName}` : ""}
+                          </span>
                         </p>
                       )}
                     </div>
+                  </div>
+                  <div
+                    className="relative z-10 shrink-0"
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     <ActionMenu
                       onEdit={() => startEditEvent(ev)}
                       onDelete={() => setConfirmDeleteEvent(ev)}
                     />
                   </div>
-                ))}
-              </div>
-            )}
-
-            {/* Form tạo / sửa sự kiện */}
-            <form onSubmit={handleAddOrUpdateEvent} className="space-y-3 pt-1 border-t border-slate-100">
-              <div className="flex items-center justify-between pt-2">
-                <span className="text-xs font-bold text-slate-600 uppercase">
-                  {editingEventId ? "Sửa sự kiện" : "Thêm sự kiện"}
-                </span>
-                {editingEventId && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingEventId(null);
-                      setEventTitle("");
-                      setEventNote("");
-                    }}
-                    className="text-xs font-semibold text-slate-500 hover:text-slate-800"
-                  >
-                    Hủy sửa
-                  </button>
-                )}
-              </div>
-              <input
-                type="text"
-                required
-                value={eventTitle}
-                onChange={(e) => setEventTitle(e.target.value)}
-                placeholder="Tên sự kiện..."
-                className="app-input"
-              />
-              <input
-                type="text"
-                value={eventNote}
-                onChange={(e) => setEventNote(e.target.value)}
-                placeholder="Ghi chú (tùy chọn)"
-                className="app-input"
-              />
-              <button type="submit" disabled={savingEvent} className="app-btn-primary">
-                <i className={`fi ${editingEventId ? "fi-rr-check" : "fi-rr-plus"} text-sm`} />
-                <span>
-                  {savingEvent
-                    ? "Đang lưu..."
-                    : editingEventId
-                    ? "Cập nhật sự kiện"
-                    : "Tạo sự kiện"}
-                </span>
-              </button>
-            </form>
+                </div>
+              );
+            })}
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
-      {/* Popup Tính lương OT */}
-      {showSalaryModal && (
-        <div
-          onClick={() => setShowSalaryModal(false)}
-          className="fixed inset-0 !mt-0 z-[90] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-200 p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto"
+      {/* Popup tạo & xem sự kiện + chấm công OT khi click vào ngày */}
+      <Modal
+        open={showEventModal}
+        onClose={() => setShowEventModal(false)}
+        size="md"
+        mobileSheet
+        zIndex={90}
+        bodyClassName="space-y-3.5 sm:space-y-5"
+        customHeader={
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-brand-600 uppercase">
+              {getWeekdayNameVi(selectedDate)}
+            </p>
+            <h4 className="text-lg font-bold text-slate-900 mt-0.5">
+              Dương: {String(selectedDate.getDate()).padStart(2, "0")}/
+              {String(selectedDate.getMonth() + 1).padStart(2, "0")}/{selectedDate.getFullYear()}
+            </h4>
+            <p className="text-sm font-semibold text-lunar-600 mt-0.5">
+              Âm: {String(selectedLunar.lunarDay).padStart(2, "0")}/
+              {String(selectedLunar.lunarMonth).padStart(2, "0")}/{selectedLunar.lunarYear}
+              {selectedLunar.isLeap ? " (Nhuận)" : ""}
+            </p>
+          </div>
+        }
+        headerActions={
+          <button
+            type="button"
+            onClick={handleToggleDayOff}
+            title={modalIsDayOff ? "Đang đánh dấu ngày nghỉ (bấm để bỏ)" : "Đánh dấu ngày nghỉ"}
+            aria-label="Đánh dấu ngày nghỉ"
+            className={`h-9 px-2.5 rounded-full border text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95 ${modalIsDayOff
+              ? "bg-amber-500 border-amber-500 text-white shadow-xs"
+              : "bg-slate-50 border-slate-200 text-slate-600 hover:bg-amber-50 hover:border-amber-200 hover:text-amber-700"
+              }`}
           >
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h4 className="font-bold text-slate-900 text-base flex items-center gap-2">
-                <i className="fi fi-rr-calculator text-emerald-600" />
-                <span>Tính lương OT (Tháng {viewMonth + 1})</span>
-              </h4>
+            <i className="fi fi-rr-umbrella-beach text-sm" />
+            <span>Ngày nghỉ</span>
+          </button>
+        }
+      >
+
+        {(selectedLunar.solarHoliday || selectedLunar.lunarHoliday) && (
+          <div className="p-3 rounded-2xl bg-amber-50 border border-amber-100 text-amber-800 text-xs font-semibold flex items-center gap-2">
+            <i className="fi fi-sr-star text-amber-500" />
+            <span>{selectedLunar.lunarHoliday || selectedLunar.solarHoliday}</span>
+          </div>
+        )}
+
+        {/* Nhập giờ Tăng ca (OT) */}
+        <form
+          onSubmit={handleSaveModalWorkLog}
+          className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200/80 space-y-3"
+        >
+          <h5 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+            <i className="fi fi-rr-clock text-emerald-600" />
+            <span>OT</span>
+          </h5>
+
+          <div className="flex gap-2">
+            <input
+              type="number"
+              min={0}
+              max={24}
+              step={0.5}
+              value={modalOtHours}
+              onChange={(e) => setModalOtHours(e.target.value)}
+              placeholder="Số giờ OT..."
+              className="app-input !bg-white flex-1"
+            />
+            <button
+              type="submit"
+              disabled={savingWorkLog}
+              className="min-h-[48px] px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-sm font-semibold shrink-0"
+            >
+              {savingWorkLog ? "Lưu..." : "Lưu lại"}
+            </button>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {["0.5", "1", "1.5", "2", "2.5", "3"].map((h) => {
+              const active = modalOtHours === h;
+              return (
+                <button
+                  key={h}
+                  type="button"
+                  onClick={() => setModalOtHours(h)}
+                  className={`px-3 py-1 rounded-xl border text-xs font-bold transition-all active:scale-95 ${active
+                    ? "bg-emerald-600 border-emerald-600 text-white shadow-xs"
+                    : "bg-white border-emerald-200 text-emerald-700 hover:bg-emerald-100/70"
+                    }`}
+                >
+                  {h}h
+                </button>
+              );
+            })}
+            {(modalOtHours !== "" || (workLogsMap[selectedISO]?.otHours || 0) > 0) && (
               <button
                 type="button"
-                onClick={() => setShowSalaryModal(false)}
-                className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center"
-                aria-label="Đóng"
+                disabled={savingWorkLog}
+                onClick={async () => {
+                  setModalOtHours("");
+                  if ((workLogsMap[selectedISO]?.otHours || 0) > 0) {
+                    setSavingWorkLog(true);
+                    try {
+                      await onSaveWorkLog({
+                        date: selectedISO,
+                        isDayOff: modalIsDayOff,
+                        otHours: 0,
+                      });
+                      onNotify?.(
+                        "Đã xóa giờ OT",
+                        `Ngày ${selectedISO.split("-").reverse().join("/")}`,
+                        "success"
+                      );
+                      setShowEventModal(false);
+                    } finally {
+                      setSavingWorkLog(false);
+                    }
+                  }
+                }}
+                title="Xóa OT"
+                aria-label="Xóa OT"
+                className="px-2.5 py-1 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold flex items-center justify-center transition-all active:scale-95 disabled:opacity-50"
               >
-                <i className="fi fi-rr-cross-small text-xl" />
+                <i className="fi fi-rr-cross-small text-sm" />
               </button>
-            </div>
+            )}
+          </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-                Lương cơ bản (VNĐ)
-              </label>
-              <div className="relative">
-                <input
-                  type={showSalary ? "text" : "password"}
-                  inputMode="numeric"
-                  value={salaryInput}
-                  onChange={handleSalaryChange}
-                  placeholder="Nhập lương cơ bản (***)"
-                  className="app-input !pr-11 font-bold"
-                  autoFocus
+          {modalParsedHours > 0 && baseSalary > 0 && (
+            <p className="text-xs text-emerald-800 font-medium">
+              Ước tính lương OT: <strong>{formatVND(Math.round(modalEstimatedPay))}</strong>
+            </p>
+          )}
+        </form>
+
+        {/* Danh sách sự kiện trong ngày + nút mở popup thêm sự kiện */}
+        <div className="space-y-2.5 pt-1 border-t border-slate-100">
+          <div className="flex items-center justify-between pt-2 gap-2">
+            <span className="text-xs font-bold text-slate-600 uppercase flex items-center gap-1.5">
+              <i className="fi fi-rr-calendar text-brand-600" />
+              <span>Sự kiện ({selectedDayEvents.length})</span>
+            </span>
+            {selectedDayEvents.length > 0 && (
+              <button
+                type="button"
+                onClick={openCreateEventModal}
+                className="min-h-[34px] px-3 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-700 active:scale-95 text-white text-xs font-semibold flex items-center gap-1.5 transition-all"
+              >
+                <i className="fi fi-rr-plus-small text-sm" />
+                <span>Thêm sự kiện</span>
+              </button>
+            )}
+          </div>
+
+          {selectedDayEvents.length === 0 ? (
+            <button
+              type="button"
+              onClick={openCreateEventModal}
+              aria-label="Thêm sự kiện"
+              className="w-full py-5 px-4 rounded-2xl bg-slate-50/80 hover:bg-brand-50/50 border border-dashed border-slate-200 hover:border-brand-300 flex flex-col items-center text-center gap-2 transition-all active:scale-[0.99] cursor-pointer group"
+            >
+              {/* Ảnh minh họa No Data kiêm nút bấm thêm sự kiện */}
+              <svg
+                viewBox="0 0 120 96"
+                className="w-24 h-20 transition-transform duration-200 group-hover:scale-105"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+                aria-hidden="true"
+              >
+                <ellipse cx="60" cy="84" rx="42" ry="7" fill="#E2E8F0" />
+                <rect
+                  x="24"
+                  y="18"
+                  width="72"
+                  height="60"
+                  rx="14"
+                  fill="#FFFFFF"
+                  stroke="#CBD5E1"
+                  strokeWidth="2.5"
                 />
-                <button
-                  type="button"
-                  onClick={() => setShowSalary((prev) => !prev)}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700 flex items-center justify-center"
-                  aria-label={showSalary ? "Ẩn lương cơ bản" : "Hiện lương cơ bản"}
-                  title={showSalary ? "Ẩn lương cơ bản" : "Hiện lương cơ bản"}
+                <path
+                  d="M24 32C24 24.268 30.268 18 38 18H82C89.732 18 96 24.268 96 32V38H24V32Z"
+                  fill="#EFF6FF"
+                />
+                <rect x="40" y="11" width="6" height="12" rx="3" fill="#3B82F6" />
+                <rect x="74" y="11" width="6" height="12" rx="3" fill="#3B82F6" />
+                <circle cx="48" cy="54" r="3" fill="#94A3B8" />
+                <circle cx="72" cy="54" r="3" fill="#94A3B8" />
+                <path
+                  d="M52 65C55 62.5 65 62.5 68 65"
+                  stroke="#94A3B8"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                />
+                <circle cx="90" cy="24" r="9" fill="#DBEAFE" />
+                <path
+                  d="M90 20.5V27.5M86.5 24H93.5"
+                  stroke="#2563EB"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                />
+              </svg>
+              <p className="text-xs font-medium text-slate-500 group-hover:text-brand-600 transition-colors">
+                Chưa có sự kiện nào · Chạm để thêm
+              </p>
+            </button>
+          ) : (
+            <div className="space-y-2.5">
+              {selectedDayEvents.map((ev) => (
+                <div
+                  key={ev.id}
+                  className="relative overflow-hidden p-3 rounded-2xl bg-gradient-to-r from-brand-50/85 via-white to-indigo-50/75 shadow-xs flex items-start justify-between gap-2.5"
                 >
-                  <i className={`fi ${showSalary ? "fi-rr-eye-crossed" : "fi-rr-eye"} text-base`} />
-                </button>
-              </div>
+                  <div className="pointer-events-none absolute -right-4 -bottom-4 w-14 h-14 rounded-full bg-indigo-400/15" />
+                  <div className="pointer-events-none absolute right-10 -top-3 w-7 h-7 rounded-xl rotate-12 bg-brand-300/15" />
+
+                  <div className="relative z-10 flex items-stretch gap-2.5 min-w-0 flex-1">
+                    <span className="w-1 rounded-full bg-gradient-to-b from-brand-500 to-indigo-500 shrink-0" />
+                    <div className="w-8 h-8 rounded-xl bg-brand-100/80 text-brand-600 flex items-center justify-center shrink-0 mt-0.5">
+                      <i className="fi fi-sr-calendar-star text-sm" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-slate-900 leading-snug">
+                        {ev.title}
+                      </p>
+                      {ev.note && (
+                        <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
+                          {ev.note}
+                        </p>
+                      )}
+                      {(ev.createdByName || ev.updatedByName) && (
+                        <p className="text-[11px] text-slate-400 mt-1 flex items-center gap-1">
+                          <i className="fi fi-rr-user text-[10px]" />
+                          <span>
+                            {ev.createdByName ? ev.createdByName : ""}
+                            {ev.updatedByName ? ` · Sửa: ${ev.updatedByName}` : ""}
+                          </span>
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="relative z-10 shrink-0">
+                    <ActionMenu
+                      onEdit={() => startEditEvent(ev)}
+                      onDelete={() => setConfirmDeleteEvent(ev)}
+                    />
+                  </div>
+                </div>
+              ))}
             </div>
+          )}
+        </div>
+      </Modal>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
-                <p className="text-[11px] font-semibold text-slate-500 uppercase">Ngày làm thực tế</p>
-                <p className="text-lg font-bold text-slate-900 mt-1">
-                  {otStats.actualWorkDays} ngày
-                </p>
-                <p className="text-[11px] text-slate-400 mt-0.5">
-                  Trừ {otStats.dayOffCount} ngày nghỉ
-                </p>
-              </div>
+      {/* Popup Thêm / Sửa sự kiện */}
+      <Modal
+        open={showEventFormModal}
+        onClose={() => setShowEventFormModal(false)}
+        size="md"
+        zIndex={95}
+        title={
+          editingEventId
+            ? "Sửa sự kiện"
+            : `Thêm sự kiện (${String(selectedDate.getDate()).padStart(2, "0")}/${String(
+              selectedDate.getMonth() + 1
+            ).padStart(2, "0")})`
+        }
+        icon={editingEventId ? "fi-rr-edit" : "fi-rr-calendar-plus"}
+        iconClassName="text-brand-600"
+      >
+        <form onSubmit={handleAddOrUpdateEvent} className="space-y-3">
+          <input
+            type="text"
+            required
+            value={eventTitle}
+            onChange={(e) => setEventTitle(e.target.value)}
+            placeholder="Tên sự kiện..."
+            className="app-input"
+            autoFocus
+          />
+          <input
+            type="text"
+            value={eventNote}
+            onChange={(e) => setEventNote(e.target.value)}
+            placeholder="Ghi chú (tùy chọn)"
+            className="app-input"
+          />
+          <button type="submit" disabled={savingEvent} className="app-btn-primary">
+            <i className={`fi ${editingEventId ? "fi-rr-check" : "fi-rr-plus"} text-sm`} />
+            <span>
+              {savingEvent
+                ? "Đang lưu..."
+                : editingEventId
+                  ? "Cập nhật sự kiện"
+                  : "Tạo sự kiện"}
+            </span>
+          </button>
+        </form>
+      </Modal>
 
-              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
-                <p className="text-[11px] font-semibold text-slate-500 uppercase">Lương 1 giờ</p>
-                <p className="text-lg font-bold text-brand-700 mt-1">
-                  {formatVND(Math.round(otStats.hourlyRate))}
-                </p>
-              </div>
+      {/* Popup Tính lương OT */}
+      <Modal
+        open={showSalaryModal}
+        onClose={() => setShowSalaryModal(false)}
+        size="md"
+        zIndex={90}
+        title={`Tính lương OT (Tháng ${viewMonth + 1})`}
+        icon="fi-rr-calculator"
+        iconClassName="text-emerald-600"
+        bodyClassName="space-y-4"
+      >
 
-              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
-                <p className="text-[11px] font-semibold text-slate-500 uppercase">Tổng giờ OT</p>
-                <p className="text-lg font-bold text-emerald-700 mt-1">
-                  {otStats.totalEffectiveOtHours} giờ
-                </p>
-              </div>
-
-              <div className="p-3.5 rounded-2xl bg-emerald-600 text-white shadow-sm">
-                <p className="text-[11px] font-semibold text-emerald-100 uppercase">Tổng lương OT</p>
-                <p className="text-lg font-extrabold mt-1">
-                  {formatVND(Math.round(otStats.totalOtPay))}
-                </p>
-              </div>
-            </div>
+        <div>
+          <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+            Lương cơ bản (VNĐ)
+          </label>
+          <div className="relative">
+            <input
+              type={showSalary ? "text" : "password"}
+              inputMode="numeric"
+              value={salaryInput}
+              onChange={handleSalaryChange}
+              placeholder="Nhập lương cơ bản (***)"
+              className="app-input !pr-11 font-bold"
+              autoFocus
+            />
+            <button
+              type="button"
+              onClick={() => setShowSalary((prev) => !prev)}
+              className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700 flex items-center justify-center"
+              aria-label={showSalary ? "Ẩn lương cơ bản" : "Hiện lương cơ bản"}
+              title={showSalary ? "Ẩn lương cơ bản" : "Hiện lương cơ bản"}
+            >
+              <i className={`fi ${showSalary ? "fi-rr-eye-crossed" : "fi-rr-eye"} text-base`} />
+            </button>
           </div>
         </div>
-      )}
+
+        <div className="grid grid-cols-2 gap-3">
+          <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
+            <p className="text-[11px] font-semibold text-slate-500 uppercase">Ngày làm thực tế</p>
+            <p className="text-lg font-bold text-slate-900 mt-1">
+              {otStats.actualWorkDays} ngày
+            </p>
+            <p className="text-[11px] text-slate-400 mt-0.5">
+              Trừ {otStats.dayOffCount} ngày nghỉ
+            </p>
+          </div>
+
+          <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
+            <p className="text-[11px] font-semibold text-slate-500 uppercase">Lương 1 giờ</p>
+            <p className="text-lg font-bold text-brand-700 mt-1">
+              {formatVND(Math.round(otStats.hourlyRate))}
+            </p>
+          </div>
+
+          <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
+            <p className="text-[11px] font-semibold text-slate-500 uppercase">Tổng giờ OT</p>
+            <p className="text-lg font-bold text-emerald-700 mt-1">
+              {otStats.totalEffectiveOtHours} giờ
+            </p>
+          </div>
+
+          <div className="p-3.5 rounded-2xl bg-emerald-600 text-white shadow-sm">
+            <p className="text-[11px] font-semibold text-emerald-100 uppercase">Tổng lương OT</p>
+            <p className="text-lg font-extrabold mt-1">
+              {formatVND(Math.round(otStats.totalOtPay))}
+            </p>
+          </div>
+        </div>
+      </Modal>
 
       <ConfirmModal
         open={Boolean(confirmDeleteEvent)}

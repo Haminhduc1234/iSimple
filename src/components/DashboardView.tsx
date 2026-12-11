@@ -7,6 +7,7 @@ import { calculateSavingsInterest, formatShortVND, formatVND, toISODateString } 
 import { CalendarEvent, SavingsAccount, Transaction, WorkLog } from "@/types";
 import { AppTab } from "@/components/AppShell";
 import LoadingState from "@/components/LoadingState";
+import MaskedAmount from "@/components/MaskedAmount";
 
 interface DashboardViewProps {
   transactions: Transaction[];
@@ -177,13 +178,13 @@ export default function DashboardView({
   const showExpense = txChartFilter === "both" || txChartFilter === "expense";
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3 sm:space-y-5">
       {/* Lịch Âm / Dương (không năm) & Biểu đồ tăng trưởng Thu / Chi */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-5">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 sm:gap-5">
         {/* Card Lịch Âm / Dương với các khối cách điệu ở nền */}
         <div
           onClick={() => onNavigate("calendar")}
-          className="relative overflow-hidden cursor-pointer active:scale-[0.99] transition-transform bg-gradient-to-br from-brand-600 via-brand-700 to-indigo-800 text-white rounded-3xl p-5 sm:p-6 shadow-md flex flex-col justify-between"
+          className="relative overflow-hidden cursor-pointer active:scale-[0.99] transition-transform bg-gradient-to-br from-brand-600 via-brand-700 to-indigo-800 text-white rounded-3xl p-4 sm:p-6 shadow-md flex flex-col justify-between"
         >
           {/* Các khối hình học cách điệu ở nền */}
           <div className="pointer-events-none absolute -right-10 -top-10 w-40 h-40 rounded-full bg-white/10 blur-xs" />
@@ -226,8 +227,8 @@ export default function DashboardView({
           </div>
         </div>
 
-        {/* Cột phải trên desktop: Tiết kiệm & Lãi tích lũy + Biểu đồ OT */}
-        <div className="lg:col-span-2 space-y-4 sm:space-y-5">
+        {/* Cột phải trên desktop: Tiết kiệm & Lãi tích lũy */}
+        <div className="lg:col-span-2 space-y-3 sm:space-y-5">
           {/* Tổng quan Tiết kiệm: Lãi hôm nay & Tổng lãi các tài khoản */}
           {(loadingSavings || savingsAccounts.length > 0) && (
             <div
@@ -236,11 +237,10 @@ export default function DashboardView({
                   onNavigate("settings");
                 }
               }}
-              className={`relative overflow-hidden app-card bg-gradient-to-r from-emerald-50/55 via-white to-amber-50/50 p-4 sm:p-5 ${
-                user?.role === "admin" || user?.role === "super_admin"
-                  ? "cursor-pointer active:scale-[0.99] transition-transform"
-                  : ""
-              }`}
+              className={`relative overflow-hidden app-card bg-gradient-to-r from-emerald-50/55 via-white to-amber-50/50 p-3.5 sm:p-5 ${user?.role === "admin" || user?.role === "super_admin"
+                ? "cursor-pointer active:scale-[0.99] transition-transform"
+                : ""
+                }`}
             >
               <div className="pointer-events-none absolute -right-8 -top-8 w-28 h-28 rounded-full bg-amber-400/15" />
               <div className="pointer-events-none absolute -left-8 -bottom-8 w-28 h-28 rounded-full bg-emerald-400/15" />
@@ -248,7 +248,7 @@ export default function DashboardView({
               <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 mb-3">
                 <h3 className="font-bold text-slate-900 text-sm sm:text-base flex items-center gap-2">
                   <i className="fi fi-rr-coins text-emerald-600" />
-                  <span>Tiết kiệm & Lãi tích lũy</span>
+                  <span>Tiết kiệm</span>
                 </h3>
               </div>
 
@@ -260,10 +260,9 @@ export default function DashboardView({
                     <div className="pointer-events-none absolute -right-4 -bottom-4 w-20 h-20 rounded-full bg-amber-400/20" />
                     <div className="pointer-events-none absolute left-1/2 -top-4 w-10 h-10 rounded-xl rotate-45 bg-orange-400/15" />
                     <div className="relative z-10">
-                      <p className="text-xs font-semibold text-amber-800">Lãi được cộng hôm nay</p>
+                      <p className="text-xs font-semibold text-amber-800">Lãi hôm nay</p>
                       <p className="text-lg sm:text-xl font-extrabold text-amber-900 mt-0.5">
                         +{formatVND(savingsSummary.dailyInterest)}
-                        <span className="text-xs font-semibold text-amber-700">/ngày</span>
                       </p>
                     </div>
                     <div className="relative z-10 w-10 h-10 rounded-2xl bg-white/75 text-amber-700 flex items-center justify-center shrink-0 shadow-xs">
@@ -275,11 +274,13 @@ export default function DashboardView({
                     <div className="pointer-events-none absolute -right-5 -top-5 w-20 h-20 rounded-full bg-emerald-400/20" />
                     <div className="pointer-events-none absolute left-1/3 -bottom-4 w-12 h-12 rounded-2xl rotate-12 bg-teal-400/15" />
                     <div className="relative z-10 min-w-0">
-                      <p className="text-xs font-semibold text-emerald-800">Tổng lãi tất cả tài khoản</p>
+                      <p className="text-xs font-semibold text-emerald-800">Tổng lãi</p>
                       <div className="flex items-center gap-2 mt-0.5">
-                        <p className="text-lg sm:text-xl font-extrabold text-emerald-800 truncate">
-                          {showTotalInterest ? `+${formatVND(savingsSummary.interest)}` : "••••••••"}
-                        </p>
+                        <MaskedAmount
+                          value={`+${formatVND(savingsSummary.interest)}`}
+                          visible={showTotalInterest}
+                          className="text-lg sm:text-xl font-extrabold text-emerald-800"
+                        />
                         <button
                           type="button"
                           onClick={(e) => {
@@ -291,9 +292,8 @@ export default function DashboardView({
                           className="w-7 h-7 rounded-xl bg-white/75 hover:bg-white text-emerald-700 flex items-center justify-center shrink-0 transition-colors"
                         >
                           <i
-                            className={`fi ${
-                              showTotalInterest ? "fi-rr-eye-crossed" : "fi-rr-eye"
-                            } text-xs`}
+                            className={`fi ${showTotalInterest ? "fi-rr-eye-crossed" : "fi-rr-eye"
+                              } text-xs`}
                           />
                         </button>
                       </div>
@@ -313,7 +313,7 @@ export default function DashboardView({
       {/* Biểu đồ đường Thu / Chi theo tháng với nền mờ dần từ trên xuống */}
       <div
         onClick={() => onNavigate("expenses")}
-        className="relative overflow-hidden cursor-pointer app-card bg-gradient-to-br from-white via-white to-emerald-50/50 p-4 sm:p-5"
+        className="relative overflow-hidden cursor-pointer app-card bg-gradient-to-br from-white via-white to-emerald-50/50 p-3.5 sm:p-5"
       >
         <div className="pointer-events-none absolute -left-10 -top-10 w-36 h-36 rounded-full bg-teal-400/15" />
         <div className="pointer-events-none absolute right-12 -bottom-10 w-32 h-32 rounded-full bg-rose-400/10" />
@@ -322,7 +322,7 @@ export default function DashboardView({
         <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 mb-3">
           <h3 className="font-bold text-slate-900 text-sm sm:text-base flex items-center gap-2">
             <i className="fi fi-rr-chart-histogram text-brand-600" />
-            <span>Biểu đồ Thu / Chi</span>
+            <span>Thu / Chi</span>
           </h3>
 
           {/* Nút chọn hiển thị Thu / Chi */}
@@ -341,15 +341,14 @@ export default function DashboardView({
                 key={opt.id}
                 type="button"
                 onClick={() => setTxChartFilter(opt.id)}
-                className={`px-2.5 py-1 rounded-lg transition-all ${
-                  txChartFilter === opt.id
-                    ? opt.id === "income"
-                      ? "bg-emerald-600 text-white shadow-xs"
-                      : opt.id === "expense"
+                className={`px-2.5 py-1 rounded-lg transition-all ${txChartFilter === opt.id
+                  ? opt.id === "income"
+                    ? "bg-emerald-600 text-white shadow-xs"
+                    : opt.id === "expense"
                       ? "bg-rose-600 text-white shadow-xs"
                       : "bg-white text-slate-900 shadow-xs"
-                    : "text-slate-500 hover:text-slate-800"
-                }`}
+                  : "text-slate-500 hover:text-slate-800"
+                  }`}
               >
                 {opt.label}
               </button>
@@ -512,7 +511,7 @@ export default function DashboardView({
       {/* Biểu đồ OT tháng hiện tại (đặt dưới Biểu đồ Thu / Chi) */}
       <div
         onClick={() => onNavigate("calendar")}
-        className="relative overflow-hidden cursor-pointer app-card bg-gradient-to-tr from-emerald-50/45 via-white to-teal-50/45 p-5"
+        className="relative overflow-hidden cursor-pointer app-card bg-gradient-to-tr from-emerald-50/45 via-white to-teal-50/45 p-3.5 sm:p-5"
       >
         <div className="pointer-events-none absolute -right-10 -top-10 w-32 h-32 rounded-full bg-emerald-400/15" />
         <div className="pointer-events-none absolute -left-8 -bottom-8 w-24 h-24 rounded-full bg-amber-400/10" />
@@ -521,7 +520,7 @@ export default function DashboardView({
           <div className="flex items-center gap-2">
             <h3 className="font-bold text-slate-900 text-sm sm:text-base flex items-center gap-2">
               <i className="fi fi-rr-clock text-emerald-600" />
-              <span>Biểu đồ OT (Tháng {otChart.monthNumber})</span>
+              <span>OT (Tháng {otChart.monthNumber})</span>
             </h3>
             <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[11px] font-bold">
               Tổng: {otChart.totalEffectiveOt}h
@@ -565,27 +564,24 @@ export default function DashboardView({
                     <div className="w-full h-24 flex items-end justify-center border-b border-slate-200 pb-0.5">
                       {item.rawHours > 0 ? (
                         <div
-                          className={`w-5 sm:w-6 rounded-t-xl ${
-                            item.isDayOff ? "bg-amber-500" : "bg-emerald-500"
-                          }`}
+                          className={`w-5 sm:w-6 rounded-t-xl ${item.isDayOff ? "bg-amber-500" : "bg-emerald-500"
+                            }`}
                           style={{ height: `${heightPct}%` }}
                         />
                       ) : (
                         <div
-                          className={`w-4 h-1 rounded-full ${
-                            item.isDayOff ? "bg-amber-300" : "bg-slate-200"
-                          }`}
+                          className={`w-4 h-1 rounded-full ${item.isDayOff ? "bg-amber-300" : "bg-slate-200"
+                            }`}
                         />
                       )}
                     </div>
                     <span
-                      className={`mt-1 text-[11px] font-semibold ${
-                        item.isDayOff
-                          ? "text-amber-700 font-bold"
-                          : item.rawHours > 0
+                      className={`mt-1 text-[11px] font-semibold ${item.isDayOff
+                        ? "text-amber-700 font-bold"
+                        : item.rawHours > 0
                           ? "text-emerald-700 font-bold"
                           : "text-slate-400"
-                      }`}
+                        }`}
                     >
                       {String(item.day).padStart(2, "0")}
                     </span>
@@ -598,8 +594,8 @@ export default function DashboardView({
       </div>
 
       {/* Sự kiện hôm nay & Sự kiện sắp tới (không có nút action) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
-        <div className="relative overflow-hidden app-card bg-gradient-to-tr from-sky-50/60 via-white to-indigo-50/50 p-5">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-5">
+        <div className="relative overflow-hidden app-card bg-gradient-to-tr from-sky-50/60 via-white to-indigo-50/50 p-3.5 sm:p-5">
           <div className="pointer-events-none absolute -left-8 -bottom-8 w-32 h-32 rounded-full bg-sky-400/15" />
           <div className="pointer-events-none absolute right-4 top-3 w-12 h-12 rounded-2xl rotate-12 bg-indigo-400/10 border border-indigo-200/40" />
           <div className="pointer-events-none absolute right-20 bottom-4 w-3 h-3 rounded-full bg-brand-400/30" />
@@ -618,17 +614,27 @@ export default function DashboardView({
                 <div
                   key={ev.id}
                   onClick={() => onNavigate("calendar")}
-                  className="cursor-pointer p-3.5 rounded-2xl bg-white/85 backdrop-blur-xs border border-brand-200/70 shadow-xs"
+                  className="relative overflow-hidden cursor-pointer p-3 rounded-2xl bg-gradient-to-r from-brand-50/85 via-white to-indigo-50/75 shadow-xs hover:shadow-md transition-all flex items-stretch gap-2.5"
                 >
-                  <p className="font-bold text-sm text-slate-900">{ev.title}</p>
-                  {ev.note && <p className="text-xs text-slate-600 mt-0.5">{ev.note}</p>}
+                  <div className="pointer-events-none absolute -right-4 -bottom-4 w-14 h-14 rounded-full bg-indigo-400/15" />
+                  <div className="pointer-events-none absolute right-8 -top-3 w-6 h-6 rounded-lg rotate-12 bg-brand-300/15" />
+                  <span className="relative z-10 w-1 rounded-full bg-gradient-to-b from-brand-500 to-indigo-500 shrink-0" />
+                  <div className="relative z-10 w-8 h-8 rounded-xl bg-brand-100/80 text-brand-600 flex items-center justify-center shrink-0 mt-0.5">
+                    <i className="fi fi-sr-calendar-star text-sm" />
+                  </div>
+                  <div className="relative z-10 min-w-0">
+                    <p className="font-bold text-sm text-slate-900 leading-snug">{ev.title}</p>
+                    {ev.note && (
+                      <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">{ev.note}</p>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
           )}
         </div>
 
-        <div className="relative overflow-hidden app-card bg-gradient-to-bl from-amber-50/60 via-white to-rose-50/45 p-5">
+        <div className="relative overflow-hidden app-card bg-gradient-to-bl from-amber-50/60 via-white to-rose-50/45 p-3.5 sm:p-5">
           <div className="pointer-events-none absolute -right-8 -bottom-10 w-36 h-36 rounded-full bg-orange-400/15" />
           <div className="pointer-events-none absolute left-1/2 -top-6 w-16 h-16 rounded-full border-2 border-amber-300/35" />
           <div className="pointer-events-none absolute left-5 bottom-3 w-9 h-9 rounded-xl -rotate-12 bg-rose-300/15" />
@@ -643,21 +649,30 @@ export default function DashboardView({
             <p className="relative z-10 text-sm text-slate-400 py-2">Chưa có sự kiện sắp tới.</p>
           ) : (
             <div className="relative z-10 space-y-2.5">
-              {upcomingEvents.map((ev) => (
-                <div
-                  key={ev.id}
-                  onClick={() => onNavigate("calendar")}
-                  className="cursor-pointer p-3.5 rounded-2xl bg-white/85 backdrop-blur-xs border border-amber-200/70 shadow-xs flex items-center justify-between gap-3"
-                >
-                  <div className="min-w-0">
-                    <p className="font-bold text-sm text-slate-900 truncate">{ev.title}</p>
-                    {ev.note && <p className="text-xs text-slate-500 truncate mt-0.5">{ev.note}</p>}
+              {upcomingEvents.map((ev) => {
+                const [, evMonth, evDay] = ev.date.split("-");
+                return (
+                  <div
+                    key={ev.id}
+                    onClick={() => onNavigate("calendar")}
+                    className="relative overflow-hidden cursor-pointer p-3 rounded-2xl bg-gradient-to-r from-white via-amber-50/45 to-orange-50/55 shadow-xs hover:shadow-md transition-all flex items-center gap-3"
+                  >
+                    <div className="pointer-events-none absolute -right-4 -bottom-4 w-14 h-14 rounded-full bg-orange-400/15" />
+                    <div className="relative z-10 w-11 h-11 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-500 text-white flex flex-col items-center justify-center shrink-0 shadow-xs">
+                      <span className="text-[10px] font-semibold uppercase leading-none opacity-90">
+                        T{Number(evMonth)}
+                      </span>
+                      <span className="text-base font-extrabold leading-tight">{evDay}</span>
+                    </div>
+                    <div className="relative z-10 min-w-0 flex-1">
+                      <p className="font-bold text-sm text-slate-900 truncate">{ev.title}</p>
+                      {ev.note && (
+                        <p className="text-xs text-slate-600 truncate mt-0.5">{ev.note}</p>
+                      )}
+                    </div>
                   </div>
-                  <span className="px-2.5 py-1 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold shrink-0">
-                    {ev.date.split("-").reverse().join("/")}
-                  </span>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

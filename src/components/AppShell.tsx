@@ -34,12 +34,12 @@ const NAV_ITEMS: {
   activeIcon: string;
   adminOnly?: boolean;
 }[] = [
-  { id: "dashboard", label: "Tổng quan", icon: "fi-rr-apps", activeIcon: "fi-sr-apps" },
-  { id: "calendar", label: "Lịch Âm Dương", mobileLabel: "Lịch", icon: "fi-rr-calendar", activeIcon: "fi-sr-calendar" },
-  { id: "expenses", label: "Thu Chi", icon: "fi-rr-wallet", activeIcon: "fi-sr-wallet" },
-  { id: "notifications", label: "Thông báo", icon: "fi-rr-bell", activeIcon: "fi-sr-bell", adminOnly: true },
-  { id: "settings", label: "Cài đặt", icon: "fi-rr-settings", activeIcon: "fi-sr-settings", adminOnly: true },
-];
+    { id: "dashboard", label: "Tổng quan", icon: "fi-rr-apps", activeIcon: "fi-sr-apps" },
+    { id: "calendar", label: "Lịch Âm Dương", mobileLabel: "Lịch", icon: "fi-rr-calendar", activeIcon: "fi-sr-calendar" },
+    { id: "expenses", label: "Thu Chi", icon: "fi-rr-wallet", activeIcon: "fi-sr-wallet" },
+    { id: "notifications", label: "Thông báo", icon: "fi-rr-bell", activeIcon: "fi-sr-bell", adminOnly: true },
+    { id: "settings", label: "Cài đặt", icon: "fi-rr-settings", activeIcon: "fi-sr-settings", adminOnly: true },
+  ];
 
 export default function AppShell({
   activeTab,
@@ -102,10 +102,10 @@ export default function AppShell({
   const mobileNavItems = isAdminOrSuper
     ? visibleNavItems
     : [
-        visibleNavItems.find((i) => i.id === "dashboard")!,
-        visibleNavItems.find((i) => i.id === "expenses")!,
-        visibleNavItems.find((i) => i.id === "calendar")!,
-      ];
+      visibleNavItems.find((i) => i.id === "dashboard")!,
+      visibleNavItems.find((i) => i.id === "expenses")!,
+      visibleNavItems.find((i) => i.id === "calendar")!,
+    ];
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-slate-100">
@@ -123,11 +123,10 @@ export default function AppShell({
               <button
                 key={item.id}
                 onClick={() => onTabChange(item.id)}
-                className={`w-full flex items-center justify-between px-3.5 py-3 rounded-2xl text-sm font-semibold transition-all ${
-                  isActive
-                    ? "bg-brand-50 text-brand-700 shadow-xs"
-                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                }`}
+                className={`w-full flex items-center justify-between px-3.5 py-3 rounded-2xl text-sm font-semibold transition-all ${isActive
+                  ? "bg-brand-50 text-brand-700 shadow-xs"
+                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                  }`}
               >
                 <span className="flex items-center gap-3">
                   <i className={`fi ${isActive ? item.activeIcon : item.icon} text-lg`} />
@@ -146,16 +145,14 @@ export default function AppShell({
         {/* Trạng thái Firebase ở đáy Sidebar */}
         <div className="p-4 border-t border-slate-100">
           <div
-            className={`px-3 py-2.5 rounded-2xl text-xs flex items-center gap-2 ${
-              isFirebaseConfigured && !isDemoMode
-                ? "bg-emerald-50 text-emerald-700"
-                : "bg-amber-50 text-amber-700"
-            }`}
+            className={`px-3 py-2.5 rounded-2xl text-xs flex items-center gap-2 ${isFirebaseConfigured && !isDemoMode
+              ? "bg-emerald-50 text-emerald-700"
+              : "bg-amber-50 text-amber-700"
+              }`}
           >
             <i
-              className={`fi ${
-                isFirebaseConfigured && !isDemoMode ? "fi-sr-cloud-check" : "fi-rr-info"
-              } text-sm`}
+              className={`fi ${isFirebaseConfigured && !isDemoMode ? "fi-sr-cloud-check" : "fi-rr-info"
+                } text-sm`}
             />
             <span className="truncate font-semibold">
               {isFirebaseConfigured && !isDemoMode ? "Đã kết nối Firebase" : "Chế độ Demo"}
@@ -165,9 +162,9 @@ export default function AppShell({
       </aside>
 
       {/* Main Content Area */}
-      <div className="flex-1 md:pl-64 lg:pl-72 flex flex-col min-h-screen pb-24 md:pb-0">
+      <div className="flex-1 md:pl-64 lg:pl-72 flex flex-col min-h-screen pb-20 md:pb-0">
         {/* Top Bar (Desktop + Mobile): Chuông Thông Báo cạnh Avatar User */}
-        <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between">
+        <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200 px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between">
           <div className="flex items-center gap-2.5 md:hidden">
             <AppLogo size="sm" />
             <span className="font-bold text-slate-900 text-base">iSimple</span>
@@ -189,11 +186,10 @@ export default function AppShell({
                 setShowNotifBox((prev) => !prev);
                 setShowProfileMenu(false);
               }}
-              className={`relative w-10 h-10 rounded-full flex items-center justify-center transition-colors ${
-                showNotifBox
-                  ? "bg-brand-50 text-brand-700"
-                  : "text-slate-600 hover:bg-slate-100"
-              }`}
+              className={`relative w-10 h-10 rounded-full flex items-center justify-center transition-colors ${showNotifBox
+                ? "bg-brand-50 text-brand-700"
+                : "text-slate-600 hover:bg-slate-100"
+                }`}
               aria-label="Mở hộp thông báo"
             >
               <i className={`fi ${showNotifBox ? "fi-sr-bell" : "fi-rr-bell"} text-lg`} />
@@ -264,22 +260,20 @@ export default function AppShell({
                       {togglingPush
                         ? "Đang xử lý..."
                         : pushStatus === "enabled"
-                        ? "Đang bật"
-                        : pushStatus === "denied"
-                        ? "Bị chặn"
-                        : pushStatus === "unsupported"
-                        ? "Cần HTTPS"
-                        : "Đang tắt"}
+                          ? "Đang bật"
+                          : pushStatus === "denied"
+                            ? "Bị chặn"
+                            : pushStatus === "unsupported"
+                              ? "Cần HTTPS"
+                              : "Đang tắt"}
                     </span>
                     <span
-                      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                        pushStatus === "enabled" ? "bg-emerald-500" : "bg-slate-300"
-                      }`}
+                      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${pushStatus === "enabled" ? "bg-emerald-500" : "bg-slate-300"
+                        }`}
                     >
                       <span
-                        className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
-                          pushStatus === "enabled" ? "translate-x-6" : "translate-x-1"
-                        }`}
+                        className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${pushStatus === "enabled" ? "translate-x-6" : "translate-x-1"
+                          }`}
                       />
                     </span>
                   </button>
@@ -302,8 +296,8 @@ export default function AppShell({
                         n.priority === "urgent"
                           ? "bg-rose-100 text-rose-600"
                           : n.priority === "important"
-                          ? "bg-amber-100 text-amber-700"
-                          : "bg-brand-100 text-brand-600";
+                            ? "bg-amber-100 text-amber-700"
+                            : "bg-brand-100 text-brand-600";
                       return (
                         <div
                           key={n.id}
@@ -311,11 +305,10 @@ export default function AppShell({
                             if (!isRead) onMarkRead(n.id);
                             setDetailNotif(n);
                           }}
-                          className={`p-3.5 rounded-2xl border cursor-pointer transition-all flex items-start gap-3 ${
-                            isRead
-                              ? "bg-white/90 border-slate-200/80 hover:bg-white"
-                              : "bg-white border-brand-300 border-l-4 border-l-brand-600 shadow-sm hover:shadow-md"
-                          }`}
+                          className={`p-3.5 rounded-2xl border cursor-pointer transition-all flex items-start gap-3 ${isRead
+                            ? "bg-white/90 border-slate-200/80 hover:bg-white"
+                            : "bg-white border-brand-300 border-l-4 border-l-brand-600 shadow-sm hover:shadow-md"
+                            }`}
                         >
                           <div
                             className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${iconColors}`}
@@ -376,17 +369,16 @@ export default function AppShell({
         </header>
 
         {/* Page Container */}
-        <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7">
+        <main className="flex-1 max-w-6xl w-full mx-auto px-2.5 sm:px-6 lg:px-8 py-3 sm:py-7">
           {children}
         </main>
       </div>
 
       {/* Mobile Bottom Navigation - Hiệu ứng Liquid Glass, Thu Chi nổi bật chính giữa */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 px-3 pb-3 pt-2 pointer-events-none">
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 px-2.5 pb-2 pt-1 pointer-events-none">
         <div
-          className={`relative pointer-events-auto mx-auto max-w-md h-[68px] rounded-[30px] bg-white/30 backdrop-blur-3xl backdrop-saturate-150 shadow-[0_14px_38px_-6px_rgba(15,23,42,0.18)] px-2 grid ${
-            isAdminOrSuper ? "grid-cols-5" : "grid-cols-3"
-          } items-center`}
+          className={`relative pointer-events-auto mx-auto max-w-md h-[68px] rounded-[30px] bg-white/30 backdrop-blur-3xl backdrop-saturate-150 shadow-[0_14px_38px_-6px_rgba(15,23,42,0.18)] px-2 grid ${isAdminOrSuper ? "grid-cols-5" : "grid-cols-3"
+            } items-center`}
         >
           {/* Lớp ánh sáng phản chiếu bề mặt kính lỏng */}
           <div className="pointer-events-none absolute inset-0 rounded-[30px] bg-gradient-to-b from-white/35 via-white/5 to-transparent" />
@@ -405,11 +397,10 @@ export default function AppShell({
                   className="relative z-10 flex items-center justify-center -mt-4 active:scale-95 transition-transform"
                 >
                   <div
-                    className={`w-[56px] h-[56px] rounded-full flex items-center justify-center ring-4 ring-white text-white transition-all ${
-                      isActive
-                        ? "bg-gradient-to-tr from-brand-700 via-brand-600 to-indigo-600 shadow-[0_12px_28px_rgba(37,99,235,0.55)] scale-105"
-                        : "bg-gradient-to-tr from-brand-600 via-brand-600 to-indigo-600 shadow-[0_10px_24px_rgba(37,99,235,0.45)]"
-                    }`}
+                    className={`w-[56px] h-[56px] rounded-full flex items-center justify-center text-white transition-all ${isActive
+                      ? "bg-gradient-to-tr from-brand-700 via-brand-600 to-indigo-600 shadow-[0_12px_28px_rgba(37,99,235,0.55)] scale-105"
+                      : "bg-gradient-to-tr from-brand-600 via-brand-600 to-indigo-600 shadow-[0_10px_24px_rgba(37,99,235,0.45)]"
+                      }`}
                   >
                     <i className={`fi ${isActive ? item.activeIcon : item.icon} text-[22px]`} />
                   </div>
@@ -423,11 +414,10 @@ export default function AppShell({
                 onClick={() => onTabChange(item.id)}
                 aria-label={item.mobileLabel || item.label}
                 title={item.mobileLabel || item.label}
-                className={`relative z-10 flex items-center justify-center py-2 px-1 rounded-2xl transition-all active:scale-95 ${
-                  isActive
-                    ? "text-brand-700"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
+                className={`relative z-10 flex items-center justify-center py-2 px-1 rounded-2xl transition-all active:scale-95 ${isActive
+                  ? "text-brand-700"
+                  : "text-slate-600 hover:text-slate-900"
+                  }`}
               >
                 <div className="relative flex items-center justify-center">
                   <i className={`fi ${isActive ? item.activeIcon : item.icon} text-xl`} />

@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
 import { AppNotification, NotificationPriority } from "@/types";
+import Modal from "@/components/Modal";
 
 interface NotificationDetailModalProps {
   notification: Pick<
@@ -37,36 +37,26 @@ export default function NotificationDetailModal({
   notification,
   onClose,
 }: NotificationDetailModalProps) {
-  const [mounted, setMounted] = useState(false);
+  const [cachedNotif, setCachedNotif] = useState(notification);
 
   useEffect(() => {
-    setMounted(true);
-  }, []);
+    if (notification) {
+      setCachedNotif(notification);
+    }
+  }, [notification]);
 
-  useEffect(() => {
-    if (!notification) return;
-    const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", handleEsc);
-    return () => document.removeEventListener("keydown", handleEsc);
-  }, [notification, onClose]);
+  const activeNotif = notification || cachedNotif;
+  const style = PRIORITY_STYLE[activeNotif?.priority || "normal"];
 
-  if (!notification || !mounted) return null;
-
-  const style = PRIORITY_STYLE[notification.priority || "normal"];
-
-  return createPortal(
-    <div
-      data-confirm-modal="true"
-      onClick={onClose}
-      className="fixed inset-0 !mt-0 z-[100] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4"
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-200 p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto"
-      >
-        <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3.5">
+  return (
+    <Modal
+      open={Boolean(notification)}
+      onClose={onClose}
+      size="md"
+      zIndex={100}
+      dataConfirmModal
+      customHeader={
+        activeNotif && (
           <div className="flex items-center gap-3 min-w-0">
             <div
               className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${style.iconBg}`}
@@ -80,44 +70,40 @@ export default function NotificationDetailModal({
                 {style.label}
               </span>
               <p className="text-xs text-slate-400 mt-1">
-                {new Date(notification.createdAt).toLocaleString("vi-VN")}
+                {new Date(activeNotif.createdAt).toLocaleString("vi-VN")}
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center shrink-0"
-            aria-label="Đóng"
-          >
-            <i className="fi fi-rr-cross-small text-xl" />
-          </button>
-        </div>
+        )
+      }
+      bodyClassName="space-y-4"
+    >
+      {activeNotif && (
+        <>
+          <div className="space-y-2.5">
+            <h4 className="text-base sm:text-lg font-bold text-slate-900 leading-snug">
+              {activeNotif.title}
+            </h4>
+            <p className="text-sm text-slate-700 whitespace-pre-wrap leading-relaxed bg-slate-50 rounded-2xl p-3.5 border border-slate-200/70">
+              {activeNotif.body}
+            </p>
+          </div>
 
-        <div className="space-y-2.5">
-          <h4 className="text-base sm:text-lg font-bold text-slate-900 leading-snug">
-            {notification.title}
-          </h4>
-          <p className="text-sm text-slate-700 whitespace-pre-wrap leading-relaxed bg-slate-50 rounded-2xl p-3.5 border border-slate-200/70">
-            {notification.body}
-          </p>
-        </div>
-
-        <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-          <span>
-            Người gửi: <strong className="text-slate-800">{notification.senderName}</strong>
-          </span>
-          <span>
-            Gửi tới:{" "}
-            <strong className="text-slate-800">
-              {notification.targetUserId === "all"
-                ? "Tất cả"
-                : notification.targetUserName || "Cá nhân"}
-            </strong>
-          </span>
-        </div>
-      </div>
-    </div>,
-    document.body
+          <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+            <span>
+              Người gửi: <strong className="text-slate-800">{activeNotif.senderName}</strong>
+            </span>
+            <span>
+              Gửi tới:{" "}
+              <strong className="text-slate-800">
+                {activeNotif.targetUserId === "all"
+                  ? "Tất cả"
+                  : activeNotif.targetUserName || "Cá nhân"}
+              </strong>
+            </span>
+          </div>
+        </>
+      )}
+    </Modal>
   );
 }

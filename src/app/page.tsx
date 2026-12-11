@@ -376,9 +376,6 @@ export default function HomePage() {
           loadingUsers={loadingStates.users}
           loadingFamilies={loadingStates.families}
           loadingSavings={loadingStates.savings}
-          pushStatus={pushStatus}
-          onEnablePush={enableWebPush}
-          onDisablePush={disableWebPush}
           onCreateUser={createManagedUser}
           onUpdateUser={updateManagedUser}
           onDeleteUser={deleteManagedUser}

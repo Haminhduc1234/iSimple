@@ -90,7 +90,7 @@ export default function NotificationsView({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3 sm:space-y-5">
       {/* Công tắc Bật/Tắt nhận thông báo */}
       <div className="flex items-center justify-end">
         <div className="flex flex-wrap gap-2 w-full sm:w-auto">
@@ -126,12 +126,12 @@ export default function NotificationsView({
         </div>
       </div>
 
-      <div className={`grid grid-cols-1 ${isAdminOrSuper ? "lg:grid-cols-3" : ""} gap-5`}>
+      <div className={`grid grid-cols-1 ${isAdminOrSuper ? "lg:grid-cols-3" : ""} gap-3 sm:gap-5`}>
         {/* Form Bắn thông báo (chỉ Super Admin / Admin) */}
         {isAdminOrSuper && (
           <form
             onSubmit={handleSend}
-            className="relative overflow-hidden app-card bg-gradient-to-tr from-violet-50/45 via-white to-brand-50/50 p-5 space-y-4 h-fit"
+            className="relative overflow-hidden app-card bg-gradient-to-tr from-violet-50/45 via-white to-brand-50/50 p-3.5 sm:p-5 space-y-3 sm:space-y-4 h-fit"
           >
             <div className="pointer-events-none absolute -left-8 -bottom-8 w-32 h-32 rounded-full bg-violet-400/15" />
             <div className="pointer-events-none absolute right-4 top-4 w-10 h-10 rounded-2xl rotate-12 bg-brand-300/20" />
@@ -212,7 +212,7 @@ export default function NotificationsView({
         )}
 
         {/* Danh sách thông báo đã nhận / đã gửi */}
-        <div className={`relative overflow-hidden ${isAdminOrSuper ? "lg:col-span-2" : ""} app-card bg-gradient-to-bl from-sky-50/45 via-white to-indigo-50/40 p-5 sm:p-6`}>
+        <div className={`relative overflow-hidden ${isAdminOrSuper ? "lg:col-span-2" : ""} app-card bg-gradient-to-bl from-sky-50/45 via-white to-indigo-50/40 p-3.5 sm:p-6`}>
           <div className="pointer-events-none absolute -right-10 -bottom-10 w-36 h-36 rounded-full bg-sky-400/15" />
           <div className="pointer-events-none absolute left-1/2 -top-8 w-20 h-20 rounded-full border border-indigo-200/50" />
           <h3 className="relative z-10 font-bold text-slate-900 text-base mb-4">
