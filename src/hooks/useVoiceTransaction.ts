@@ -83,6 +83,7 @@ export function useVoiceTransaction({
   const [mode, setMode] = useState<VoiceMode>("unsupported");
 
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const persistentRecognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
@@ -112,14 +113,14 @@ export function useVoiceTransaction({
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    if (getSpeechRecognitionCtor()) {
-      setMode("speech");
-    } else if (
+    if (
       typeof navigator !== "undefined" &&
       Boolean(navigator.mediaDevices?.getUserMedia) &&
       typeof MediaRecorder !== "undefined"
     ) {
       setMode("audio");
+    } else if (getSpeechRecognitionCtor()) {
+      setMode("speech");
     } else {
       setMode("unsupported");
     }
@@ -265,32 +266,138 @@ export function useVoiceTransaction({
     hadErrorRef.current = false;
     processedSessionRef.current = false;
 
+    // Ưu tiên MediaRecorder + Gemini Audio (ổn định trên iOS PWA, Safari, Android, Desktop)
+    if (navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== "undefined") {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        mediaStreamRef.current = stream;
+        audioChunksRef.current = [];
+
+        const preferredMime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+          ? "audio/webm;codecs=opus"
+          : MediaRecorder.isTypeSupported("audio/webm")
+            ? "audio/webm"
+            : MediaRecorder.isTypeSupported("audio/mp4")
+              ? "audio/mp4"
+              : "";
+
+        const recorder = preferredMime
+          ? new MediaRecorder(stream, { mimeType: preferredMime })
+          : new MediaRecorder(stream);
+
+        recorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) {
+            audioChunksRef.current.push(e.data);
+          }
+        };
+
+        recorder.onstop = () => {
+          const mimeType = recorder.mimeType || preferredMime || "audio/webm";
+          const blob = new Blob(audioChunksRef.current, { type: mimeType });
+          audioChunksRef.current = [];
+          mediaRecorderRef.current = null;
+          stopMediaStream();
+
+          if (cancelledRef.current) {
+            updateStatus("idle");
+            return;
+          }
+          if (blob.size < 256) {
+            setError("Đoạn ghi âm quá ngắn. Vui lòng thử lại.");
+            updateStatus("idle");
+            return;
+          }
+          void parseAudioWithServer(blob, mimeType);
+        };
+
+        mediaRecorderRef.current = recorder;
+        updateStatus("listening");
+        recorder.start();
+
+        // Tự động dừng khi im lặng ~1.6s sau khi đã nói (hoặc tối đa 15s)
+        maxDurationTimerRef.current = window.setTimeout(() => {
+          if (recorder.state !== "inactive") {
+            recorder.stop();
+          }
+        }, 15000);
+
+        try {
+          const AudioCtx =
+            window.AudioContext ||
+            (window as unknown as { webkitAudioContext?: typeof AudioContext })
+              .webkitAudioContext;
+          if (AudioCtx) {
+            const ctx = new AudioCtx();
+            if (ctx.state === "suspended") {
+              await ctx.resume();
+            }
+            audioContextRef.current = ctx;
+            const source = ctx.createMediaStreamSource(stream);
+            const analyser = ctx.createAnalyser();
+            analyser.fftSize = 512;
+            source.connect(analyser);
+            const data = new Uint8Array(analyser.frequencyBinCount);
+
+            let hasSpoken = false;
+            let lastSoundAt = performance.now();
+
+            const checkSilence = () => {
+              if (recorder.state === "inactive" || cancelledRef.current) return;
+              analyser.getByteTimeDomainData(data);
+              let sumSquares = 0;
+              for (let i = 0; i < data.length; i++) {
+                const v = (data[i] - 128) / 128;
+                sumSquares += v * v;
+              }
+              const rms = Math.sqrt(sumSquares / data.length);
+              const now = performance.now();
+
+              if (rms > 0.025) {
+                hasSpoken = true;
+                lastSoundAt = now;
+              } else if (hasSpoken && now - lastSoundAt > 1600) {
+                recorder.stop();
+                return;
+              }
+
+              vadFrameRef.current = window.requestAnimationFrame(checkSilence);
+            };
+
+            vadFrameRef.current = window.requestAnimationFrame(checkSilence);
+          }
+        } catch {
+          // Ignore AudioContext errors; user can still stop manually or hit 15s cap
+        }
+      } catch {
+        stopMediaStream();
+        setError("Vui lòng cấp quyền Micro để ghi âm.");
+        updateStatus("idle");
+      }
+      return;
+    }
+
+    // Fallback Web Speech API nếu trình duyệt không hỗ trợ MediaRecorder
     const SpeechCtor = getSpeechRecognitionCtor();
     if (SpeechCtor) {
       try {
-        if (recognitionRef.current) {
-          try {
-            recognitionRef.current.abort();
-          } catch {
-            // Ignore
-          }
-          recognitionRef.current = null;
+        let recognition = persistentRecognitionRef.current;
+        if (!recognition) {
+          recognition = new SpeechCtor();
+          persistentRecognitionRef.current = recognition;
         }
-
-        const recognition = new SpeechCtor();
         recognition.lang = "vi-VN";
         recognition.interimResults = true;
         recognition.continuous = false;
         recognition.maxAlternatives = 1;
 
-        const finishRecognitionSession = () => {
+        const finishRecognitionSession = (shouldAbort = false) => {
           if (processedSessionRef.current || cancelledRef.current) return;
           processedSessionRef.current = true;
           clearTimersAndVad();
           const prev = recognitionRef.current;
           recognitionRef.current = null;
           finishSessionRef.current = null;
-          if (prev) {
+          if (shouldAbort && prev) {
             try {
               prev.abort();
             } catch {
@@ -308,21 +415,20 @@ export function useVoiceTransaction({
           }
         };
 
-        finishSessionRef.current = finishRecognitionSession;
+        finishSessionRef.current = () => finishRecognitionSession(true);
 
         const safeStopRecognition = () => {
           try {
             recognition.stop();
           } catch {
-            finishRecognitionSession();
+            finishRecognitionSession(true);
             return;
           }
           if (stopFallbackTimerRef.current !== null) {
             window.clearTimeout(stopFallbackTimerRef.current);
           }
-          // Trên iOS Safari, recognition.stop() đôi khi không bắn onend ở lần thứ 2 -> ép kết thúc sau 900ms
           stopFallbackTimerRef.current = window.setTimeout(() => {
-            finishRecognitionSession();
+            finishRecognitionSession(true);
           }, 900);
         };
 
@@ -377,12 +483,32 @@ export function useVoiceTransaction({
         };
 
         recognition.onend = () => {
-          finishRecognitionSession();
+          finishRecognitionSession(false);
         };
 
         recognitionRef.current = recognition;
         updateStatus("listening");
-        recognition.start();
+        try {
+          recognition.start();
+        } catch {
+          try {
+            recognition.abort();
+          } catch {
+            // Ignore
+          }
+          const fresh = new SpeechCtor();
+          fresh.lang = recognition.lang;
+          fresh.interimResults = recognition.interimResults;
+          fresh.continuous = recognition.continuous;
+          fresh.maxAlternatives = recognition.maxAlternatives;
+          fresh.onresult = recognition.onresult;
+          fresh.onspeechend = recognition.onspeechend;
+          fresh.onerror = recognition.onerror;
+          fresh.onend = recognition.onend;
+          persistentRecognitionRef.current = fresh;
+          recognitionRef.current = fresh;
+          fresh.start();
+        }
         return;
       } catch {
         recognitionRef.current = null;
@@ -390,114 +516,6 @@ export function useVoiceTransaction({
         updateStatus("idle");
         return;
       }
-    }
-
-    // Fallback MediaRecorder (cho iOS Safari / trình duyệt không có Web Speech API)
-    if (navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== "undefined") {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        mediaStreamRef.current = stream;
-        audioChunksRef.current = [];
-
-        const preferredMime = MediaRecorder.isTypeSupported("audio/webm")
-          ? "audio/webm"
-          : MediaRecorder.isTypeSupported("audio/mp4")
-            ? "audio/mp4"
-            : "";
-
-        const recorder = preferredMime
-          ? new MediaRecorder(stream, { mimeType: preferredMime })
-          : new MediaRecorder(stream);
-
-        recorder.ondataavailable = (e) => {
-          if (e.data && e.data.size > 0) {
-            audioChunksRef.current.push(e.data);
-          }
-        };
-
-        recorder.onstop = () => {
-          const mimeType = recorder.mimeType || preferredMime || "audio/webm";
-          const blob = new Blob(audioChunksRef.current, { type: mimeType });
-          audioChunksRef.current = [];
-          mediaRecorderRef.current = null;
-          stopMediaStream();
-
-          if (cancelledRef.current) {
-            updateStatus("idle");
-            return;
-          }
-          if (blob.size < 256) {
-            setError("Đoạn ghi âm quá ngắn. Vui lòng thử lại.");
-            updateStatus("idle");
-            return;
-          }
-          void parseAudioWithServer(blob, mimeType);
-        };
-
-        mediaRecorderRef.current = recorder;
-        updateStatus("listening");
-        recorder.start();
-
-        // Tự động dừng khi im lặng ~1.8s sau khi đã nói (hoặc tối đa 15s)
-        maxDurationTimerRef.current = window.setTimeout(() => {
-          if (recorder.state !== "inactive") {
-            recorder.stop();
-          }
-        }, 15000);
-
-        try {
-          const AudioCtx =
-            window.AudioContext ||
-            (window as unknown as { webkitAudioContext?: typeof AudioContext })
-              .webkitAudioContext;
-          if (AudioCtx) {
-            const ctx = new AudioCtx();
-            if (ctx.state === "suspended") {
-              await ctx.resume();
-            }
-            audioContextRef.current = ctx;
-            const source = ctx.createMediaStreamSource(stream);
-            const analyser = ctx.createAnalyser();
-            analyser.fftSize = 512;
-            source.connect(analyser);
-            const data = new Uint8Array(analyser.frequencyBinCount);
-
-            let hasSpoken = false;
-            let lastSoundAt = performance.now();
-
-            const checkSilence = () => {
-              if (recorder.state === "inactive" || cancelledRef.current) return;
-              analyser.getByteTimeDomainData(data);
-              let sumSquares = 0;
-              for (let i = 0; i < data.length; i++) {
-                const v = (data[i] - 128) / 128;
-                sumSquares += v * v;
-              }
-              const rms = Math.sqrt(sumSquares / data.length);
-              const now = performance.now();
-
-              if (rms > 0.03) {
-                hasSpoken = true;
-                lastSoundAt = now;
-              } else if (hasSpoken && now - lastSoundAt > 1800) {
-                recorder.stop();
-                return;
-              }
-
-              vadFrameRef.current = window.requestAnimationFrame(checkSilence);
-            };
-
-            vadFrameRef.current = window.requestAnimationFrame(checkSilence);
-          }
-        } catch {
-          // Ignore AudioContext errors; user can still stop manually or hit 15s cap
-        }
-      } catch {
-        stopMediaStream();
-        setError("Vui lòng cấp quyền Micro để ghi âm.");
-        updateStatus("idle");
-      }
-      return;
     }
 
     setError("Trình duyệt này chưa hỗ trợ nhập bằng giọng nói.");
