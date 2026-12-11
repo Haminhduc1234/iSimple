@@ -5,6 +5,7 @@ import {
   ParsedVoiceTransaction,
   parseVietnameseTransactionText,
 } from "@/lib/voiceParser";
+import { TransactionType } from "@/types";
 
 interface SpeechRecognitionAlternativeLike {
   transcript: string;
@@ -30,6 +31,7 @@ interface SpeechRecognitionLike {
   continuous: boolean;
   maxAlternatives: number;
   onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onspeechend: (() => void) | null;
   onerror: ((event: SpeechRecognitionErrorEventLike) => void) | null;
   onend: (() => void) | null;
   start: () => void;
@@ -66,11 +68,13 @@ export type VoiceMode = "speech" | "audio" | "unsupported";
 
 interface UseVoiceTransactionOptions {
   todayISO: string;
+  transactionType?: TransactionType;
   onResult: (parsed: ParsedVoiceTransaction, source: "gemini" | "fallback") => void;
 }
 
 export function useVoiceTransaction({
   todayISO,
+  transactionType,
   onResult,
 }: UseVoiceTransactionOptions) {
   const [status, setStatus] = useState<VoiceStatus>("idle");
@@ -88,14 +92,18 @@ export function useVoiceTransaction({
   const processedSessionRef = useRef(false);
   const statusRef = useRef<VoiceStatus>("idle");
   const silenceTimerRef = useRef<number | null>(null);
+  const stopFallbackTimerRef = useRef<number | null>(null);
   const maxDurationTimerRef = useRef<number | null>(null);
   const vadFrameRef = useRef<number | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
+  const finishSessionRef = useRef<(() => void) | null>(null);
   const onResultRef = useRef(onResult);
   const todayISORef = useRef(todayISO);
+  const transactionTypeRef = useRef<TransactionType | undefined>(transactionType);
 
   onResultRef.current = onResult;
   todayISORef.current = todayISO;
+  transactionTypeRef.current = transactionType;
 
   const updateStatus = useCallback((next: VoiceStatus) => {
     statusRef.current = next;
@@ -121,6 +129,10 @@ export function useVoiceTransaction({
     if (silenceTimerRef.current !== null) {
       window.clearTimeout(silenceTimerRef.current);
       silenceTimerRef.current = null;
+    }
+    if (stopFallbackTimerRef.current !== null) {
+      window.clearTimeout(stopFallbackTimerRef.current);
+      stopFallbackTimerRef.current = null;
     }
     if (maxDurationTimerRef.current !== null) {
       window.clearTimeout(maxDurationTimerRef.current);
@@ -175,7 +187,11 @@ export function useVoiceTransaction({
       const res = await fetch("/api/transactions/parse-voice", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: trimmed, todayISO: todayISORef.current }),
+        body: JSON.stringify({
+          text: trimmed,
+          todayISO: todayISORef.current,
+          fixedType: transactionTypeRef.current,
+        }),
       });
       const json = (await res.json()) as {
         ok?: boolean;
@@ -186,11 +202,19 @@ export function useVoiceTransaction({
       if (res.ok && json.ok && json.data) {
         onResultRef.current(json.data, json.source || "fallback");
       } else {
-        const fallback = parseVietnameseTransactionText(trimmed, todayISORef.current);
+        const fallback = parseVietnameseTransactionText(
+          trimmed,
+          todayISORef.current,
+          transactionTypeRef.current
+        );
         onResultRef.current(fallback, "fallback");
       }
     } catch {
-      const fallback = parseVietnameseTransactionText(trimmed, todayISORef.current);
+      const fallback = parseVietnameseTransactionText(
+        trimmed,
+        todayISORef.current,
+        transactionTypeRef.current
+      );
       onResultRef.current(fallback, "fallback");
     } finally {
       updateStatus("idle");
@@ -208,6 +232,7 @@ export function useVoiceTransaction({
           audioBase64,
           mimeType,
           todayISO: todayISORef.current,
+          fixedType: transactionTypeRef.current,
         }),
       });
       const json = (await res.json()) as {
@@ -262,7 +287,16 @@ export function useVoiceTransaction({
           if (processedSessionRef.current || cancelledRef.current) return;
           processedSessionRef.current = true;
           clearTimersAndVad();
+          const prev = recognitionRef.current;
           recognitionRef.current = null;
+          finishSessionRef.current = null;
+          if (prev) {
+            try {
+              prev.abort();
+            } catch {
+              // Ignore
+            }
+          }
           const finalText = transcriptRef.current.trim();
           if (finalText) {
             void parseTranscriptWithServer(finalText);
@@ -272,6 +306,24 @@ export function useVoiceTransaction({
             }
             updateStatus("idle");
           }
+        };
+
+        finishSessionRef.current = finishRecognitionSession;
+
+        const safeStopRecognition = () => {
+          try {
+            recognition.stop();
+          } catch {
+            finishRecognitionSession();
+            return;
+          }
+          if (stopFallbackTimerRef.current !== null) {
+            window.clearTimeout(stopFallbackTimerRef.current);
+          }
+          // Trên iOS Safari, recognition.stop() đôi khi không bắn onend ở lần thứ 2 -> ép kết thúc sau 900ms
+          stopFallbackTimerRef.current = window.setTimeout(() => {
+            finishRecognitionSession();
+          }, 900);
         };
 
         recognition.onresult = (event) => {
@@ -291,25 +343,21 @@ export function useVoiceTransaction({
           }
 
           if (transcriptRef.current) {
-            if (hasFinal) {
-              // Có kết quả final -> dừng sớm để xử lý ngay
-              silenceTimerRef.current = window.setTimeout(() => {
-                try {
-                  recognition.stop();
-                } catch {
-                  finishRecognitionSession();
-                }
-              }, 350);
-            } else {
-              // Tự động dừng sau ~1.6s im lặng kể từ khi có nội dung
-              silenceTimerRef.current = window.setTimeout(() => {
-                try {
-                  recognition.stop();
-                } catch {
-                  finishRecognitionSession();
-                }
-              }, 1600);
+            const delay = hasFinal ? 500 : 1800;
+            silenceTimerRef.current = window.setTimeout(() => {
+              safeStopRecognition();
+            }, delay);
+          }
+        };
+
+        recognition.onspeechend = () => {
+          if (transcriptRef.current) {
+            if (silenceTimerRef.current !== null) {
+              window.clearTimeout(silenceTimerRef.current);
             }
+            silenceTimerRef.current = window.setTimeout(() => {
+              safeStopRecognition();
+            }, 600);
           }
         };
 
@@ -458,8 +506,15 @@ export function useVoiceTransaction({
       try {
         recognitionRef.current.stop();
       } catch {
-        // Ignore
+        finishSessionRef.current?.();
+        return;
       }
+      if (stopFallbackTimerRef.current !== null) {
+        window.clearTimeout(stopFallbackTimerRef.current);
+      }
+      stopFallbackTimerRef.current = window.setTimeout(() => {
+        finishSessionRef.current?.();
+      }, 900);
     } else if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
       mediaRecorderRef.current.stop();
     }

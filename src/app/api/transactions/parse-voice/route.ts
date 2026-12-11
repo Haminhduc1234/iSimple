@@ -12,6 +12,7 @@ interface ParseVoiceBody {
   audioBase64?: string;
   mimeType?: string;
   todayISO?: string;
+  fixedType?: TransactionType;
 }
 
 function getTodayISO(): string {
@@ -25,9 +26,14 @@ function getTodayISO(): string {
 function normalizeParsedResult(
   raw: Partial<ParsedVoiceTransaction>,
   todayISO: string,
-  fallbackText?: string
+  fallbackText?: string,
+  fixedType?: TransactionType
 ): ParsedVoiceTransaction {
-  const type: TransactionType = raw.type === "income" ? "income" : "expense";
+  const type: TransactionType = fixedType
+    ? fixedType
+    : raw.type === "income"
+      ? "income"
+      : "expense";
   const validCategories: readonly string[] =
     type === "income" ? INCOME_CATEGORY_NAMES : EXPENSE_CATEGORY_NAMES;
 
@@ -63,6 +69,10 @@ export async function POST(request: NextRequest) {
     const text = body.text?.trim() || "";
     const audioBase64 = body.audioBase64?.trim() || "";
     const mimeType = body.mimeType?.trim() || "audio/webm";
+    const fixedType: TransactionType | undefined =
+      body.fixedType === "income" || body.fixedType === "expense"
+        ? body.fixedType
+        : undefined;
     const todayISO =
       body.todayISO && /^\d{4}-\d{2}-\d{2}$/.test(body.todayISO)
         ? body.todayISO
@@ -81,7 +91,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({
           ok: true,
           source: "fallback",
-          data: parseVietnameseTransactionText(text, todayISO),
+          data: parseVietnameseTransactionText(text, todayISO, fixedType),
         });
       }
       return NextResponse.json(
@@ -100,8 +110,9 @@ export async function POST(request: NextRequest) {
       "Hãy trích xuất thông tin giao dịch từ nội dung giọng nói và trả về JSON thuần theo đúng schema:",
       `{ "type": "expense" | "income", "amount": number, "category": string, "date": "YYYY-MM-DD", "note": string, "transcript": string }`,
       "Quy tắc bắt buộc:",
-      '- Nếu câu bắt đầu bằng "Thu" (hoặc nói về nhận tiền, lương, thưởng, bán hàng, hoàn tiền...) -> type = "income".',
-      '- Nếu câu bắt đầu bằng "Chi" (hoặc nói về tiêu tiền, mua, ăn, uống, trả tiền...) -> type = "expense".',
+      fixedType
+        ? `- Người dùng đang ở tab "${fixedType === "income" ? "Thu" : "Chi"}", nên type BẮT BUỘC phải là "${fixedType}".`
+        : '- Nếu câu bắt đầu bằng "Thu" (hoặc nói về nhận tiền, lương, thưởng, bán hàng, hoàn tiền...) -> type = "income".\n- Nếu câu bắt đầu bằng "Chi" (hoặc nói về tiêu tiền, mua, ăn, uống, trả tiền...) -> type = "expense".',
       `- Nếu type = "expense", category PHẢI thuộc danh sách: ${EXPENSE_CATEGORY_NAMES.join(", ")}.`,
       `- Nếu type = "income", category PHẢI thuộc danh sách: ${INCOME_CATEGORY_NAMES.join(", ")}.`,
       '- Nếu không khớp danh mục cụ thể nhưng vẫn hiểu là khoản thu/chi hợp lệ, chọn "Khác".',
@@ -148,7 +159,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({
           ok: true,
           source: "fallback",
-          data: parseVietnameseTransactionText(text, todayISO),
+          data: parseVietnameseTransactionText(text, todayISO, fixedType),
         });
       }
       return NextResponse.json(
@@ -171,7 +182,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({
           ok: true,
           source: "fallback",
-          data: parseVietnameseTransactionText(text, todayISO),
+          data: parseVietnameseTransactionText(text, todayISO, fixedType),
         });
       }
       return NextResponse.json(
@@ -181,7 +192,7 @@ export async function POST(request: NextRequest) {
     }
 
     const parsedJson = JSON.parse(rawText) as Partial<ParsedVoiceTransaction>;
-    const normalized = normalizeParsedResult(parsedJson, todayISO, text);
+    const normalized = normalizeParsedResult(parsedJson, todayISO, text, fixedType);
 
     return NextResponse.json({
       ok: true,

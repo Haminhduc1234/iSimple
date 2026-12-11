@@ -298,14 +298,17 @@ function cleanNoteFromVoice(rawText: string): string {
 
 export function parseVietnameseTransactionText(
   rawText: string,
-  todayISO: string
+  todayISO: string,
+  fixedType?: TransactionType
 ): ParsedVoiceTransaction {
   const cleaned = rawText.trim();
   const lower = cleaned.toLowerCase();
 
-  // Ưu tiên cú pháp bắt đầu bằng "Thu ..." hoặc "Chi ..." (dùng ranh giới khoảng trắng để không nhầm "thuê", "thứ"...)
+  // Nếu đã chọn tab Thu/Chi thì dùng đúng loại đang chọn; ngược lại ưu tiên cú pháp "Thu ..." / "Chi ..."
   let type: TransactionType;
-  if (/^(?:khoản\s+)?thu(?=\s|$|[:.,!?-])/i.test(lower)) {
+  if (fixedType) {
+    type = fixedType;
+  } else if (/^(?:khoản\s+)?thu(?=\s|$|[:.,!?-])/i.test(lower)) {
     type = "income";
   } else if (/^(?:khoản\s+)?chi(?=\s|$|[:.,!?-])/i.test(lower)) {
     type = "expense";

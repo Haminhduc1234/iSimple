@@ -185,6 +185,7 @@ export default function ExpenseTrackerView({
     clearError: clearVoiceError,
   } = useVoiceTransaction({
     todayISO,
+    transactionType: type,
     onResult: (parsed) => {
       void handleVoiceParsed(parsed);
     },
