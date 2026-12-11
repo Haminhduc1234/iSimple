@@ -420,7 +420,6 @@ export default function ExpenseTrackerView({
 
         <div className="relative z-10 !mt-0 flex items-center justify-between gap-2">
           <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
-            <i className={`fi ${editingTxId ? "fi-rr-edit" : "fi-rr-add"} text-brand-600`} />
             <span>{editingTxId ? "Sửa thu chi" : "Thêm thu chi"}</span>
           </h3>
           <div className="flex items-center gap-2">
@@ -431,44 +430,6 @@ export default function ExpenseTrackerView({
                 className="text-xs font-semibold text-slate-500 hover:text-slate-800"
               >
                 Hủy
-              </button>
-            )}
-            {voiceMode !== "unsupported" && (
-              <button
-                type="button"
-                disabled={submitting || voiceStatus === "processing"}
-                onClick={() => {
-                  setVoiceFeedback(null);
-                  clearVoiceError();
-                  if (voiceStatus === "listening") {
-                    stopListening();
-                  } else {
-                    void startListening();
-                  }
-                }}
-                title={
-                  voiceStatus === "listening"
-                    ? "Dừng nghe và phân tích"
-                    : "Nhập nhanh bằng giọng nói"
-                }
-                aria-label={
-                  voiceStatus === "listening"
-                    ? "Dừng nghe và phân tích"
-                    : "Nhập nhanh bằng giọng nói"
-                }
-                className={`relative w-10 h-10 rounded-2xl active:scale-95 text-white ring-2 ring-white/80 flex items-center justify-center transition-all disabled:opacity-50 ${voiceStatus === "listening"
-                  ? "bg-rose-600 hover:bg-rose-700 animate-pulse shadow-[0_6px_16px_-4px_rgba(225,29,72,0.5)]"
-                  : "bg-gradient-to-tr from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 shadow-[0_6px_16px_-4px_rgba(16,185,129,0.45)]"
-                  }`}
-              >
-                <i
-                  className={`fi ${voiceStatus === "processing"
-                    ? "fi-rr-spinner animate-spin"
-                    : voiceStatus === "listening"
-                      ? "fi-sr-stop"
-                      : "fi-rr-microphone"
-                    } text-base leading-none`}
-                />
               </button>
             )}
             <button
@@ -482,73 +443,6 @@ export default function ExpenseTrackerView({
             </button>
           </div>
         </div>
-
-        {(voiceStatus !== "idle" || voiceError || voiceFeedback) && (
-          <div className="relative z-10">
-            {voiceStatus === "listening" && (
-              <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-between gap-2">
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-bold text-rose-700 flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping shrink-0" />
-                    <span>Đang nghe... (VD: &ldquo;Ăn phở 45k&rdquo;, &ldquo;Nhận lương 15 triệu&rdquo;)</span>
-                  </p>
-                  {liveTranscript && (
-                    <p className="text-xs text-slate-700 mt-1 italic truncate">
-                      &ldquo;{liveTranscript}&rdquo;
-                    </p>
-                  )}
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={stopListening}
-                    className="px-2.5 py-1 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold"
-                  >
-                    Xong
-                  </button>
-                  <button
-                    type="button"
-                    onClick={cancelListening}
-                    className="px-2 py-1 rounded-xl bg-white border border-rose-200 text-rose-700 text-xs font-semibold hover:bg-rose-100"
-                  >
-                    Hủy
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {voiceStatus === "processing" && (
-              <div className="p-3 rounded-2xl bg-brand-50 border border-brand-200 text-xs font-semibold text-brand-700 flex items-center gap-2">
-                <i className="fi fi-rr-spinner animate-spin" />
-                <span>Đang phân tích giọng nói...</span>
-              </div>
-            )}
-
-            {voiceStatus === "idle" && (voiceError || voiceFeedback) && (
-              <div
-                className={`p-3 rounded-2xl border text-xs font-semibold flex items-center justify-between gap-2 ${voiceError || voiceFeedback?.variant === "error"
-                  ? "bg-rose-50 border-rose-200 text-rose-700"
-                  : voiceFeedback?.variant === "success"
-                    ? "bg-emerald-50 border-emerald-200 text-emerald-700"
-                    : "bg-amber-50 border-amber-200 text-amber-800"
-                  }`}
-              >
-                <span>{voiceError || voiceFeedback?.text}</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    clearVoiceError();
-                    setVoiceFeedback(null);
-                  }}
-                  aria-label="Đóng thông báo"
-                  className="shrink-0 opacity-70 hover:opacity-100"
-                >
-                  <i className="fi fi-rr-cross-small text-sm leading-none" />
-                </button>
-              </div>
-            )}
-          </div>
-        )}
 
         {/* Toggle Thu / Chi to rõ */}
         <div className="grid grid-cols-2 gap-2 p-1.5 bg-slate-100 rounded-2xl">
@@ -763,8 +657,8 @@ export default function ExpenseTrackerView({
               title="Lọc"
               aria-label="Lọc"
               className={`h-9 px-2.5 sm:px-3 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-95 ${showFilter || hasActiveFilter
-                  ? "bg-brand-50 border-brand-200 text-brand-700"
-                  : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
+                ? "bg-brand-50 border-brand-200 text-brand-700"
+                : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
                 }`}
             >
               <i className="fi fi-rr-filter text-xs" />
@@ -811,8 +705,8 @@ export default function ExpenseTrackerView({
                       <div className="flex items-center gap-2.5 min-w-0">
                         <div
                           className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center shrink-0 ${tx.type === "income"
-                              ? "bg-emerald-100 text-emerald-700"
-                              : "bg-rose-100 text-rose-700"
+                            ? "bg-emerald-100 text-emerald-700"
+                            : "bg-rose-100 text-rose-700"
                             }`}
                         >
                           <i className={`fi ${getCategoryIcon(tx.category, tx.type)} text-xs sm:text-sm`} />
@@ -1100,6 +994,139 @@ export default function ExpenseTrackerView({
           }
         }}
       />
+
+      {voiceMode !== "unsupported" && (
+        <div className="fixed bottom-[40px] right-4 sm:right-6 z-40 flex flex-col items-end gap-2.5 pointer-events-none">
+          {(voiceStatus !== "idle" || voiceError || voiceFeedback) && (
+            <div className="pointer-events-auto w-72 sm:w-80 max-w-[calc(100vw-2rem)]">
+              {voiceStatus === "listening" && (
+                <div className="p-3.5 rounded-2xl bg-white/95 backdrop-blur-md border border-rose-200 shadow-xl space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="flex items-end gap-0.5 h-4 shrink-0" aria-hidden="true">
+                        <span className="w-1 h-2 bg-rose-500 rounded-full animate-bounce" style={{ animationDelay: "0ms" }} />
+                        <span className="w-1 h-4 bg-rose-600 rounded-full animate-bounce" style={{ animationDelay: "120ms" }} />
+                        <span className="w-1 h-2.5 bg-rose-500 rounded-full animate-bounce" style={{ animationDelay: "240ms" }} />
+                        <span className="w-1 h-3.5 bg-rose-600 rounded-full animate-bounce" style={{ animationDelay: "360ms" }} />
+                      </span>
+                      <span className="text-xs font-bold text-rose-700 truncate">
+                        Đang nghe...
+                      </span>
+                    </div>
+                    <span className="text-[10px] font-medium text-slate-400 shrink-0">
+                      Tự dừng khi xong
+                    </span>
+                  </div>
+
+                  <p className="text-xs text-slate-700 bg-rose-50/70 rounded-xl px-2.5 py-2 min-h-[34px] flex items-center">
+                    {liveTranscript ? (
+                      <span className="italic">&ldquo;{liveTranscript}&rdquo;</span>
+                    ) : (
+                      <span className="text-slate-400">
+                        VD: &ldquo;Ăn phở 45k&rdquo;, &ldquo;Nhận lương 15 triệu&rdquo;
+                      </span>
+                    )}
+                  </p>
+
+                  <div className="flex items-center justify-end gap-1.5">
+                    <button
+                      type="button"
+                      onClick={cancelListening}
+                      className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold transition-colors"
+                    >
+                      Hủy
+                    </button>
+                    <button
+                      type="button"
+                      onClick={stopListening}
+                      className="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition-colors"
+                    >
+                      <i className="fi fi-sr-stop text-[10px]" />
+                      <span>Dừng</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {voiceStatus === "processing" && (
+                <div className="p-3 rounded-2xl bg-white/95 backdrop-blur-md border border-brand-200 shadow-xl text-xs font-semibold text-brand-700 flex items-center gap-2">
+                  <i className="fi fi-rr-spinner animate-spin text-sm" />
+                  <span>Đang phân tích giọng nói...</span>
+                </div>
+              )}
+
+              {voiceStatus === "idle" && (voiceError || voiceFeedback) && (
+                <div
+                  className={`p-3 rounded-2xl border shadow-xl text-xs font-semibold flex items-start justify-between gap-2 backdrop-blur-md ${voiceError || voiceFeedback?.variant === "error"
+                    ? "bg-rose-50/95 border-rose-200 text-rose-700"
+                    : voiceFeedback?.variant === "success"
+                      ? "bg-emerald-50/95 border-emerald-200 text-emerald-700"
+                      : "bg-amber-50/95 border-amber-200 text-amber-800"
+                    }`}
+                >
+                  <span className="leading-relaxed">{voiceError || voiceFeedback?.text}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearVoiceError();
+                      setVoiceFeedback(null);
+                    }}
+                    aria-label="Đóng thông báo"
+                    className="shrink-0 opacity-70 hover:opacity-100 mt-0.5"
+                  >
+                    <i className="fi fi-rr-cross-small text-sm leading-none" />
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="pointer-events-auto relative">
+            {voiceStatus === "listening" && (
+              <span
+                aria-hidden="true"
+                className="absolute inset-0 rounded-full bg-rose-500/40 animate-ping"
+              />
+            )}
+            <button
+              type="button"
+              disabled={submitting || voiceStatus === "processing"}
+              onClick={() => {
+                setVoiceFeedback(null);
+                clearVoiceError();
+                if (voiceStatus === "listening") {
+                  stopListening();
+                } else {
+                  void startListening();
+                }
+              }}
+              title={
+                voiceStatus === "listening"
+                  ? "Dừng nghe và phân tích"
+                  : "Nhập nhanh bằng giọng nói"
+              }
+              aria-label={
+                voiceStatus === "listening"
+                  ? "Dừng nghe và phân tích"
+                  : "Nhập nhanh bằng giọng nói"
+              }
+              className={`relative w-14 h-14 rounded-full active:scale-95 text-white ring-4 ring-white/90 flex items-center justify-center transition-all disabled:opacity-50 ${voiceStatus === "listening"
+                ? "bg-rose-600 hover:bg-rose-700 shadow-[0_10px_24px_-4px_rgba(225,29,72,0.55)]"
+                : "bg-gradient-to-tr from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 shadow-[0_10px_24px_-4px_rgba(16,185,129,0.5)]"
+                }`}
+            >
+              <i
+                className={`fi ${voiceStatus === "processing"
+                  ? "fi-rr-spinner animate-spin"
+                  : voiceStatus === "listening"
+                    ? "fi-sr-stop"
+                    : "fi-rr-microphone"
+                  } text-xl leading-none`}
+              />
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

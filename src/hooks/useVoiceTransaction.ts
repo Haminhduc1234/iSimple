@@ -84,6 +84,10 @@ export function useVoiceTransaction({
   const audioChunksRef = useRef<Blob[]>([]);
   const transcriptRef = useRef("");
   const cancelledRef = useRef(false);
+  const silenceTimerRef = useRef<number | null>(null);
+  const maxDurationTimerRef = useRef<number | null>(null);
+  const vadFrameRef = useRef<number | null>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
   const onResultRef = useRef(onResult);
   const todayISORef = useRef(todayISO);
 
@@ -105,12 +109,32 @@ export function useVoiceTransaction({
     }
   }, []);
 
+  const clearTimersAndVad = useCallback(() => {
+    if (silenceTimerRef.current !== null) {
+      window.clearTimeout(silenceTimerRef.current);
+      silenceTimerRef.current = null;
+    }
+    if (maxDurationTimerRef.current !== null) {
+      window.clearTimeout(maxDurationTimerRef.current);
+      maxDurationTimerRef.current = null;
+    }
+    if (vadFrameRef.current !== null) {
+      window.cancelAnimationFrame(vadFrameRef.current);
+      vadFrameRef.current = null;
+    }
+    if (audioContextRef.current) {
+      void audioContextRef.current.close().catch(() => {});
+      audioContextRef.current = null;
+    }
+  }, []);
+
   const stopMediaStream = useCallback(() => {
+    clearTimersAndVad();
     if (mediaStreamRef.current) {
       mediaStreamRef.current.getTracks().forEach((t) => t.stop());
       mediaStreamRef.current = null;
     }
-  }, []);
+  }, [clearTimersAndVad]);
 
   useEffect(() => {
     return () => {
@@ -219,9 +243,24 @@ export function useVoiceTransaction({
           }
           transcriptRef.current = combined.trim();
           setLiveTranscript(transcriptRef.current);
+
+          // Tự động dừng sau ~1.8s im lặng kể từ khi có nội dung
+          if (silenceTimerRef.current !== null) {
+            window.clearTimeout(silenceTimerRef.current);
+          }
+          if (transcriptRef.current) {
+            silenceTimerRef.current = window.setTimeout(() => {
+              try {
+                recognition.stop();
+              } catch {
+                // Ignore
+              }
+            }, 1800);
+          }
         };
 
         recognition.onerror = (event) => {
+          clearTimersAndVad();
           if (cancelledRef.current) return;
           if (event.error === "not-allowed" || event.error === "service-not-allowed") {
             setError("Vui lòng cấp quyền Micro cho trình duyệt.");
@@ -234,6 +273,7 @@ export function useVoiceTransaction({
         };
 
         recognition.onend = () => {
+          clearTimersAndVad();
           recognitionRef.current = null;
           if (cancelledRef.current) {
             setStatus("idle");
@@ -303,6 +343,58 @@ export function useVoiceTransaction({
         mediaRecorderRef.current = recorder;
         setStatus("listening");
         recorder.start();
+
+        // Tự động dừng khi im lặng ~1.8s sau khi đã nói (hoặc tối đa 15s)
+        maxDurationTimerRef.current = window.setTimeout(() => {
+          if (recorder.state !== "inactive") {
+            recorder.stop();
+          }
+        }, 15000);
+
+        try {
+          const AudioCtx =
+            window.AudioContext ||
+            (window as unknown as { webkitAudioContext?: typeof AudioContext })
+              .webkitAudioContext;
+          if (AudioCtx) {
+            const ctx = new AudioCtx();
+            audioContextRef.current = ctx;
+            const source = ctx.createMediaStreamSource(stream);
+            const analyser = ctx.createAnalyser();
+            analyser.fftSize = 512;
+            source.connect(analyser);
+            const data = new Uint8Array(analyser.frequencyBinCount);
+
+            let hasSpoken = false;
+            let lastSoundAt = performance.now();
+
+            const checkSilence = () => {
+              if (recorder.state === "inactive" || cancelledRef.current) return;
+              analyser.getByteTimeDomainData(data);
+              let sumSquares = 0;
+              for (let i = 0; i < data.length; i++) {
+                const v = (data[i] - 128) / 128;
+                sumSquares += v * v;
+              }
+              const rms = Math.sqrt(sumSquares / data.length);
+              const now = performance.now();
+
+              if (rms > 0.03) {
+                hasSpoken = true;
+                lastSoundAt = now;
+              } else if (hasSpoken && now - lastSoundAt > 1800) {
+                recorder.stop();
+                return;
+              }
+
+              vadFrameRef.current = window.requestAnimationFrame(checkSilence);
+            };
+
+            vadFrameRef.current = window.requestAnimationFrame(checkSilence);
+          }
+        } catch {
+          // Ignore AudioContext errors; user can still stop manually or hit 15s cap
+        }
       } catch {
         stopMediaStream();
         setError("Vui lòng cấp quyền Micro để ghi âm.");
