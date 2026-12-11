@@ -84,6 +84,9 @@ export function useVoiceTransaction({
   const audioChunksRef = useRef<Blob[]>([]);
   const transcriptRef = useRef("");
   const cancelledRef = useRef(false);
+  const hadErrorRef = useRef(false);
+  const processedSessionRef = useRef(false);
+  const statusRef = useRef<VoiceStatus>("idle");
   const silenceTimerRef = useRef<number | null>(null);
   const maxDurationTimerRef = useRef<number | null>(null);
   const vadFrameRef = useRef<number | null>(null);
@@ -93,6 +96,11 @@ export function useVoiceTransaction({
 
   onResultRef.current = onResult;
   todayISORef.current = todayISO;
+
+  const updateStatus = useCallback((next: VoiceStatus) => {
+    statusRef.current = next;
+    setStatus(next);
+  }, []);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -158,11 +166,11 @@ export function useVoiceTransaction({
   const parseTranscriptWithServer = useCallback(async (text: string) => {
     const trimmed = text.trim();
     if (!trimmed) {
-      setStatus("idle");
+      updateStatus("idle");
       setError("Chưa nghe rõ nội dung. Vui lòng thử lại.");
       return;
     }
-    setStatus("processing");
+    updateStatus("processing");
     try {
       const res = await fetch("/api/transactions/parse-voice", {
         method: "POST",
@@ -185,12 +193,12 @@ export function useVoiceTransaction({
       const fallback = parseVietnameseTransactionText(trimmed, todayISORef.current);
       onResultRef.current(fallback, "fallback");
     } finally {
-      setStatus("idle");
+      updateStatus("idle");
     }
-  }, []);
+  }, [updateStatus]);
 
   const parseAudioWithServer = useCallback(async (blob: Blob, mimeType: string) => {
-    setStatus("processing");
+    updateStatus("processing");
     try {
       const audioBase64 = await blobToBase64(blob);
       const res = await fetch("/api/transactions/parse-voice", {
@@ -212,56 +220,103 @@ export function useVoiceTransaction({
         setError(json.error || "Không thể nhận diện đoạn ghi âm.");
         return;
       }
+      if (json.data.transcript) {
+        setLiveTranscript(json.data.transcript);
+      }
       onResultRef.current(json.data, json.source || "gemini");
     } catch {
       setError("Lỗi kết nối khi phân tích giọng nói.");
     } finally {
-      setStatus("idle");
+      updateStatus("idle");
     }
-  }, []);
+  }, [updateStatus]);
 
   const startListening = useCallback(async () => {
-    if (status !== "idle") return;
+    if (statusRef.current !== "idle") return;
     setError(null);
     setLiveTranscript("");
     transcriptRef.current = "";
     cancelledRef.current = false;
+    hadErrorRef.current = false;
+    processedSessionRef.current = false;
 
     const SpeechCtor = getSpeechRecognitionCtor();
     if (SpeechCtor) {
       try {
+        if (recognitionRef.current) {
+          try {
+            recognitionRef.current.abort();
+          } catch {
+            // Ignore
+          }
+          recognitionRef.current = null;
+        }
+
         const recognition = new SpeechCtor();
         recognition.lang = "vi-VN";
         recognition.interimResults = true;
         recognition.continuous = false;
         recognition.maxAlternatives = 1;
 
-        recognition.onresult = (event) => {
-          let combined = "";
-          for (let i = 0; i < event.results.length; i++) {
-            combined += event.results[i][0]?.transcript || "";
+        const finishRecognitionSession = () => {
+          if (processedSessionRef.current || cancelledRef.current) return;
+          processedSessionRef.current = true;
+          clearTimersAndVad();
+          recognitionRef.current = null;
+          const finalText = transcriptRef.current.trim();
+          if (finalText) {
+            void parseTranscriptWithServer(finalText);
+          } else {
+            if (!hadErrorRef.current) {
+              setError("Chưa nghe rõ nội dung. Vui lòng thử lại.");
+            }
+            updateStatus("idle");
           }
-          transcriptRef.current = combined.trim();
+        };
+
+        recognition.onresult = (event) => {
+          const segments: string[] = [];
+          let hasFinal = false;
+          for (let i = 0; i < event.results.length; i++) {
+            const res = event.results[i];
+            const part = res[0]?.transcript?.trim();
+            if (part) segments.push(part);
+            if (res.isFinal) hasFinal = true;
+          }
+          transcriptRef.current = segments.join(" ").replace(/\s+/g, " ").trim();
           setLiveTranscript(transcriptRef.current);
 
-          // Tự động dừng sau ~1.8s im lặng kể từ khi có nội dung
           if (silenceTimerRef.current !== null) {
             window.clearTimeout(silenceTimerRef.current);
           }
+
           if (transcriptRef.current) {
-            silenceTimerRef.current = window.setTimeout(() => {
-              try {
-                recognition.stop();
-              } catch {
-                // Ignore
-              }
-            }, 1800);
+            if (hasFinal) {
+              // Có kết quả final -> dừng sớm để xử lý ngay
+              silenceTimerRef.current = window.setTimeout(() => {
+                try {
+                  recognition.stop();
+                } catch {
+                  finishRecognitionSession();
+                }
+              }, 350);
+            } else {
+              // Tự động dừng sau ~1.6s im lặng kể từ khi có nội dung
+              silenceTimerRef.current = window.setTimeout(() => {
+                try {
+                  recognition.stop();
+                } catch {
+                  finishRecognitionSession();
+                }
+              }, 1600);
+            }
           }
         };
 
         recognition.onerror = (event) => {
           clearTimersAndVad();
           if (cancelledRef.current) return;
+          hadErrorRef.current = true;
           if (event.error === "not-allowed" || event.error === "service-not-allowed") {
             setError("Vui lòng cấp quyền Micro cho trình duyệt.");
           } else if (event.error === "no-speech") {
@@ -269,32 +324,22 @@ export function useVoiceTransaction({
           } else if (event.error !== "aborted") {
             setError("Không thể nhận diện giọng nói trên trình duyệt.");
           }
-          setStatus("idle");
+          recognitionRef.current = null;
+          updateStatus("idle");
         };
 
         recognition.onend = () => {
-          clearTimersAndVad();
-          recognitionRef.current = null;
-          if (cancelledRef.current) {
-            setStatus("idle");
-            return;
-          }
-          const finalText = transcriptRef.current.trim();
-          if (finalText) {
-            void parseTranscriptWithServer(finalText);
-          } else {
-            setError("Chưa nghe rõ nội dung. Vui lòng thử lại.");
-            setStatus("idle");
-          }
+          finishRecognitionSession();
         };
 
         recognitionRef.current = recognition;
-        setStatus("listening");
+        updateStatus("listening");
         recognition.start();
         return;
       } catch {
+        recognitionRef.current = null;
         setError("Không khởi động được Micro.");
-        setStatus("idle");
+        updateStatus("idle");
         return;
       }
     }
@@ -330,19 +375,19 @@ export function useVoiceTransaction({
           stopMediaStream();
 
           if (cancelledRef.current) {
-            setStatus("idle");
+            updateStatus("idle");
             return;
           }
           if (blob.size < 256) {
             setError("Đoạn ghi âm quá ngắn. Vui lòng thử lại.");
-            setStatus("idle");
+            updateStatus("idle");
             return;
           }
           void parseAudioWithServer(blob, mimeType);
         };
 
         mediaRecorderRef.current = recorder;
-        setStatus("listening");
+        updateStatus("listening");
         recorder.start();
 
         // Tự động dừng khi im lặng ~1.8s sau khi đã nói (hoặc tối đa 15s)
@@ -399,27 +444,32 @@ export function useVoiceTransaction({
       } catch {
         stopMediaStream();
         setError("Vui lòng cấp quyền Micro để ghi âm.");
-        setStatus("idle");
+        updateStatus("idle");
       }
       return;
     }
 
     setError("Trình duyệt này chưa hỗ trợ nhập bằng giọng nói.");
-  }, [parseAudioWithServer, parseTranscriptWithServer, status, stopMediaStream]);
+  }, [clearTimersAndVad, parseAudioWithServer, parseTranscriptWithServer, stopMediaStream, updateStatus]);
 
   const stopListening = useCallback(() => {
-    if (status !== "listening") return;
+    if (statusRef.current !== "listening") return;
     if (recognitionRef.current) {
-      recognitionRef.current.stop();
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        // Ignore
+      }
     } else if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
       mediaRecorderRef.current.stop();
     }
-  }, [status]);
+  }, []);
 
   const cancelListening = useCallback(() => {
     cancelledRef.current = true;
     setLiveTranscript("");
     setError(null);
+    clearTimersAndVad();
     if (recognitionRef.current) {
       try {
         recognitionRef.current.abort();
@@ -436,8 +486,8 @@ export function useVoiceTransaction({
       }
     }
     stopMediaStream();
-    setStatus("idle");
-  }, [stopMediaStream]);
+    updateStatus("idle");
+  }, [clearTimersAndVad, stopMediaStream, updateStatus]);
 
   const clearError = useCallback(() => setError(null), []);
 

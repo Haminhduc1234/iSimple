@@ -178,6 +178,7 @@ export default function ExpenseTrackerView({
   const {
     status: voiceStatus,
     mode: voiceMode,
+    liveTranscript,
     error: voiceError,
     startListening,
     stopListening,
@@ -603,12 +604,27 @@ export default function ExpenseTrackerView({
         )}
 
         {voiceMode !== "unsupported" &&
-          (voiceStatus === "processing" || (voiceStatus === "idle" && (voiceError || voiceFeedback))) && (
+          ((voiceStatus === "listening" && liveTranscript) ||
+            voiceStatus === "processing" ||
+            (voiceStatus === "idle" && (voiceError || voiceFeedback))) && (
             <div>
+              {voiceStatus === "listening" && liveTranscript && (
+                <div className="p-2.5 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-center gap-2">
+                  <i className="fi fi-rr-microphone text-rose-600 shrink-0" />
+                  <span className="truncate">
+                    Nghe được: <strong className="italic">&ldquo;{liveTranscript}&rdquo;</strong>
+                  </span>
+                </div>
+              )}
+
               {voiceStatus === "processing" && (
                 <div className="p-3 rounded-2xl bg-brand-50 border border-brand-200 text-xs font-semibold text-brand-700 flex items-center gap-2">
-                  <i className="fi fi-rr-spinner animate-spin text-sm" />
-                  <span>Đang phân tích giọng nói...</span>
+                  <i className="fi fi-rr-spinner animate-spin text-sm shrink-0" />
+                  <span className="truncate">
+                    {liveTranscript
+                      ? `Đang xử lý: "${liveTranscript}"`
+                      : "Đang phân tích giọng nói..."}
+                  </span>
                 </div>
               )}
 
