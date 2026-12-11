@@ -452,6 +452,9 @@ export function useVoiceTransaction({
               .webkitAudioContext;
           if (AudioCtx) {
             const ctx = new AudioCtx();
+            if (ctx.state === "suspended") {
+              await ctx.resume();
+            }
             audioContextRef.current = ctx;
             const source = ctx.createMediaStreamSource(stream);
             const analyser = ctx.createAnalyser();

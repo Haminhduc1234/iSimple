@@ -68,7 +68,7 @@ export async function POST(request: NextRequest) {
     const body = (await request.json()) as ParseVoiceBody;
     const text = body.text?.trim() || "";
     const audioBase64 = body.audioBase64?.trim() || "";
-    const mimeType = body.mimeType?.trim() || "audio/webm";
+    const mimeType = body.mimeType?.split(";")[0]?.trim() || "audio/webm";
     const fixedType: TransactionType | undefined =
       body.fixedType === "income" || body.fixedType === "expense"
         ? body.fixedType
