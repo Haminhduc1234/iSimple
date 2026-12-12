@@ -29,6 +29,7 @@ interface ExpenseTrackerViewProps {
     data: Partial<Pick<MoneyFund, "name" | "amount" | "note">>
   ) => Promise<void>;
   onDeleteFund?: (id: string) => Promise<void>;
+  onNotify?: (title: string, body: string, variant?: "info" | "success" | "error") => void;
 }
 
 const EXPENSE_CATEGORIES = [
@@ -54,6 +55,64 @@ function getCategoryIcon(category: string, type: TransactionType): string {
   return list.find((c) => c.name === category)?.icon || "fi-rr-receipt";
 }
 
+const FUND_THEMES = [
+  {
+    cardBg: "bg-gradient-to-br from-amber-50 via-amber-50/40 to-orange-100/70",
+    border: "border-amber-200 border-l-amber-500",
+    iconBg: "from-amber-500 to-orange-500",
+    amountText: "text-amber-700",
+    badge: "bg-amber-100 text-amber-800",
+    bar: "from-amber-500 to-orange-500",
+    blob1: "bg-amber-400/20",
+    blob2: "bg-orange-400/15",
+    accentRing: "border-amber-300/50",
+  },
+  {
+    cardBg: "bg-gradient-to-br from-emerald-50 via-emerald-50/40 to-teal-100/70",
+    border: "border-emerald-200 border-l-emerald-500",
+    iconBg: "from-emerald-500 to-teal-500",
+    amountText: "text-emerald-700",
+    badge: "bg-emerald-100 text-emerald-800",
+    bar: "from-emerald-500 to-teal-500",
+    blob1: "bg-emerald-400/20",
+    blob2: "bg-teal-400/15",
+    accentRing: "border-emerald-300/50",
+  },
+  {
+    cardBg: "bg-gradient-to-br from-sky-50 via-sky-50/40 to-blue-100/70",
+    border: "border-sky-200 border-l-sky-500",
+    iconBg: "from-sky-500 to-blue-600",
+    amountText: "text-sky-700",
+    badge: "bg-sky-100 text-sky-800",
+    bar: "from-sky-500 to-blue-600",
+    blob1: "bg-sky-400/20",
+    blob2: "bg-blue-400/15",
+    accentRing: "border-sky-300/50",
+  },
+  {
+    cardBg: "bg-gradient-to-br from-violet-50 via-violet-50/40 to-indigo-100/70",
+    border: "border-violet-200 border-l-violet-500",
+    iconBg: "from-violet-500 to-indigo-600",
+    amountText: "text-violet-700",
+    badge: "bg-violet-100 text-violet-800",
+    bar: "from-violet-500 to-indigo-600",
+    blob1: "bg-violet-400/20",
+    blob2: "bg-indigo-400/15",
+    accentRing: "border-violet-300/50",
+  },
+  {
+    cardBg: "bg-gradient-to-br from-rose-50 via-rose-50/40 to-pink-100/70",
+    border: "border-rose-200 border-l-rose-500",
+    iconBg: "from-rose-500 to-pink-600",
+    amountText: "text-rose-700",
+    badge: "bg-rose-100 text-rose-800",
+    bar: "from-rose-500 to-pink-600",
+    blob1: "bg-rose-400/20",
+    blob2: "bg-pink-400/15",
+    accentRing: "border-rose-300/50",
+  },
+];
+
 export default function ExpenseTrackerView({
   transactions,
   moneyFunds = [],
@@ -67,6 +126,7 @@ export default function ExpenseTrackerView({
   onAddFund,
   onUpdateFund,
   onDeleteFund,
+  onNotify,
 }: ExpenseTrackerViewProps) {
   const today = new Date();
   const todayISO = toISODateString(today);
@@ -98,6 +158,7 @@ export default function ExpenseTrackerView({
   const [adjustAmount, setAdjustAmount] = useState("");
   const [adjustingFund, setAdjustingFund] = useState(false);
   const [confirmDeleteFund, setConfirmDeleteFund] = useState<MoneyFund | null>(null);
+  const [openSwipedFundId, setOpenSwipedFundId] = useState<string | null>(null);
 
   const { netBalance } = useMemo(() => {
     let inc = 0;
@@ -279,6 +340,21 @@ export default function ExpenseTrackerView({
 
   const numericAmount = Number(amount.replace(/\D/g, "")) || 0;
 
+  const editingTx = useMemo(
+    () => (editingTxId ? transactions.find((t) => t.id === editingTxId) || null : null),
+    [editingTxId, transactions]
+  );
+
+  const maxExpenseAllowed = useMemo(() => {
+    if (!editingTx) return availableToAllocate;
+    if (editingTx.type === "expense") {
+      return Math.max(0, unallocatedBalance + editingTx.amount);
+    }
+    return Math.max(0, unallocatedBalance - editingTx.amount);
+  }, [availableToAllocate, editingTx, unallocatedBalance]);
+
+  const isExpenseOverBudget = type === "expense" && numericAmount > maxExpenseAllowed;
+
   const startEditTx = (tx: Transaction) => {
     setShowHistory(false);
     setEditingTxId(tx.id);
@@ -302,7 +378,7 @@ export default function ExpenseTrackerView({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const numericAmount = Number(amount.replace(/\D/g, ""));
-    if (!numericAmount || numericAmount <= 0) return;
+    if (!numericAmount || numericAmount <= 0 || isExpenseOverBudget) return;
 
     setSubmitting(true);
     try {
@@ -315,6 +391,11 @@ export default function ExpenseTrackerView({
           note: note.trim(),
         });
         setEditingTxId(null);
+        onNotify?.(
+          "Đã cập nhật giao dịch",
+          `${type === "income" ? "Thu" : "Chi"} ${formatVND(numericAmount)} • ${category}${note.trim() ? ` (${note.trim()})` : ""}`,
+          "success"
+        );
       } else {
         await onAddTransaction({
           type,
@@ -323,6 +404,11 @@ export default function ExpenseTrackerView({
           date,
           note: note.trim(),
         });
+        onNotify?.(
+          type === "income" ? "Đã lưu khoản thu" : "Đã lưu khoản chi",
+          `${formatVND(numericAmount)} • ${category}${note.trim() ? ` (${note.trim()})` : ""}`,
+          "success"
+        );
       }
       setAmount("");
       setNote("");
@@ -452,9 +538,9 @@ export default function ExpenseTrackerView({
               onClick={() => setShowFundsModal(true)}
               title="Quỹ (Hũ tiền)"
               aria-label="Quỹ (Hũ tiền)"
-              className="relative h-10 px-3 rounded-2xl bg-gradient-to-tr from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 active:scale-95 text-white text-xs font-bold shadow-[0_6px_16px_-4px_rgba(245,158,11,0.45)] ring-2 ring-white/80 flex items-center gap-1.5 transition-all"
+              className="relative w-10 h-10 rounded-2xl bg-gradient-to-tr from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 active:scale-95 text-white shadow-[0_6px_16px_-4px_rgba(245,158,11,0.45)] ring-2 ring-white/80 flex items-center justify-center transition-all"
             >
-              <i className="fi fi-rr-coins text-base leading-none" />
+              <i className="fi fi-rr-sack-dollar text-lg leading-none" />
             </button>
             <button
               type="button"
@@ -493,13 +579,23 @@ export default function ExpenseTrackerView({
         </div>
 
         <div>
-          <div className="flex items-center justify-between mb-1.5">
-            <label className="block text-xs font-semibold text-slate-600">Số tiền (VNĐ)</label>
+          <div className="flex items-center justify-between mb-1.5 gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <label className="block text-xs font-semibold text-slate-600">Số tiền (VNĐ)</label>
+              {type === "expense" && (
+                <span
+                  className={`text-[11px] font-semibold truncate ${maxExpenseAllowed > 0 ? "text-emerald-600" : "text-rose-600"
+                    }`}
+                >
+                  (Khả dụng: {formatVND(maxExpenseAllowed)})
+                </span>
+              )}
+            </div>
             {amount && (
               <button
                 type="button"
                 onClick={() => setAmount("")}
-                className="text-[11px] font-semibold text-slate-400 hover:text-rose-600 transition-colors"
+                className="text-[11px] font-semibold text-slate-400 hover:text-rose-600 transition-colors shrink-0"
               >
                 Xóa số tiền
               </button>
@@ -513,12 +609,18 @@ export default function ExpenseTrackerView({
               value={amount}
               onChange={handleAmountChange}
               placeholder="VD: 50.000"
-              className="app-input !pr-14 text-lg font-bold"
+              className={`app-input !pr-14 text-lg font-bold ${isExpenseOverBudget ? "!border-rose-400 !ring-rose-200" : ""
+                }`}
             />
             <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
               VNĐ
             </span>
           </div>
+          {isExpenseOverBudget && (
+            <p className="text-[11px] font-semibold text-rose-600 mt-1.5">
+              Số tiền chi không được vượt quá số dư khả dụng
+            </p>
+          )}
         </div>
 
         <div>
@@ -630,16 +732,21 @@ export default function ExpenseTrackerView({
 
         <button
           type="submit"
-          disabled={submitting || numericAmount <= 0}
+          disabled={submitting || numericAmount <= 0 || isExpenseOverBudget}
           className="app-btn-primary disabled:opacity-50"
         >
-          {submitting
-            ? "Đang lưu..."
-            : editingTxId
-              ? "Cập nhật giao dịch"
-              : type === "expense"
-                ? "Lưu khoản chi"
-                : "Lưu khoản thu"}
+          {submitting ? (
+            <>
+              <i className="fi fi-rr-spinner animate-spin text-base leading-none" />
+              <span>Đang lưu...</span>
+            </>
+          ) : editingTxId ? (
+            "Cập nhật giao dịch"
+          ) : type === "expense" ? (
+            "Lưu khoản chi"
+          ) : (
+            "Lưu khoản thu"
+          )}
         </button>
       </form>
 
@@ -1037,21 +1144,22 @@ export default function ExpenseTrackerView({
           setShowFundsModal(false);
           setAdjustFundId(null);
           setAdjustAmount("");
+          setOpenSwipedFundId(null);
           resetFundForm();
         }}
         size="lg"
         mobileSheet
         zIndex={90}
-        headerClassName="bg-gradient-to-r from-amber-50/60 via-white to-orange-50/50 !p-3.5 sm:!p-5 !items-center"
-        bodyClassName="space-y-4"
+        headerClassName="bg-gradient-to-r from-amber-50/80 via-white to-orange-50/70 !p-3.5 sm:!p-5 !items-center"
+        bodyClassName="bg-slate-50/80 space-y-3.5"
         customHeader={
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
-              <i className="fi fi-rr-coins text-base" />
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-500 to-orange-500 text-white shadow-xs flex items-center justify-center shrink-0">
+              <i className="fi fi-rr-sack-dollar text-base" />
             </div>
             <div className="min-w-0">
               <h3 className="font-bold text-slate-900 text-sm sm:text-lg truncate">
-                Quỹ ({moneyFunds.length})
+                Quỹ gia đình ({moneyFunds.length})
               </h3>
             </div>
           </div>
@@ -1066,105 +1174,137 @@ export default function ExpenseTrackerView({
               setFundNote("");
               setShowFundForm(true);
             }}
-            className="h-9 px-3 rounded-xl bg-amber-500 hover:bg-amber-600 active:scale-95 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition-all"
+            className="h-9 px-3.5 rounded-xl bg-gradient-to-tr from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 active:scale-95 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all"
           >
+            <i className="fi fi-rr-plus-small text-sm leading-none" />
             <span>Tạo quỹ</span>
           </button>
         }
       >
-        {/* Thẻ tổng quan Dư Thu - Chi & Ngân sách khả dụng phân bổ */}
-        <div className="relative overflow-hidden rounded-2xl border border-emerald-200/80 bg-gradient-to-br from-emerald-50/70 via-white to-teal-50/60 p-3.5 sm:p-4 shadow-xs">
-          <div className="pointer-events-none absolute -right-8 -top-8 w-24 h-24 rounded-full bg-emerald-400/15" />
-          <div className="pointer-events-none absolute -left-6 -bottom-6 w-20 h-20 rounded-full bg-teal-400/15" />
-          <div className="relative z-10 grid grid-cols-3 gap-2 text-center">
-            <div className="rounded-xl bg-white/80 border border-slate-200/60 px-2 py-2">
-              <p className="text-[10px] sm:text-[11px] font-semibold text-slate-500">
-                Dư Thu - Chi
-              </p>
-              <p
-                className={`text-xs sm:text-sm font-extrabold mt-0.5 truncate ${netBalance >= 0 ? "text-slate-900" : "text-rose-600"
-                  }`}
-              >
-                {formatVND(netBalance)}
-              </p>
-            </div>
-            <div className="rounded-xl bg-white/80 border border-amber-200/70 px-2 py-2">
-              <p className="text-[10px] sm:text-[11px] font-semibold text-slate-500">
-                Đã vào quỹ
-              </p>
-              <p className="text-xs sm:text-sm font-extrabold text-amber-600 mt-0.5 truncate">
-                {formatVND(totalFundsAmount)}
-              </p>
-            </div>
-            <div className="rounded-xl bg-white/80 border border-emerald-200/70 px-2 py-2">
-              <p className="text-[10px] sm:text-[11px] font-semibold text-slate-500">
-                Khả dụng
-              </p>
-              <p
-                className={`text-xs sm:text-sm font-extrabold mt-0.5 truncate ${unallocatedBalance > 0
-                  ? "text-emerald-600"
-                  : unallocatedBalance < 0
-                    ? "text-rose-600"
-                    : "text-slate-500"
-                  }`}
-              >
-                {formatVND(unallocatedBalance)}
-              </p>
-            </div>
+        {/* 3 card hiển thị Dư Thu - Chi, Đã vào quỹ & Khả dụng (không bọc khối ngoài) */}
+        <div className="grid grid-cols-3 gap-2 text-center">
+          <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-indigo-50 via-white to-sky-100/70 border border-indigo-200/80 px-2 py-2.5 shadow-xs">
+            <div className="pointer-events-none absolute -right-3 -top-3 w-10 h-10 rounded-full bg-indigo-400/15" />
+            <div className="pointer-events-none absolute -left-3 -bottom-3 w-8 h-8 rounded-full border border-sky-300/40" />
+            <p
+              className={`relative z-10 text-[10px] sm:text-[11px] font-semibold ${netBalance >= 0 ? "text-indigo-700" : "text-rose-600"
+                }`}
+            >
+              Dư Thu - Chi
+            </p>
+            <p
+              className={`relative z-10 text-xs sm:text-sm font-extrabold mt-0.5 truncate ${netBalance >= 0 ? "text-indigo-700" : "text-rose-600"
+                }`}
+            >
+              {formatVND(netBalance)}
+            </p>
+          </div>
+
+          <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-amber-50 via-amber-50/50 to-orange-100/80 border border-amber-200/90 px-2 py-2.5 shadow-xs">
+            <div className="pointer-events-none absolute -right-3 -top-3 w-10 h-10 rounded-full bg-amber-400/20" />
+            <div className="pointer-events-none absolute -left-3 -bottom-3 w-8 h-8 rounded-full border border-orange-300/50" />
+            <p className="relative z-10 text-[10px] sm:text-[11px] font-semibold text-amber-700">
+              Đã vào quỹ
+            </p>
+            <p className="relative z-10 text-xs sm:text-sm font-extrabold text-amber-700 mt-0.5 truncate">
+              {formatVND(totalFundsAmount)}
+            </p>
+          </div>
+
+          <div
+            className={`relative overflow-hidden rounded-2xl border px-2 py-2.5 shadow-xs ${unallocatedBalance < 0
+              ? "bg-gradient-to-br from-rose-50 via-rose-50/50 to-pink-100/80 border-rose-200/90"
+              : "bg-gradient-to-br from-emerald-50 via-emerald-50/50 to-teal-100/80 border-emerald-200/90"
+              }`}
+          >
+            <div
+              className={`pointer-events-none absolute -right-3 -top-3 w-10 h-10 rounded-full ${unallocatedBalance < 0 ? "bg-rose-400/20" : "bg-emerald-400/20"
+                }`}
+            />
+            <div
+              className={`pointer-events-none absolute -left-3 -bottom-3 w-8 h-8 rounded-full border ${unallocatedBalance < 0 ? "border-rose-300/50" : "border-teal-300/50"
+                }`}
+            />
+            <p
+              className={`relative z-10 text-[10px] sm:text-[11px] font-semibold ${unallocatedBalance < 0 ? "text-rose-600" : "text-emerald-700"
+                }`}
+            >
+              Khả dụng
+            </p>
+            <p
+              className={`relative z-10 text-xs sm:text-sm font-extrabold mt-0.5 truncate ${unallocatedBalance < 0 ? "text-rose-600" : "text-emerald-700"
+                }`}
+            >
+              {formatVND(unallocatedBalance)}
+            </p>
           </div>
         </div>
 
         {loadingFunds ? (
           <LoadingState compact label="Đang tải danh sách quỹ..." />
         ) : moneyFunds.length === 0 ? (
-          <div className="py-10 px-4 flex flex-col items-center justify-center gap-3 text-center text-slate-400">
-            <i className="fi fi-rr-coins text-3xl leading-none text-amber-300" />
+          <div className="py-10 px-4 rounded-2xl bg-white border border-slate-200/80 flex flex-col items-center justify-center gap-3 text-center text-slate-400">
+            <i className="fi fi-rr-sack-dollar text-3xl leading-none text-amber-400" />
             <p className="text-sm">
               Chưa có quỹ nào. Bấm <strong>Tạo quỹ</strong> để thêm hũ tiền cho gia đình.
             </p>
           </div>
         ) : (
-          <div className="space-y-3">
-            {moneyFunds.map((fund) => {
+          <div className="space-y-2.5">
+            {moneyFunds.map((fund, idx) => {
+              const theme = FUND_THEMES[idx % FUND_THEMES.length];
               const sharePct =
                 totalFundsAmount > 0
                   ? Math.round((fund.amount / totalFundsAmount) * 100)
                   : 0;
 
               return (
-                <div
+                <SwipeableRow
                   key={fund.id}
-                  className="relative px-3 py-2.5 rounded-2xl bg-gradient-to-br from-amber-50/65 via-white to-orange-50/45 border border-amber-200/80 shadow-xs space-y-2"
+                  isOpen={openSwipedFundId === fund.id}
+                  onOpenChange={(open) => setOpenSwipedFundId(open ? fund.id : null)}
+                  onImmediateDelete={async () => {
+                    await onDeleteFund?.(fund.id);
+                    setOpenSwipedFundId((prev) => (prev === fund.id ? null : prev));
+                  }}
+                  deleteAriaLabel="Xóa quỹ ngay"
+                  containerClassName={`rounded-2xl border border-l-4 ${theme.border} shadow-sm bg-white`}
+                  contentClassName="relative px-3.5 py-2.5 bg-white space-y-2"
                 >
-                  {/* Chi tiết cách điệu nền card */}
-                  <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl">
-                    <div className="absolute -right-5 -top-5 w-16 h-16 rounded-full bg-amber-400/15" />
-                    <div className="absolute -left-5 -bottom-5 w-14 h-14 rounded-full bg-orange-400/10" />
-                    <div className="absolute right-12 bottom-1 w-6 h-6 rounded-lg rotate-12 bg-amber-300/15 border border-amber-200/40" />
+                  {/* Nền màu + chi tiết cách điệu nền card (phủ trên nền trắng đục để không lộ nút Xóa bên dưới) */}
+                  <div className={`pointer-events-none absolute inset-0 overflow-hidden ${theme.cardBg}`}>
+                    <div className={`absolute -right-5 -top-5 w-20 h-20 rounded-full ${theme.blob1}`} />
+                    <div className={`absolute -left-5 -bottom-5 w-14 h-14 rounded-full ${theme.blob2}`} />
+                    <div className={`absolute right-14 -bottom-3 w-10 h-10 rounded-full border ${theme.accentRing}`} />
+                    <div className={`absolute right-28 top-1.5 w-5 h-5 rounded-md rotate-12 border ${theme.accentRing} ${theme.blob1}`} />
                   </div>
 
                   <div className="relative z-10 flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-amber-500 to-orange-500 text-white shadow-xs flex items-center justify-center shrink-0">
-                        <i className="fi fi-rr-coins text-sm" />
+                      <div
+                        className={`w-9 h-9 rounded-xl bg-gradient-to-tr ${theme.iconBg} text-white shadow-xs flex items-center justify-center shrink-0`}
+                      >
+                        <i className="fi fi-rr-sack-dollar text-sm" />
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 min-w-0">
-                          <h4 className="font-bold text-slate-900 text-xs sm:text-sm truncate">
+                          <h4 className="font-bold text-slate-900 text-sm truncate">
                             {fund.name}
                           </h4>
                           {totalFundsAmount > 0 && (
-                            <span className="px-1.5 py-0.5 rounded-full bg-amber-100/90 text-amber-800 text-[10px] font-bold shrink-0">
+                            <span
+                              className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${theme.badge}`}
+                            >
                               {sharePct}%
                             </span>
                           )}
                         </div>
-                        <div className="flex items-center gap-1.5 text-[11px] truncate">
-                          <span className="font-extrabold text-amber-700">
+                        <div className="flex items-center gap-1.5 text-xs truncate">
+                          <span className={`font-extrabold ${theme.amountText}`}>
                             {formatVND(fund.amount)}
                           </span>
                           {(fund.note || fund.createdByName || fund.updatedByName) && (
-                            <span className="text-slate-400 truncate">
+                            <span className="text-[11px] text-slate-400 truncate">
                               · {fund.note || fund.updatedByName || fund.createdByName}
                             </span>
                           )}
@@ -1183,7 +1323,7 @@ export default function ExpenseTrackerView({
                         }}
                         title="Thêm vào quỹ"
                         aria-label="Thêm vào quỹ"
-                        className="w-7 h-7 rounded-lg flex items-center justify-center transition-all active:scale-95 disabled:opacity-45 disabled:pointer-events-none bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/70"
+                        className="w-7 h-7 rounded-lg flex items-center justify-center transition-all active:scale-95 disabled:opacity-40 disabled:pointer-events-none bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200"
                       >
                         <i className="fi fi-rr-plus-small text-sm leading-none" />
                       </button>
@@ -1197,7 +1337,7 @@ export default function ExpenseTrackerView({
                         }}
                         title="Bớt từ quỹ"
                         aria-label="Bớt từ quỹ"
-                        className="w-7 h-7 rounded-lg flex items-center justify-center transition-all active:scale-95 disabled:opacity-45 disabled:pointer-events-none bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/70"
+                        className="w-7 h-7 rounded-lg flex items-center justify-center transition-all active:scale-95 disabled:opacity-40 disabled:pointer-events-none bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200"
                       >
                         <i className="fi fi-rr-minus-small text-sm leading-none" />
                       </button>
@@ -1214,13 +1354,13 @@ export default function ExpenseTrackerView({
                   </div>
 
                   {/* Thanh tỷ trọng quỹ */}
-                  <div className="relative z-10 w-full h-1 rounded-full bg-amber-100/80 overflow-hidden">
+                  <div className="relative z-10 w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
                     <div
-                      className="h-full rounded-full bg-gradient-to-r from-amber-500 to-orange-500 transition-all duration-300"
+                      className={`h-full rounded-full bg-gradient-to-r ${theme.bar} transition-all duration-300`}
                       style={{ width: `${sharePct}%` }}
                     />
                   </div>
-                </div>
+                </SwipeableRow>
               );
             })}
           </div>
@@ -1362,7 +1502,7 @@ export default function ExpenseTrackerView({
         customHeader={
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
-              <i className={`fi ${editingFundId ? "fi-rr-edit" : "fi-rr-coins"} text-base`} />
+              <i className={`fi ${editingFundId ? "fi-rr-edit" : "fi-rr-sack-dollar"} text-base`} />
             </div>
             <h4 className="font-bold text-slate-900 text-base">
               {editingFundId ? "Chỉnh sửa quỹ" : "Tạo quỹ mới"}

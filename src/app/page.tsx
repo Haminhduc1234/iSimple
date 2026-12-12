@@ -371,6 +371,7 @@ export default function HomePage() {
           onAddFund={addMoneyFund}
           onUpdateFund={updateMoneyFund}
           onDeleteFund={deleteMoneyFund}
+          onNotify={showToast}
         />
       )}
 
@@ -379,9 +380,6 @@ export default function HomePage() {
           notifications={notifications}
           usersList={usersList}
           loadingNotifs={loadingStates.notifications}
-          pushStatus={pushStatus}
-          onEnablePush={enableWebPush}
-          onDisablePush={disableWebPush}
           onSendNotification={sendNotification}
           onMarkRead={markNotificationRead}
           onDeleteNotification={deleteNotification}

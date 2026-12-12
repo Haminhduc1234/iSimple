@@ -315,35 +315,45 @@ export function useAppData() {
       }
     );
 
-    const usersQuery = query(collection(db, "users"));
-    const unsubUsers = onSnapshot(
-      usersQuery,
-      (snap) => {
-        const list = snap.docs.map((d) => d.data() as UserProfile);
-        setUsersList(list);
-        setLoadingStates((s) => ({ ...s, users: false }));
-      },
-      (err) => {
-        console.error("Lỗi đọc users:", err);
-        setLoadingStates((s) => ({ ...s, users: false }));
-      }
-    );
+    const isAdminOrSuper = user.role === "admin" || user.role === "super_admin";
+    let unsubUsers: (() => void) | undefined;
+    let unsubFamilies: (() => void) | undefined;
 
-    const familiesQuery = query(collection(db, "families"));
-    const unsubFamilies = onSnapshot(
-      familiesQuery,
-      (snap) => {
-        const list = snap.docs
-          .map((d) => ({ id: d.id, ...d.data() } as Family))
-          .sort((a, b) => b.createdAt - a.createdAt);
-        setFamilies(list);
-        setLoadingStates((s) => ({ ...s, families: false }));
-      },
-      (err) => {
-        console.error("Lỗi đọc families:", err);
-        setLoadingStates((s) => ({ ...s, families: false }));
-      }
-    );
+    if (isAdminOrSuper) {
+      const usersQuery = query(collection(db, "users"));
+      unsubUsers = onSnapshot(
+        usersQuery,
+        (snap) => {
+          const list = snap.docs.map((d) => d.data() as UserProfile);
+          setUsersList(list);
+          setLoadingStates((s) => ({ ...s, users: false }));
+        },
+        (err) => {
+          console.error("Lỗi đọc users:", err);
+          setLoadingStates((s) => ({ ...s, users: false }));
+        }
+      );
+
+      const familiesQuery = query(collection(db, "families"));
+      unsubFamilies = onSnapshot(
+        familiesQuery,
+        (snap) => {
+          const list = snap.docs
+            .map((d) => ({ id: d.id, ...d.data() } as Family))
+            .sort((a, b) => b.createdAt - a.createdAt);
+          setFamilies(list);
+          setLoadingStates((s) => ({ ...s, families: false }));
+        },
+        (err) => {
+          console.error("Lỗi đọc families:", err);
+          setLoadingStates((s) => ({ ...s, families: false }));
+        }
+      );
+    } else {
+      setUsersList([]);
+      setFamilies([]);
+      setLoadingStates((s) => ({ ...s, users: false, families: false }));
+    }
 
     if (typeof user.baseSalary === "number") {
       setBaseSalary(user.baseSalary);
@@ -435,8 +445,8 @@ export function useAppData() {
       unsubTx();
       unsubEv();
       unsubNotif();
-      unsubUsers();
-      unsubFamilies();
+      if (unsubUsers) unsubUsers();
+      if (unsubFamilies) unsubFamilies();
       unsubPersonalWorkLogs();
       unsubSavings();
       unsubFunds();
@@ -586,7 +596,8 @@ export function useAppData() {
 
       const typeLabel = data.type === "income" ? "Thu mới" : "Chi mới";
       const sign = data.type === "income" ? "+" : "-";
-      await sendNotification({
+      // Gửi thông báo ở nền để không làm chậm thao tác lưu giao dịch
+      void sendNotification({
         title: `${typeLabel}: ${sign}${formatVND(data.amount)} (${data.category})`,
         body: `${user.displayName} vừa tạo ${data.type === "income" ? "khoản thu" : "khoản chi"} ${formatVND(data.amount)}${data.note ? ` - ${data.note}` : ""}`,
         targetUserId: "all",
@@ -595,7 +606,7 @@ export function useAppData() {
         excludeSelfDevice: true,
         notifType: "transaction",
         refId: txId,
-      });
+      }).catch((err) => console.error("Lỗi gửi thông báo nền:", err));
     },
     [user, isDemoMode, sendNotification]
   );
@@ -666,7 +677,8 @@ export function useAppData() {
       }
 
       const displayDate = data.date.split("-").reverse().join("/");
-      await sendNotification({
+      // Gửi thông báo ở nền để không làm chậm thao tác lưu sự kiện
+      void sendNotification({
         title: `Sự kiện mới: ${data.title}`,
         body: `${user.displayName} vừa thêm sự kiện ngày ${displayDate}${data.note ? ` - ${data.note}` : ""}`,
         targetUserId: "all",
@@ -676,7 +688,7 @@ export function useAppData() {
         notifType: "calendar_event",
         refId: eventId,
         eventDate: data.date,
-      });
+      }).catch((err) => console.error("Lỗi gửi thông báo nền:", err));
     },
     [user, isDemoMode, sendNotification]
   );

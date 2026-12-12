@@ -13,9 +13,6 @@ interface NotificationsViewProps {
   notifications: AppNotification[];
   usersList: UserProfile[];
   loadingNotifs?: boolean;
-  pushStatus: "idle" | "enabled" | "denied" | "unsupported";
-  onEnablePush: () => Promise<{ ok: boolean; message: string }>;
-  onDisablePush: () => Promise<{ ok: boolean; message: string }>;
   onSendNotification: (payload: {
     title: string;
     body: string;
@@ -38,9 +35,6 @@ export default function NotificationsView({
   notifications,
   usersList,
   loadingNotifs = false,
-  pushStatus,
-  onEnablePush,
-  onDisablePush,
   onSendNotification,
   onMarkRead,
   onDeleteNotification,
@@ -56,14 +50,6 @@ export default function NotificationsView({
   const [confirmDeleteNotif, setConfirmDeleteNotif] = useState<AppNotification | null>(null);
   const [detailNotif, setDetailNotif] = useState<AppNotification | null>(null);
   const [openSwipedNotifId, setOpenSwipedNotifId] = useState<string | null>(null);
-
-  const handleTogglePush = async () => {
-    if (pushStatus === "enabled") {
-      await onDisablePush();
-    } else {
-      await onEnablePush();
-    }
-  };
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -93,41 +79,6 @@ export default function NotificationsView({
 
   return (
     <div className="space-y-3 sm:space-y-5">
-      {/* Công tắc Bật/Tắt nhận thông báo */}
-      <div className="flex items-center justify-end">
-        <div className="flex flex-wrap gap-2 w-full sm:w-auto">
-          <button
-            onClick={handleTogglePush}
-            disabled={pushStatus === "unsupported"}
-            className={`min-h-[48px] flex-1 sm:flex-none inline-flex items-center justify-center gap-3 px-5 py-3 rounded-2xl text-sm sm:text-base font-semibold transition-all active:scale-[0.98] ${
-              pushStatus === "enabled"
-                ? "bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100"
-                : "bg-white text-slate-800 border border-slate-300 hover:bg-slate-50"
-            }`}
-          >
-            <i className={`fi ${pushStatus === "enabled" ? "fi-sr-bell-ring text-emerald-600" : "fi-rr-bell-slash text-slate-500"} text-base`} />
-            <span>
-              {pushStatus === "enabled"
-                ? "Nhận thông báo: Đang bật"
-                : pushStatus === "denied"
-                ? "Trình duyệt chặn thông báo"
-                : "Nhận thông báo: Đang tắt"}
-            </span>
-            <span
-              className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                pushStatus === "enabled" ? "bg-emerald-500" : "bg-slate-300"
-              }`}
-            >
-              <span
-                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
-                  pushStatus === "enabled" ? "translate-x-6" : "translate-x-1"
-                }`}
-              />
-            </span>
-          </button>
-        </div>
-      </div>
-
       <div className={`grid grid-cols-1 ${isAdminOrSuper ? "lg:grid-cols-3" : ""} gap-3 sm:gap-5`}>
         {/* Form Bắn thông báo (chỉ Super Admin / Admin) */}
         {isAdminOrSuper && (

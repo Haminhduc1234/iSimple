@@ -1,6 +1,12 @@
 import { initializeApp, getApps, getApp, FirebaseApp } from "firebase/app";
 import { getAuth, Auth } from "firebase/auth";
-import { getFirestore, Firestore } from "firebase/firestore";
+import {
+  getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  Firestore,
+} from "firebase/firestore";
 import { getMessaging, Messaging, isSupported } from "firebase/messaging";
 
 const firebaseConfig = {
@@ -26,7 +32,20 @@ let db: Firestore | null = null;
 if (isFirebaseConfigured) {
   app = getApps().length ? getApp() : initializeApp(firebaseConfig);
   auth = getAuth(app);
-  db = getFirestore(app);
+  if (typeof window !== "undefined") {
+    try {
+      db = initializeFirestore(app, {
+        localCache: persistentLocalCache({
+          tabManager: persistentMultipleTabManager(),
+        }),
+      });
+    } catch {
+      // Fallback nếu Firestore đã được khởi tạo trước đó (VD: HMR) hoặc trình duyệt chặn IndexedDB
+      db = getFirestore(app);
+    }
+  } else {
+    db = getFirestore(app);
+  }
 }
 
 export async function getFirebaseMessaging(): Promise<Messaging | null> {
