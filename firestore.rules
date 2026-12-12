@@ -36,6 +36,12 @@ service cloud.firestore {
       allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
     }
 
+    // Quỹ (hũ tiền): cá nhân hoặc chung trong cùng Gia đình
+    match /money_funds/{docId} {
+      allow read, update, delete: if canAccessFamilyOrOwn(resource.data);
+      allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
+    }
+
     // Danh sách gia đình (chỉ Super Admin ghi qua Server API)
     match /families/{familyId} {
       allow read: if request.auth != null;

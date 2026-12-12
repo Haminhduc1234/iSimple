@@ -23,6 +23,7 @@ import {
   AppNotification,
   CalendarEvent,
   Family,
+  MoneyFund,
   NotificationPriority,
   SavingsAccount,
   Transaction,
@@ -37,6 +38,7 @@ const LS_NOTIFS = "isimple_demo_notifications";
 const LS_WORKLOGS = "isimple_demo_worklogs";
 const LS_BASE_SALARY = "isimple_demo_base_salary";
 const LS_SAVINGS = "isimple_demo_savings";
+const LS_FUNDS = "isimple_demo_funds";
 
 function getInitialDemoTransactions(uid: string): Transaction[] {
   const today = toISODateString(new Date());
@@ -113,6 +115,7 @@ export function useAppData() {
   const [families, setFamilies] = useState<Family[]>([]);
   const [workLogs, setWorkLogs] = useState<WorkLog[]>([]);
   const [savingsAccounts, setSavingsAccounts] = useState<SavingsAccount[]>([]);
+  const [moneyFunds, setMoneyFunds] = useState<MoneyFund[]>([]);
   const [baseSalary, setBaseSalary] = useState<number>(0);
   const [loadingStates, setLoadingStates] = useState({
     transactions: true,
@@ -122,6 +125,7 @@ export function useAppData() {
     users: true,
     families: true,
     savings: true,
+    funds: true,
   });
   const [pushStatus, setPushStatus] = useState<"idle" | "enabled" | "denied" | "unsupported">("idle");
   const [currentFcmToken, setCurrentFcmToken] = useState<string | null>(null);
@@ -208,6 +212,10 @@ export function useAppData() {
       if (savedSavings) {
         setSavingsAccounts(JSON.parse(savedSavings));
       }
+      const savedFunds = localStorage.getItem(LS_FUNDS);
+      if (savedFunds) {
+        setMoneyFunds(JSON.parse(savedFunds));
+      }
       setLoadingStates({
         transactions: false,
         events: false,
@@ -216,6 +224,7 @@ export function useAppData() {
         users: false,
         families: false,
         savings: false,
+        funds: false,
       });
 
       setUsersList([
@@ -246,6 +255,7 @@ export function useAppData() {
       users: true,
       families: true,
       savings: true,
+      funds: true,
     });
 
     // Firestore real-time subscriptions (không dùng orderBy chung với where để tránh cần Composite Index)
@@ -403,6 +413,24 @@ export function useAppData() {
       }
     );
 
+    const fundsQuery = user.familyId
+      ? query(collection(db, "money_funds"), where("familyId", "==", user.familyId))
+      : query(collection(db, "money_funds"), where("userId", "==", user.uid));
+    const unsubFunds = onSnapshot(
+      fundsQuery,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...d.data() } as MoneyFund))
+          .sort((a, b) => b.createdAt - a.createdAt);
+        setMoneyFunds(list);
+        setLoadingStates((s) => ({ ...s, funds: false }));
+      },
+      (err) => {
+        console.error("Lỗi đọc quỹ tiền:", err);
+        setLoadingStates((s) => ({ ...s, funds: false }));
+      }
+    );
+
     return () => {
       unsubTx();
       unsubEv();
@@ -411,6 +439,7 @@ export function useAppData() {
       unsubFamilies();
       unsubPersonalWorkLogs();
       unsubSavings();
+      unsubFunds();
       if (unsubFamilyWorkLogs) unsubFamilyWorkLogs();
     };
   }, [user, isDemoMode]);
@@ -1246,6 +1275,95 @@ export function useAppData() {
     [isDemoMode]
   );
 
+  // CRUD Quỹ (hũ tiền)
+  const addMoneyFund = useCallback(
+    async (data: { name: string; amount: number; note?: string }) => {
+      if (!user) return;
+      const cleanItem = {
+        name: data.name.trim() || "Quỹ chung",
+        amount: Math.max(0, Math.round(data.amount || 0)),
+        note: data.note?.trim() || "",
+        userId: user.uid,
+        createdByName: user.displayName,
+        ...(user.familyId ? { familyId: user.familyId } : {}),
+        createdAt: Date.now(),
+      };
+
+      if (isDemoMode || !isFirebaseConfigured || !db) {
+        const created: MoneyFund = { id: `fund-${Date.now()}`, ...cleanItem };
+        setMoneyFunds((prev) => {
+          const next = [created, ...prev];
+          localStorage.setItem(LS_FUNDS, JSON.stringify(next));
+          return next;
+        });
+        return;
+      }
+
+      try {
+        await addDoc(collection(db, "money_funds"), cleanItem);
+      } catch (err) {
+        console.error("Lỗi tạo quỹ:", err);
+        showToast("Không thể tạo quỹ", "Kiểm tra kết nối hoặc quyền Firestore.", "error");
+      }
+    },
+    [user, isDemoMode, showToast]
+  );
+
+  const updateMoneyFund = useCallback(
+    async (
+      id: string,
+      data: Partial<Pick<MoneyFund, "name" | "amount" | "note">>
+    ) => {
+      if (!user) return;
+      const patch = {
+        ...(data.name !== undefined ? { name: data.name.trim() || "Quỹ chung" } : {}),
+        ...(data.amount !== undefined ? { amount: Math.max(0, Math.round(data.amount)) } : {}),
+        ...(data.note !== undefined ? { note: data.note.trim() } : {}),
+        updatedBy: user.uid,
+        updatedByName: user.displayName,
+        updatedAt: Date.now(),
+      };
+
+      if (isDemoMode || !isFirebaseConfigured || !db) {
+        setMoneyFunds((prev) => {
+          const next = prev.map((item) => (item.id === id ? { ...item, ...patch } : item));
+          localStorage.setItem(LS_FUNDS, JSON.stringify(next));
+          return next;
+        });
+        return;
+      }
+
+      try {
+        await updateDoc(doc(db, "money_funds", id), patch);
+      } catch (err) {
+        console.error("Lỗi cập nhật quỹ:", err);
+        showToast("Không thể cập nhật quỹ", "Kiểm tra kết nối hoặc quyền Firestore.", "error");
+      }
+    },
+    [user, isDemoMode, showToast]
+  );
+
+  const deleteMoneyFund = useCallback(
+    async (id: string) => {
+      if (isDemoMode || !isFirebaseConfigured || !db) {
+        setMoneyFunds((prev) => {
+          const next = prev.filter((item) => item.id !== id);
+          localStorage.setItem(LS_FUNDS, JSON.stringify(next));
+          return next;
+        });
+        return;
+      }
+
+      try {
+        await deleteDoc(doc(db, "money_funds", id));
+      } catch (err) {
+        console.error("Lỗi xóa quỹ:", err);
+        showToast("Không thể xóa quỹ", "Kiểm tra kết nối hoặc quyền Firestore.", "error");
+      }
+    },
+    [isDemoMode, showToast]
+  );
+
   const unreadCount = user
     ? notifications.filter(
         (n) =>
@@ -1262,6 +1380,7 @@ export function useAppData() {
     families,
     workLogs,
     savingsAccounts,
+    moneyFunds,
     baseSalary,
     loadingStates,
     unreadCount,
@@ -1291,5 +1410,8 @@ export function useAppData() {
     addSavingsAccount,
     updateSavingsAccount,
     deleteSavingsAccount,
+    addMoneyFund,
+    updateMoneyFund,
+    deleteMoneyFund,
   };
 }

@@ -59,6 +59,20 @@ export interface SavingsAccount {
   updatedAt?: number;
 }
 
+export interface MoneyFund {
+  id: string;
+  userId: string;
+  familyId?: string;
+  createdByName?: string;
+  updatedBy?: string;
+  updatedByName?: string;
+  name: string;
+  amount: number;
+  note?: string;
+  createdAt: number;
+  updatedAt?: number;
+}
+
 export interface Family {
   id: string;
   name: string;

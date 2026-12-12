@@ -386,7 +386,7 @@ export default function AppShell({
         </header>
 
         {/* Page Container */}
-        <main className="flex-1 max-w-6xl w-full mx-auto px-2.5 sm:px-6 lg:px-8 py-3 sm:py-7">
+        <main className="flex-1 max-w-6xl w-full mx-auto px-2.5 sm:px-6 lg:px-8 py-3 sm:py-7 overflow-x-clip">
           {children}
         </main>
       </div>

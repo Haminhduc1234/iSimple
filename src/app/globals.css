@@ -73,7 +73,29 @@
 @keyframes screen-enter {
   from {
     opacity: 0;
-    transform: translateY(10px) scale(0.988);
+    transform: translate3d(0, 10px, 0) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes screen-enter-right {
+  from {
+    opacity: 0;
+    transform: translate3d(22px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes screen-enter-left {
+  from {
+    opacity: 0;
+    transform: translate3d(-22px, 0, 0);
   }
   to {
     opacity: 1;
@@ -82,11 +104,24 @@
 }
 
 .animate-screen {
-  animation: screen-enter 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: opacity, transform;
+  animation: screen-enter 0.28s cubic-bezier(0.22, 1, 0.36, 1) 16ms both;
+}
+
+.animate-screen-right {
+  will-change: opacity, transform;
+  animation: screen-enter-right 0.26s cubic-bezier(0.22, 1, 0.36, 1) 16ms both;
+}
+
+.animate-screen-left {
+  will-change: opacity, transform;
+  animation: screen-enter-left 0.26s cubic-bezier(0.22, 1, 0.36, 1) 16ms both;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .animate-screen,
+  .animate-screen-right,
+  .animate-screen-left,
   .animate-popover {
     animation: none;
   }

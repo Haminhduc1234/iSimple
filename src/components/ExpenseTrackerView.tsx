@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { formatVND, toISODateString } from "@/lib/format";
-import { Transaction, TransactionType } from "@/types";
+import { MoneyFund, Transaction, TransactionType } from "@/types";
 import ActionMenu from "@/components/ActionMenu";
 import ConfirmModal from "@/components/ConfirmModal";
 import DateInput from "@/components/DateInput";
@@ -12,7 +12,9 @@ import SwipeableRow from "@/components/SwipeableRow";
 
 interface ExpenseTrackerViewProps {
   transactions: Transaction[];
+  moneyFunds?: MoneyFund[];
   loadingTx?: boolean;
+  loadingFunds?: boolean;
   openTransactionId?: string | null;
   onClearOpenTransactionId?: () => void;
   onAddTransaction: (data: Omit<Transaction, "id" | "userId" | "createdAt">) => Promise<void>;
@@ -21,6 +23,12 @@ interface ExpenseTrackerViewProps {
     data: Partial<Pick<Transaction, "type" | "amount" | "category" | "note" | "date">>
   ) => Promise<void>;
   onDeleteTransaction: (id: string) => Promise<void>;
+  onAddFund?: (data: { name: string; amount: number; note?: string }) => Promise<void>;
+  onUpdateFund?: (
+    id: string,
+    data: Partial<Pick<MoneyFund, "name" | "amount" | "note">>
+  ) => Promise<void>;
+  onDeleteFund?: (id: string) => Promise<void>;
 }
 
 const EXPENSE_CATEGORIES = [
@@ -48,12 +56,17 @@ function getCategoryIcon(category: string, type: TransactionType): string {
 
 export default function ExpenseTrackerView({
   transactions,
+  moneyFunds = [],
   loadingTx = false,
+  loadingFunds = false,
   openTransactionId,
   onClearOpenTransactionId,
   onAddTransaction,
   onUpdateTransaction,
   onDeleteTransaction,
+  onAddFund,
+  onUpdateFund,
+  onDeleteFund,
 }: ExpenseTrackerViewProps) {
   const today = new Date();
   const todayISO = toISODateString(today);
@@ -71,6 +84,102 @@ export default function ExpenseTrackerView({
   const [cachedDetailTx, setCachedDetailTx] = useState<Transaction | null>(null);
   const [confirmDeleteTx, setConfirmDeleteTx] = useState<Transaction | null>(null);
   const [openSwipedTxId, setOpenSwipedTxId] = useState<string | null>(null);
+
+  // Modal Quỹ (hũ tiền)
+  const [showFundsModal, setShowFundsModal] = useState(false);
+  const [showFundForm, setShowFundForm] = useState(false);
+  const [editingFundId, setEditingFundId] = useState<string | null>(null);
+  const [fundName, setFundName] = useState("");
+  const [fundAmount, setFundAmount] = useState("");
+  const [fundNote, setFundNote] = useState("");
+  const [savingFund, setSavingFund] = useState(false);
+  const [adjustFundId, setAdjustFundId] = useState<string | null>(null);
+  const [adjustMode, setAdjustMode] = useState<"add" | "subtract">("add");
+  const [adjustAmount, setAdjustAmount] = useState("");
+  const [adjustingFund, setAdjustingFund] = useState(false);
+  const [confirmDeleteFund, setConfirmDeleteFund] = useState<MoneyFund | null>(null);
+
+  const { netBalance } = useMemo(() => {
+    let inc = 0;
+    let exp = 0;
+    for (const tx of transactions) {
+      if (tx.type === "income") inc += tx.amount || 0;
+      else exp += tx.amount || 0;
+    }
+    return { netBalance: inc - exp };
+  }, [transactions]);
+
+  const totalFundsAmount = useMemo(
+    () => moneyFunds.reduce((sum, f) => sum + (f.amount || 0), 0),
+    [moneyFunds]
+  );
+
+  const unallocatedBalance = netBalance - totalFundsAmount;
+  const availableToAllocate = Math.max(0, unallocatedBalance);
+
+  const formatNumericInput = (raw: string) => {
+    const digits = raw.replace(/\D/g, "");
+    if (!digits) return "";
+    return new Intl.NumberFormat("vi-VN").format(Number(digits));
+  };
+
+  const resetFundForm = () => {
+    setShowFundForm(false);
+    setEditingFundId(null);
+    setFundName("");
+    setFundAmount("");
+    setFundNote("");
+  };
+
+  const handleSaveFund = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmedName = fundName.trim();
+    if (!trimmedName) return;
+    setSavingFund(true);
+    try {
+      if (editingFundId) {
+        await onUpdateFund?.(editingFundId, {
+          name: trimmedName,
+          note: fundNote.trim(),
+        });
+      } else {
+        await onAddFund?.({
+          name: trimmedName,
+          amount: 0,
+        });
+      }
+      resetFundForm();
+    } finally {
+      setSavingFund(false);
+    }
+  };
+
+  const adjustingFundTarget = useMemo(
+    () => moneyFunds.find((f) => f.id === adjustFundId) || null,
+    [moneyFunds, adjustFundId]
+  );
+
+  const handleConfirmAdjustFund = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adjustingFundTarget) return;
+    const delta = Number(adjustAmount.replace(/\D/g, "")) || 0;
+    if (delta <= 0) return;
+    if (adjustMode === "add" && delta > availableToAllocate) return;
+    if (adjustMode === "subtract" && delta > adjustingFundTarget.amount) return;
+
+    const nextAmount =
+      adjustMode === "add"
+        ? adjustingFundTarget.amount + delta
+        : Math.max(0, adjustingFundTarget.amount - delta);
+    setAdjustingFund(true);
+    try {
+      await onUpdateFund?.(adjustingFundTarget.id, { amount: nextAmount });
+      setAdjustFundId(null);
+      setAdjustAmount("");
+    } finally {
+      setAdjustingFund(false);
+    }
+  };
 
   useEffect(() => {
     if (detailTx) {
@@ -338,6 +447,15 @@ export default function ExpenseTrackerView({
                 Hủy
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => setShowFundsModal(true)}
+              title="Quỹ (Hũ tiền)"
+              aria-label="Quỹ (Hũ tiền)"
+              className="relative h-10 px-3 rounded-2xl bg-gradient-to-tr from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 active:scale-95 text-white text-xs font-bold shadow-[0_6px_16px_-4px_rgba(245,158,11,0.45)] ring-2 ring-white/80 flex items-center gap-1.5 transition-all"
+            >
+              <i className="fi fi-rr-coins text-base leading-none" />
+            </button>
             <button
               type="button"
               onClick={() => setShowHistory(true)}
@@ -908,6 +1026,411 @@ export default function ExpenseTrackerView({
           if (confirmDeleteTx) {
             await onDeleteTransaction(confirmDeleteTx.id);
             setConfirmDeleteTx(null);
+          }
+        }}
+      />
+
+      {/* Modal Quỹ (Hũ tiền) */}
+      <Modal
+        open={showFundsModal}
+        onClose={() => {
+          setShowFundsModal(false);
+          setAdjustFundId(null);
+          setAdjustAmount("");
+          resetFundForm();
+        }}
+        size="lg"
+        mobileSheet
+        zIndex={90}
+        headerClassName="bg-gradient-to-r from-amber-50/60 via-white to-orange-50/50 !p-3.5 sm:!p-5 !items-center"
+        bodyClassName="space-y-4"
+        customHeader={
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+              <i className="fi fi-rr-coins text-base" />
+            </div>
+            <div className="min-w-0">
+              <h3 className="font-bold text-slate-900 text-sm sm:text-lg truncate">
+                Quỹ ({moneyFunds.length})
+              </h3>
+            </div>
+          </div>
+        }
+        headerActions={
+          <button
+            type="button"
+            onClick={() => {
+              setEditingFundId(null);
+              setFundName("");
+              setFundAmount("");
+              setFundNote("");
+              setShowFundForm(true);
+            }}
+            className="h-9 px-3 rounded-xl bg-amber-500 hover:bg-amber-600 active:scale-95 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition-all"
+          >
+            <span>Tạo quỹ</span>
+          </button>
+        }
+      >
+        {/* Thẻ tổng quan Dư Thu - Chi & Ngân sách khả dụng phân bổ */}
+        <div className="relative overflow-hidden rounded-2xl border border-emerald-200/80 bg-gradient-to-br from-emerald-50/70 via-white to-teal-50/60 p-3.5 sm:p-4 shadow-xs">
+          <div className="pointer-events-none absolute -right-8 -top-8 w-24 h-24 rounded-full bg-emerald-400/15" />
+          <div className="pointer-events-none absolute -left-6 -bottom-6 w-20 h-20 rounded-full bg-teal-400/15" />
+          <div className="relative z-10 grid grid-cols-3 gap-2 text-center">
+            <div className="rounded-xl bg-white/80 border border-slate-200/60 px-2 py-2">
+              <p className="text-[10px] sm:text-[11px] font-semibold text-slate-500">
+                Dư Thu - Chi
+              </p>
+              <p
+                className={`text-xs sm:text-sm font-extrabold mt-0.5 truncate ${netBalance >= 0 ? "text-slate-900" : "text-rose-600"
+                  }`}
+              >
+                {formatVND(netBalance)}
+              </p>
+            </div>
+            <div className="rounded-xl bg-white/80 border border-amber-200/70 px-2 py-2">
+              <p className="text-[10px] sm:text-[11px] font-semibold text-slate-500">
+                Đã vào quỹ
+              </p>
+              <p className="text-xs sm:text-sm font-extrabold text-amber-600 mt-0.5 truncate">
+                {formatVND(totalFundsAmount)}
+              </p>
+            </div>
+            <div className="rounded-xl bg-white/80 border border-emerald-200/70 px-2 py-2">
+              <p className="text-[10px] sm:text-[11px] font-semibold text-slate-500">
+                Khả dụng
+              </p>
+              <p
+                className={`text-xs sm:text-sm font-extrabold mt-0.5 truncate ${unallocatedBalance > 0
+                  ? "text-emerald-600"
+                  : unallocatedBalance < 0
+                    ? "text-rose-600"
+                    : "text-slate-500"
+                  }`}
+              >
+                {formatVND(unallocatedBalance)}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {loadingFunds ? (
+          <LoadingState compact label="Đang tải danh sách quỹ..." />
+        ) : moneyFunds.length === 0 ? (
+          <div className="py-10 px-4 flex flex-col items-center justify-center gap-3 text-center text-slate-400">
+            <i className="fi fi-rr-coins text-3xl leading-none text-amber-300" />
+            <p className="text-sm">
+              Chưa có quỹ nào. Bấm <strong>Tạo quỹ</strong> để thêm hũ tiền cho gia đình.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {moneyFunds.map((fund) => {
+              const sharePct =
+                totalFundsAmount > 0
+                  ? Math.round((fund.amount / totalFundsAmount) * 100)
+                  : 0;
+
+              return (
+                <div
+                  key={fund.id}
+                  className="relative px-3 py-2.5 rounded-2xl bg-gradient-to-br from-amber-50/65 via-white to-orange-50/45 border border-amber-200/80 shadow-xs space-y-2"
+                >
+                  {/* Chi tiết cách điệu nền card */}
+                  <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl">
+                    <div className="absolute -right-5 -top-5 w-16 h-16 rounded-full bg-amber-400/15" />
+                    <div className="absolute -left-5 -bottom-5 w-14 h-14 rounded-full bg-orange-400/10" />
+                    <div className="absolute right-12 bottom-1 w-6 h-6 rounded-lg rotate-12 bg-amber-300/15 border border-amber-200/40" />
+                  </div>
+
+                  <div className="relative z-10 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-amber-500 to-orange-500 text-white shadow-xs flex items-center justify-center shrink-0">
+                        <i className="fi fi-rr-coins text-sm" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <h4 className="font-bold text-slate-900 text-xs sm:text-sm truncate">
+                            {fund.name}
+                          </h4>
+                          {totalFundsAmount > 0 && (
+                            <span className="px-1.5 py-0.5 rounded-full bg-amber-100/90 text-amber-800 text-[10px] font-bold shrink-0">
+                              {sharePct}%
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1.5 text-[11px] truncate">
+                          <span className="font-extrabold text-amber-700">
+                            {formatVND(fund.amount)}
+                          </span>
+                          {(fund.note || fund.createdByName || fund.updatedByName) && (
+                            <span className="text-slate-400 truncate">
+                              · {fund.note || fund.updatedByName || fund.createdByName}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        disabled={availableToAllocate <= 0}
+                        onClick={() => {
+                          setAdjustFundId(fund.id);
+                          setAdjustMode("add");
+                          setAdjustAmount("");
+                        }}
+                        title="Thêm vào quỹ"
+                        aria-label="Thêm vào quỹ"
+                        className="w-7 h-7 rounded-lg flex items-center justify-center transition-all active:scale-95 disabled:opacity-45 disabled:pointer-events-none bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/70"
+                      >
+                        <i className="fi fi-rr-plus-small text-sm leading-none" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={fund.amount <= 0}
+                        onClick={() => {
+                          setAdjustFundId(fund.id);
+                          setAdjustMode("subtract");
+                          setAdjustAmount("");
+                        }}
+                        title="Bớt từ quỹ"
+                        aria-label="Bớt từ quỹ"
+                        className="w-7 h-7 rounded-lg flex items-center justify-center transition-all active:scale-95 disabled:opacity-45 disabled:pointer-events-none bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/70"
+                      >
+                        <i className="fi fi-rr-minus-small text-sm leading-none" />
+                      </button>
+                      <ActionMenu
+                        onEdit={() => {
+                          setEditingFundId(fund.id);
+                          setFundName(fund.name);
+                          setFundNote(fund.note || "");
+                          setShowFundForm(true);
+                        }}
+                        onDelete={() => setConfirmDeleteFund(fund)}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Thanh tỷ trọng quỹ */}
+                  <div className="relative z-10 w-full h-1 rounded-full bg-amber-100/80 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-amber-500 to-orange-500 transition-all duration-300"
+                      style={{ width: `${sharePct}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </Modal>
+
+      {/* Popup Thêm / Bớt tiền vào quỹ */}
+      <Modal
+        open={showFundsModal && Boolean(adjustingFundTarget)}
+        onClose={() => {
+          setAdjustFundId(null);
+          setAdjustAmount("");
+        }}
+        size="sm"
+        zIndex={95}
+        headerClassName={
+          adjustMode === "add"
+            ? "bg-gradient-to-r from-emerald-50/70 via-white to-teal-50/50"
+            : "bg-gradient-to-r from-rose-50/70 via-white to-orange-50/50"
+        }
+        customHeader={
+          adjustingFundTarget && (
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div
+                className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${adjustMode === "add"
+                  ? "bg-emerald-100 text-emerald-700"
+                  : "bg-rose-100 text-rose-700"
+                  }`}
+              >
+                <i
+                  className={`fi ${adjustMode === "add" ? "fi-rr-plus-small" : "fi-rr-minus-small"} text-base`}
+                />
+              </div>
+              <div className="min-w-0">
+                <h4 className="font-bold text-slate-900 text-base truncate">
+                  {adjustMode === "add" ? "Thêm vào quỹ" : "Bớt từ quỹ"}
+                </h4>
+                <p className="text-xs text-slate-500 truncate">{adjustingFundTarget.name}</p>
+              </div>
+            </div>
+          )
+        }
+      >
+        {adjustingFundTarget && (() => {
+          const numericAdjust = Number(adjustAmount.replace(/\D/g, "")) || 0;
+          const maxAllowed =
+            adjustMode === "add" ? availableToAllocate : adjustingFundTarget.amount;
+          const isOverLimit = numericAdjust > maxAllowed;
+
+          return (
+            <form onSubmit={handleConfirmAdjustFund} className="space-y-3">
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/70 flex items-center justify-between text-xs">
+                <span className="text-slate-500 font-medium">
+                  {adjustMode === "add" ? "Khả dụng phân bổ" : "Số dư quỹ hiện tại"}
+                </span>
+                <span
+                  className={`font-extrabold ${adjustMode === "add" ? "text-emerald-600" : "text-amber-600"
+                    }`}
+                >
+                  {formatVND(maxAllowed)}
+                </span>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-semibold text-slate-600">
+                    Số tiền (VNĐ)
+                  </label>
+                  {maxAllowed > 0 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setAdjustAmount(new Intl.NumberFormat("vi-VN").format(maxAllowed))
+                      }
+                      className="text-xs font-bold text-amber-700 hover:text-amber-800"
+                    >
+                      Dùng tối đa
+                    </button>
+                  )}
+                </div>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  required
+                  autoFocus
+                  value={adjustAmount}
+                  onChange={(e) => setAdjustAmount(formatNumericInput(e.target.value))}
+                  placeholder={
+                    adjustMode === "add"
+                      ? "Nhập số tiền thêm..."
+                      : "Nhập số tiền rút..."
+                  }
+                  className={`app-input text-base font-bold ${isOverLimit ? "!border-rose-400 !ring-rose-200" : ""
+                    }`}
+                />
+                {isOverLimit && (
+                  <p className="text-[11px] font-semibold text-rose-600 mt-1.5">
+                    {adjustMode === "add"
+                      ? `Không được vượt quá ngân sách dư khả dụng (${formatVND(availableToAllocate)}).`
+                      : `Không được vượt quá số dư quỹ (${formatVND(adjustingFundTarget.amount)}).`}
+                  </p>
+                )}
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAdjustFundId(null);
+                    setAdjustAmount("");
+                  }}
+                  className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs sm:text-sm font-semibold text-slate-600 transition-colors"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={adjustingFund || numericAdjust <= 0 || isOverLimit}
+                  className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-white disabled:opacity-50 transition-colors ${adjustMode === "add"
+                    ? "bg-emerald-600 hover:bg-emerald-700"
+                    : "bg-rose-600 hover:bg-rose-700"
+                    }`}
+                >
+                  {adjustingFund ? "Đang lưu..." : "Xác nhận"}
+                </button>
+              </div>
+            </form>
+          );
+        })()}
+      </Modal>
+
+      {/* Popup Thêm / Sửa quỹ (nằm đè lên modal danh sách quỹ) */}
+      <Modal
+        open={showFundsModal && showFundForm}
+        onClose={resetFundForm}
+        size="md"
+        zIndex={95}
+        headerClassName="bg-gradient-to-r from-amber-50/60 via-white to-orange-50/50"
+        customHeader={
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+              <i className={`fi ${editingFundId ? "fi-rr-edit" : "fi-rr-coins"} text-base`} />
+            </div>
+            <h4 className="font-bold text-slate-900 text-base">
+              {editingFundId ? "Chỉnh sửa quỹ" : "Tạo quỹ mới"}
+            </h4>
+          </div>
+        }
+      >
+        <form onSubmit={handleSaveFund} className="space-y-3">
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+              Tên quỹ
+            </label>
+            <input
+              type="text"
+              required
+              autoFocus
+              value={fundName}
+              onChange={(e) => setFundName(e.target.value)}
+              placeholder="VD: Quỹ dự phòng, Quỹ du lịch..."
+              className="app-input"
+            />
+          </div>
+          {editingFundId && (
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+                Ghi chú (tùy chọn)
+              </label>
+              <input
+                type="text"
+                value={fundNote}
+                onChange={(e) => setFundNote(e.target.value)}
+                placeholder="Mục đích sử dụng quỹ..."
+                className="app-input"
+              />
+            </div>
+          )}
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={resetFundForm}
+              className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs sm:text-sm font-semibold text-slate-600 transition-colors"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              disabled={savingFund || !fundName.trim()}
+              className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs sm:text-sm font-bold disabled:opacity-50 transition-colors"
+            >
+              {savingFund ? "Đang lưu..." : editingFundId ? "Cập nhật" : "Lưu quỹ"}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <ConfirmModal
+        open={Boolean(confirmDeleteFund)}
+        title="Xác nhận xóa quỹ"
+        message={
+          confirmDeleteFund
+            ? `Bạn có chắc muốn xóa quỹ "${confirmDeleteFund.name}" (${formatVND(confirmDeleteFund.amount)})?`
+            : ""
+        }
+        onCancel={() => setConfirmDeleteFund(null)}
+        onConfirm={async () => {
+          if (confirmDeleteFund) {
+            await onDeleteFund?.(confirmDeleteFund.id);
+            setConfirmDeleteFund(null);
           }
         }}
       />

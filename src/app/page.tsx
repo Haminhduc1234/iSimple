@@ -1,32 +1,44 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import dynamic from "next/dynamic";
 import { useAuth } from "@/context/AuthContext";
 import { useAppData } from "@/hooks/useAppData";
 import AppShell, { AppTab } from "@/components/AppShell";
 import AuthScreen from "@/components/AuthScreen";
 import DashboardView from "@/components/DashboardView";
+import LunarCalendarView from "@/components/LunarCalendarView";
+import ExpenseTrackerView from "@/components/ExpenseTrackerView";
+import NotificationsView from "@/components/NotificationsView";
+import SettingsView from "@/components/SettingsView";
 import AppLogo from "@/components/AppLogo";
 import NotificationDetailModal from "@/components/NotificationDetailModal";
 import { AppNotification } from "@/types";
 
-const LunarCalendarView = dynamic(() => import("@/components/LunarCalendarView"), {
-  ssr: false,
-});
-const ExpenseTrackerView = dynamic(() => import("@/components/ExpenseTrackerView"), {
-  ssr: false,
-});
-const NotificationsView = dynamic(() => import("@/components/NotificationsView"), {
-  ssr: false,
-});
-const SettingsView = dynamic(() => import("@/components/SettingsView"), {
-  ssr: false,
-});
+const TAB_ORDER: AppTab[] = [
+  "dashboard",
+  "calendar",
+  "expenses",
+  "notifications",
+  "settings",
+];
 
 export default function HomePage() {
   const { user, loading } = useAuth();
   const [activeTab, setActiveTab] = useState<AppTab>("dashboard");
+  const [screenAnimClass, setScreenAnimClass] = useState<string>("animate-screen");
+
+  const handleTabChange = useCallback(
+    (nextTab: AppTab) => {
+      if (nextTab === activeTab) return;
+      const prevIdx = TAB_ORDER.indexOf(activeTab);
+      const nextIdx = TAB_ORDER.indexOf(nextTab);
+      setScreenAnimClass(
+        nextIdx > prevIdx ? "animate-screen-right" : "animate-screen-left"
+      );
+      setActiveTab(nextTab);
+    },
+    [activeTab]
+  );
   const [openedPushNotif, setOpenedPushNotif] = useState<Pick<
     AppNotification,
     "title" | "body" | "senderName" | "targetUserId" | "targetUserName" | "priority" | "createdAt"
@@ -149,6 +161,7 @@ export default function HomePage() {
     families,
     workLogs,
     savingsAccounts,
+    moneyFunds,
     loadingStates,
     unreadCount,
     pushStatus,
@@ -176,6 +189,9 @@ export default function HomePage() {
     addSavingsAccount,
     updateSavingsAccount,
     deleteSavingsAccount,
+    addMoneyFund,
+    updateMoneyFund,
+    deleteMoneyFund,
   } = useAppData();
 
   // Fallback nếu giao dịch tham chiếu từ thông báo không còn tồn tại sau khi tải xong
@@ -237,7 +253,7 @@ export default function HomePage() {
   return (
     <AppShell
       activeTab={activeTab}
-      onTabChange={setActiveTab}
+      onTabChange={handleTabChange}
       unreadCount={unreadCount}
       notifications={notifications}
       loadingNotifs={loadingStates.notifications}
@@ -309,7 +325,7 @@ export default function HomePage() {
         </div>
       )}
 
-      <div key={activeTab} className="animate-screen">
+      <div key={activeTab} className={screenAnimClass}>
       {activeTab === "dashboard" && (
         <DashboardView
           transactions={transactions}
@@ -320,7 +336,7 @@ export default function HomePage() {
           loadingEvents={loadingStates.events}
           loadingWorkLogs={loadingStates.workLogs}
           loadingSavings={loadingStates.savings}
-          onNavigate={setActiveTab}
+          onNavigate={handleTabChange}
         />
       )}
 
@@ -344,12 +360,17 @@ export default function HomePage() {
       {activeTab === "expenses" && (
         <ExpenseTrackerView
           transactions={transactions}
+          moneyFunds={moneyFunds}
           loadingTx={loadingStates.transactions}
+          loadingFunds={loadingStates.funds}
           openTransactionId={pendingTxTarget?.id}
           onClearOpenTransactionId={() => setPendingTxTarget(null)}
           onAddTransaction={addTransaction}
           onUpdateTransaction={updateTransaction}
           onDeleteTransaction={deleteTransaction}
+          onAddFund={addMoneyFund}
+          onUpdateFund={updateMoneyFund}
+          onDeleteFund={deleteMoneyFund}
         />
       )}
 
