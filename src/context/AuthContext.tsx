@@ -11,8 +11,9 @@ import {
   signOut as firebaseSignOut,
   updateProfile,
 } from "firebase/auth";
-import { doc, onSnapshot, setDoc } from "firebase/firestore";
-import { auth, db, isFirebaseConfigured } from "@/lib/firebase";
+import { arrayRemove, doc, onSnapshot, setDoc } from "firebase/firestore";
+import { deleteToken } from "firebase/messaging";
+import { auth, db, getFirebaseMessaging, isFirebaseConfigured } from "@/lib/firebase";
 import { UserProfile, UserRole } from "@/types";
 
 interface AuthContextType {
@@ -263,6 +264,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const signOut = async () => {
+    if (typeof window !== "undefined") {
+      localStorage.removeItem(USER_CACHE_KEY);
+    }
     if (isDemoMode) {
       if (typeof window !== "undefined") {
         localStorage.removeItem(DEMO_USER_KEY);
@@ -270,6 +274,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser(null);
       return;
     }
+
+    // Gỡ FCM token của thiết bị này khỏi tài khoản trước khi đăng xuất
+    const uid = auth?.currentUser?.uid || user?.uid;
+    const savedToken =
+      typeof window !== "undefined" ? localStorage.getItem("isimple_fcm_token") : null;
+    if (typeof window !== "undefined") {
+      localStorage.removeItem("isimple_fcm_token");
+    }
+
+    if (isFirebaseConfigured && db && uid) {
+      try {
+        const messaging = await getFirebaseMessaging();
+        if (messaging) {
+          await deleteToken(messaging).catch(() => {});
+        }
+        await setDoc(
+          doc(db, "users", uid),
+          {
+            ...(savedToken ? { fcmTokens: arrayRemove(savedToken) } : {}),
+            fcmToken: null,
+            updatedAt: Date.now(),
+          },
+          { merge: true }
+        ).catch(() => {});
+      } catch {
+        // Bỏ qua lỗi dọn token để không chặn thao tác đăng xuất
+      }
+    }
+
     if (auth) {
       await firebaseSignOut(auth);
     }

@@ -900,6 +900,9 @@ export function useAppData() {
       if (token) {
         setCurrentFcmToken(token);
         setPushStatus("enabled");
+        if (typeof window !== "undefined") {
+          localStorage.setItem("isimple_fcm_token", token);
+        }
         await setDoc(
           doc(db, "users", user.uid),
           {
@@ -930,6 +933,7 @@ export function useAppData() {
   const disableWebPush = useCallback(async () => {
     if (typeof window !== "undefined") {
       localStorage.setItem("isimple_push_disabled", "true");
+      localStorage.removeItem("isimple_fcm_token");
     }
     setPushStatus("idle");
 
