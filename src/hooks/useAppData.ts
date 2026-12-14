@@ -295,6 +295,19 @@ export function useAppData() {
       }
     );
 
+    let directNotifs: AppNotification[] = [];
+    let familyNotifs: AppNotification[] = [];
+    const mergeNotifications = () => {
+      const merged = new Map<string, AppNotification>();
+      directNotifs.forEach((n) => merged.set(n.id, n));
+      familyNotifs.forEach((n) => merged.set(n.id, n));
+      const list = Array.from(merged.values())
+        .filter((n) => !n.deletedBy?.includes(user.uid))
+        .filter((n) => !n.familyId || n.familyId === user.familyId)
+        .sort((a, b) => b.createdAt - a.createdAt);
+      setNotifications(list);
+    };
+
     const notifQuery = query(
       collection(db, "notifications"),
       where("targetUserId", "in", ["all", user.uid])
@@ -302,12 +315,8 @@ export function useAppData() {
     const unsubNotif = onSnapshot(
       notifQuery,
       (snap) => {
-        const list = snap.docs
-          .map((d) => ({ id: d.id, ...d.data() } as AppNotification))
-          .filter((n) => !n.deletedBy?.includes(user.uid))
-          .filter((n) => !n.familyId || n.familyId === user.familyId)
-          .sort((a, b) => b.createdAt - a.createdAt);
-        setNotifications(list);
+        directNotifs = snap.docs.map((d) => ({ id: d.id, ...d.data() } as AppNotification));
+        mergeNotifications();
         setLoadingStates((s) => ({ ...s, notifications: false }));
       },
       (err) => {
@@ -315,6 +324,26 @@ export function useAppData() {
         setLoadingStates((s) => ({ ...s, notifications: false }));
       }
     );
+
+    let unsubFamilyNotif: (() => void) | undefined;
+    if (user.familyId) {
+      const familyNotifQuery = query(
+        collection(db, "notifications"),
+        where("targetUserId", "==", `family:${user.familyId}`)
+      );
+      unsubFamilyNotif = onSnapshot(
+        familyNotifQuery,
+        (snap) => {
+          familyNotifs = snap.docs.map((d) => ({ id: d.id, ...d.data() } as AppNotification));
+          mergeNotifications();
+          setLoadingStates((s) => ({ ...s, notifications: false }));
+        },
+        (err) => {
+          console.error("Lỗi đọc notifications gia đình:", err);
+          setLoadingStates((s) => ({ ...s, notifications: false }));
+        }
+      );
+    }
 
     const isAdminOrSuper = user.role === "admin" || user.role === "super_admin";
     let unsubUsers: (() => void) | undefined;
@@ -446,6 +475,7 @@ export function useAppData() {
       unsubTx();
       unsubEv();
       unsubNotif();
+      if (unsubFamilyNotif) unsubFamilyNotif();
       if (unsubUsers) unsubUsers();
       if (unsubFamilies) unsubFamilies();
       unsubPersonalWorkLogs();
@@ -483,6 +513,27 @@ export function useAppData() {
           priority,
         });
         setTimeout(() => setToastMessage(null), 5000);
+
+        // Hiển thị thêm thông báo hệ thống/PWA nếu người dùng đã bật quyền nhận thông báo
+        if (
+          typeof window !== "undefined" &&
+          "Notification" in window &&
+          Notification.permission === "granted" &&
+          localStorage.getItem("isimple_push_disabled") !== "true" &&
+          "serviceWorker" in navigator
+        ) {
+          navigator.serviceWorker.ready
+            .then((reg) =>
+              reg.showNotification(title, {
+                body,
+                icon: "/icon-192.png",
+                badge: "/icon-192.png",
+                tag: payload.data?.tag || `isimple-${Date.now()}`,
+                data: payload.data || {},
+              })
+            )
+            .catch(() => {});
+        }
       });
     });
 
@@ -605,7 +656,7 @@ export function useAppData() {
         void sendNotification({
           title: `${typeLabel}: ${sign}${formatVND(data.amount)} (${data.category})`,
           body: `${user.displayName} vừa tạo ${data.type === "income" ? "khoản thu" : "khoản chi"} ${formatVND(data.amount)}${data.note ? ` - ${data.note}` : ""}`,
-          targetUserId: "all",
+          targetUserId: `family:${user.familyId}`,
           targetUserName: user.familyName || "Gia đình",
           familyId: user.familyId,
           priority: "normal",
@@ -689,7 +740,7 @@ export function useAppData() {
         void sendNotification({
           title: `Sự kiện mới: ${data.title}`,
           body: `${user.displayName} vừa thêm sự kiện ngày ${displayDate}${data.note ? ` - ${data.note}` : ""}`,
-          targetUserId: "all",
+          targetUserId: `family:${user.familyId}`,
           targetUserName: user.familyName || "Gia đình",
           familyId: user.familyId,
           priority: "important",
@@ -1389,7 +1440,9 @@ export function useAppData() {
   const unreadCount = user
     ? notifications.filter(
         (n) =>
-          (n.targetUserId === "all" || n.targetUserId === user.uid) &&
+          (n.targetUserId === "all" ||
+            n.targetUserId === user.uid ||
+            (Boolean(user.familyId) && n.targetUserId === `family:${user.familyId}`)) &&
           !n.readBy.includes(user.uid)
       ).length
     : 0;

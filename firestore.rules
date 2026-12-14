@@ -60,21 +60,17 @@ service cloud.firestore {
     // Thông báo gửi tới user, gia đình hoặc toàn hệ thống
     match /notifications/{docId} {
       allow read: if request.auth != null && (
-        (resource.data.familyId != null && resource.data.familyId == currentUserFamilyId()) ||
-        (resource.data.familyId == null && (
-          resource.data.targetUserId == 'all' ||
-          resource.data.targetUserId == request.auth.uid ||
-          resource.data.senderId == request.auth.uid
-        ))
+        resource.data.targetUserId == 'all' ||
+        resource.data.targetUserId == request.auth.uid ||
+        resource.data.senderId == request.auth.uid ||
+        (currentUserFamilyId() != null && resource.data.targetUserId == ('family:' + currentUserFamilyId()))
       );
       allow create: if request.auth != null;
       allow update, delete: if request.auth != null && (
-        (resource.data.familyId != null && resource.data.familyId == currentUserFamilyId()) ||
-        (resource.data.familyId == null && (
-          resource.data.targetUserId == request.auth.uid ||
-          resource.data.targetUserId == 'all' ||
-          resource.data.senderId == request.auth.uid
-        ))
+        resource.data.targetUserId == request.auth.uid ||
+        resource.data.targetUserId == 'all' ||
+        resource.data.senderId == request.auth.uid ||
+        (currentUserFamilyId() != null && resource.data.targetUserId == ('family:' + currentUserFamilyId()))
       );
     }
   }

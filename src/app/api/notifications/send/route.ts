@@ -69,7 +69,11 @@ export async function POST(request: NextRequest) {
     };
 
     if (collectedTokens.size === 0) {
-      if (targetUserId === "all") {
+      if (targetUserId.startsWith("family:")) {
+        const famId = targetUserId.slice("family:".length);
+        const snap = await db.collection("users").where("familyId", "==", famId).get();
+        snap.forEach((doc) => addDocTokens(doc.data()));
+      } else if (targetUserId === "all") {
         const snap = familyId
           ? await db.collection("users").where("familyId", "==", familyId).get()
           : await db.collection("users").get();
