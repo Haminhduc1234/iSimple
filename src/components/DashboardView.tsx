@@ -103,8 +103,13 @@ export default function DashboardView({
     return { income, expense, balance: income - expense };
   }, [transactions]);
 
+  const familySavingsAccounts = useMemo(() => {
+    if (!user?.familyId) return [];
+    return savingsAccounts.filter((item) => item.familyId === user.familyId);
+  }, [savingsAccounts, user?.familyId]);
+
   const savingsSummary = useMemo(() => {
-    return savingsAccounts.reduce(
+    return familySavingsAccounts.reduce(
       (acc, item) => {
         const calc = calculateSavingsInterest(item.principal, item.annualRate, item.startDate);
         return {
@@ -116,7 +121,7 @@ export default function DashboardView({
       },
       { principal: 0, dailyInterest: 0, interest: 0, total: 0 }
     );
-  }, [savingsAccounts]);
+  }, [familySavingsAccounts]);
 
   // Dữ liệu biểu đồ OT tháng hiện tại
   const otChart = useMemo(() => {
@@ -267,8 +272,8 @@ export default function DashboardView({
 
         {/* Cột phải trên desktop: Tiết kiệm & Lãi tích lũy */}
         <div className="lg:col-span-2 space-y-3 sm:space-y-5">
-          {/* Tổng quan Tiết kiệm: Lãi hôm nay & Tổng lãi các tài khoản */}
-          {(loadingSavings || savingsAccounts.length > 0) && (
+          {/* Tổng quan Tiết kiệm: Lãi hôm nay & Tổng lãi các tài khoản thuộc gia đình */}
+          {(loadingSavings || familySavingsAccounts.length > 0) && (
             <div
               onClick={() => {
                 if (user?.role === "admin" || user?.role === "super_admin") {
