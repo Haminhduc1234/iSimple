@@ -1273,8 +1273,6 @@ export function useAppData() {
         principal: Math.max(0, Math.round(data.principal)),
         annualRate: Math.max(0, Number(data.annualRate) || 0),
         startDate: data.startDate,
-        notifyEnabled: Boolean(data.notifyEnabled),
-        notifyTime: data.notifyTime || "08:00",
         userId: user.uid,
         createdByName: user.displayName,
         ...(resolvedFamilyId ? { familyId: resolvedFamilyId } : {}),
@@ -1305,12 +1303,7 @@ export function useAppData() {
   const updateSavingsAccount = useCallback(
     async (
       id: string,
-      data: Partial<
-        Pick<
-          SavingsAccount,
-          "name" | "principal" | "annualRate" | "startDate" | "familyId" | "notifyEnabled" | "notifyTime"
-        >
-      > & { resetNotifyHistory?: boolean }
+      data: Partial<Pick<SavingsAccount, "name" | "principal" | "annualRate" | "startDate" | "familyId">>
     ) => {
       if (!user) return { ok: false, message: "Chưa đăng nhập" };
       const basePatch = {
@@ -1318,8 +1311,6 @@ export function useAppData() {
         ...(data.principal !== undefined ? { principal: Math.max(0, Math.round(data.principal)) } : {}),
         ...(data.annualRate !== undefined ? { annualRate: Math.max(0, Number(data.annualRate) || 0) } : {}),
         ...(data.startDate !== undefined ? { startDate: data.startDate } : {}),
-        ...(data.notifyEnabled !== undefined ? { notifyEnabled: Boolean(data.notifyEnabled) } : {}),
-        ...(data.notifyTime !== undefined ? { notifyTime: data.notifyTime || "08:00" } : {}),
         updatedAt: Date.now(),
       };
 
@@ -1335,9 +1326,6 @@ export function useAppData() {
                 delete updated.familyId;
               }
             }
-            if (data.resetNotifyHistory) {
-              delete updated.lastNotifiedDate;
-            }
             return updated;
           });
           localStorage.setItem(LS_SAVINGS, JSON.stringify(next));
@@ -1352,7 +1340,6 @@ export function useAppData() {
           ...(data.familyId !== undefined
             ? { familyId: data.familyId ? data.familyId : deleteField() }
             : {}),
-          ...(data.resetNotifyHistory ? { lastNotifiedDate: deleteField() } : {}),
         };
         await updateDoc(doc(db, "savings_accounts", id), firestorePatch);
         return { ok: true, message: "Đã cập nhật tài khoản tiết kiệm." };

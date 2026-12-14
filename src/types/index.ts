@@ -57,9 +57,6 @@ export interface SavingsAccount {
   principal: number;
   annualRate: number;
   startDate: string; // YYYY-MM-DD
-  notifyEnabled?: boolean;
-  notifyTime?: string; // HH:mm
-  lastNotifiedDate?: string; // YYYY-MM-DD
   createdAt: number;
   updatedAt?: number;
 }

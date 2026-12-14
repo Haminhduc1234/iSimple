@@ -47,12 +47,7 @@ interface SettingsViewProps {
   ) => Promise<{ ok: boolean; message: string }>;
   onUpdateSavingsAccount: (
     id: string,
-    data: Partial<
-      Pick<
-        SavingsAccount,
-        "name" | "principal" | "annualRate" | "startDate" | "familyId" | "notifyEnabled" | "notifyTime"
-      >
-    > & { resetNotifyHistory?: boolean }
+    data: Partial<Pick<SavingsAccount, "name" | "principal" | "annualRate" | "startDate" | "familyId">>
   ) => Promise<{ ok: boolean; message: string }>;
   onDeleteSavingsAccount: (id: string) => Promise<{ ok: boolean; message: string }>;
   onNotify?: (title: string, body: string, variant?: "info" | "success" | "error") => void;
@@ -152,8 +147,6 @@ export default function SettingsView({
   const [savingsPrincipal, setSavingsPrincipal] = useState("");
   const [savingsRate, setSavingsRate] = useState("");
   const [savingsStartDate, setSavingsStartDate] = useState(todayISO);
-  const [savingsNotifyEnabled, setSavingsNotifyEnabled] = useState(false);
-  const [savingsNotifyTime, setSavingsNotifyTime] = useState("08:00");
   const [savingSavings, setSavingSavings] = useState(false);
   const [confirmDeleteSavings, setConfirmDeleteSavings] = useState<SavingsAccount | null>(null);
   const [visibleSavingsFields, setVisibleSavingsFields] = useState<Record<string, boolean>>({});
@@ -319,8 +312,6 @@ export default function SettingsView({
     setSavingsPrincipal("");
     setSavingsRate("");
     setSavingsStartDate(todayISO);
-    setSavingsNotifyEnabled(false);
-    setSavingsNotifyTime("08:00");
     setShowSavingsModal(true);
   };
 
@@ -331,8 +322,6 @@ export default function SettingsView({
     setSavingsPrincipal(new Intl.NumberFormat("vi-VN").format(acc.principal));
     setSavingsRate(String(acc.annualRate));
     setSavingsStartDate(acc.startDate);
-    setSavingsNotifyEnabled(Boolean(acc.notifyEnabled));
-    setSavingsNotifyTime(acc.notifyTime || "08:00");
     setShowSavingsModal(true);
   };
 
@@ -345,11 +334,6 @@ export default function SettingsView({
     }
     setSavingSavings(true);
     try {
-      const scheduleChanged = Boolean(
-        editingSavings &&
-          (Boolean(editingSavings.notifyEnabled) !== savingsNotifyEnabled ||
-            (editingSavings.notifyTime || "08:00") !== savingsNotifyTime)
-      );
       const res = editingSavings
         ? await onUpdateSavingsAccount(editingSavings.id, {
           name: savingsName,
@@ -357,9 +341,6 @@ export default function SettingsView({
           annualRate: rateNum,
           startDate: savingsStartDate,
           familyId: savingsFamilyId,
-          notifyEnabled: savingsNotifyEnabled,
-          notifyTime: savingsNotifyTime,
-          resetNotifyHistory: scheduleChanged,
         })
         : await onAddSavingsAccount({
           name: savingsName,
@@ -367,8 +348,6 @@ export default function SettingsView({
           annualRate: rateNum,
           startDate: savingsStartDate,
           familyId: savingsFamilyId || undefined,
-          notifyEnabled: savingsNotifyEnabled,
-          notifyTime: savingsNotifyTime,
         });
       notifyResult(
         res.ok
@@ -1196,47 +1175,6 @@ export default function SettingsView({
                 value={savingsStartDate}
                 onChange={setSavingsStartDate}
                 aria-label="Ngày bắt đầu gửi"
-              />
-            </div>
-          </div>
-
-          <div className="rounded-2xl border border-slate-200/90 bg-slate-50/70 p-3 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
-                <i className="fi fi-rr-bell-ring text-sm" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs font-semibold text-slate-800">
-                  Thông báo lãi hàng ngày (PWA)
-                </p>
-                <p className="text-[11px] text-slate-500">
-                  Bắn thông báo cộng lãi &amp; tổng lãi theo giờ hẹn
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                role="switch"
-                aria-checked={savingsNotifyEnabled}
-                onClick={() => setSavingsNotifyEnabled((prev) => !prev)}
-                className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                  savingsNotifyEnabled ? "bg-emerald-600" : "bg-slate-300"
-                }`}
-                title={savingsNotifyEnabled ? "Đang bật báo lãi" : "Đang tắt báo lãi"}
-              >
-                <span
-                  className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
-                    savingsNotifyEnabled ? "translate-x-6" : "translate-x-1"
-                  }`}
-                />
-              </button>
-              <input
-                type="time"
-                value={savingsNotifyTime}
-                onChange={(e) => setSavingsNotifyTime(e.target.value)}
-                disabled={!savingsNotifyEnabled}
-                className="h-9 px-2 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-800 disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
             </div>
           </div>
