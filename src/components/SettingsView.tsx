@@ -52,7 +52,7 @@ interface SettingsViewProps {
         SavingsAccount,
         "name" | "principal" | "annualRate" | "startDate" | "familyId" | "notifyEnabled" | "notifyTime"
       >
-    >
+    > & { resetNotifyHistory?: boolean }
   ) => Promise<{ ok: boolean; message: string }>;
   onDeleteSavingsAccount: (id: string) => Promise<{ ok: boolean; message: string }>;
   onNotify?: (title: string, body: string, variant?: "info" | "success" | "error") => void;
@@ -345,6 +345,11 @@ export default function SettingsView({
     }
     setSavingSavings(true);
     try {
+      const scheduleChanged = Boolean(
+        editingSavings &&
+          (Boolean(editingSavings.notifyEnabled) !== savingsNotifyEnabled ||
+            (editingSavings.notifyTime || "08:00") !== savingsNotifyTime)
+      );
       const res = editingSavings
         ? await onUpdateSavingsAccount(editingSavings.id, {
           name: savingsName,
@@ -354,6 +359,7 @@ export default function SettingsView({
           familyId: savingsFamilyId,
           notifyEnabled: savingsNotifyEnabled,
           notifyTime: savingsNotifyTime,
+          resetNotifyHistory: scheduleChanged,
         })
         : await onAddSavingsAccount({
           name: savingsName,

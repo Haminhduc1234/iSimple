@@ -1310,7 +1310,7 @@ export function useAppData() {
           SavingsAccount,
           "name" | "principal" | "annualRate" | "startDate" | "familyId" | "notifyEnabled" | "notifyTime"
         >
-      >
+      > & { resetNotifyHistory?: boolean }
     ) => {
       if (!user) return { ok: false, message: "Chưa đăng nhập" };
       const basePatch = {
@@ -1335,6 +1335,9 @@ export function useAppData() {
                 delete updated.familyId;
               }
             }
+            if (data.resetNotifyHistory) {
+              delete updated.lastNotifiedDate;
+            }
             return updated;
           });
           localStorage.setItem(LS_SAVINGS, JSON.stringify(next));
@@ -1349,6 +1352,7 @@ export function useAppData() {
           ...(data.familyId !== undefined
             ? { familyId: data.familyId ? data.familyId : deleteField() }
             : {}),
+          ...(data.resetNotifyHistory ? { lastNotifiedDate: deleteField() } : {}),
         };
         await updateDoc(doc(db, "savings_accounts", id), firestorePatch);
         return { ok: true, message: "Đã cập nhật tài khoản tiết kiệm." };

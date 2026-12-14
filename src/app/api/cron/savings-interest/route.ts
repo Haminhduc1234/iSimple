@@ -85,6 +85,8 @@ export async function GET(request: NextRequest) {
     }
 
     let sentCount = 0;
+    let skippedAlreadyNotifiedToday = 0;
+    let skippedBeforeTime = 0;
 
     for (const accDoc of savingsSnap.docs) {
       const acc = accDoc.data() as {
@@ -99,8 +101,14 @@ export async function GET(request: NextRequest) {
       };
 
       const notifyTime = acc.notifyTime || "08:00";
-      if (acc.lastNotifiedDate === todayISO) continue;
-      if (currentHHmm < notifyTime) continue;
+      if (acc.lastNotifiedDate === todayISO) {
+        skippedAlreadyNotifiedToday++;
+        continue;
+      }
+      if (currentHHmm < notifyTime) {
+        skippedBeforeTime++;
+        continue;
+      }
 
       const familyId = acc.familyId || null;
       const userId = acc.userId || "";
@@ -198,7 +206,10 @@ export async function GET(request: NextRequest) {
       ok: true,
       date: todayISO,
       time: currentHHmm,
+      enabledAccounts: savingsSnap.size,
       sentCount,
+      skippedAlreadyNotifiedToday,
+      skippedBeforeTime,
     });
   } catch (err) {
     console.error("Cron savings-interest error:", err);
