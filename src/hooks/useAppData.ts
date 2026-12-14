@@ -305,6 +305,7 @@ export function useAppData() {
         const list = snap.docs
           .map((d) => ({ id: d.id, ...d.data() } as AppNotification))
           .filter((n) => !n.deletedBy?.includes(user.uid))
+          .filter((n) => !n.familyId || n.familyId === user.familyId)
           .sort((a, b) => b.createdAt - a.createdAt);
         setNotifications(list);
         setLoadingStates((s) => ({ ...s, notifications: false }));
@@ -496,6 +497,7 @@ export function useAppData() {
       body: string;
       targetUserId: string;
       targetUserName?: string;
+      familyId?: string;
       priority: NotificationPriority;
       excludeSelfDevice?: boolean;
       notifType?: "transaction" | "calendar_event" | "notification";
@@ -515,6 +517,7 @@ export function useAppData() {
             title: payload.title,
             body: payload.body,
             targetUserId: payload.targetUserId,
+            familyId: payload.familyId || "",
             excludeToken: payload.excludeSelfDevice ? currentFcmToken || undefined : undefined,
             notifType: payload.notifType || "notification",
             refId: payload.refId || "",
@@ -537,6 +540,7 @@ export function useAppData() {
         senderName: user.displayName,
         targetUserId: payload.targetUserId,
         targetUserName: payload.targetUserName || "Tất cả người dùng",
+        ...(payload.familyId ? { familyId: payload.familyId } : {}),
         priority: payload.priority,
         readBy: [user.uid],
         createdAt: Date.now(),
@@ -594,19 +598,22 @@ export function useAppData() {
         txId = docRef.id;
       }
 
-      const typeLabel = data.type === "income" ? "Thu mới" : "Chi mới";
-      const sign = data.type === "income" ? "+" : "-";
-      // Gửi thông báo ở nền để không làm chậm thao tác lưu giao dịch
-      void sendNotification({
-        title: `${typeLabel}: ${sign}${formatVND(data.amount)} (${data.category})`,
-        body: `${user.displayName} vừa tạo ${data.type === "income" ? "khoản thu" : "khoản chi"} ${formatVND(data.amount)}${data.note ? ` - ${data.note}` : ""}`,
-        targetUserId: "all",
-        targetUserName: "Tất cả thiết bị",
-        priority: "normal",
-        excludeSelfDevice: true,
-        notifType: "transaction",
-        refId: txId,
-      }).catch((err) => console.error("Lỗi gửi thông báo nền:", err));
+      // Chỉ bắn thông báo cho các thành viên cùng Gia đình (nếu chưa có gia đình thì không bắn cho người ngoài)
+      if (user.familyId) {
+        const typeLabel = data.type === "income" ? "Thu mới" : "Chi mới";
+        const sign = data.type === "income" ? "+" : "-";
+        void sendNotification({
+          title: `${typeLabel}: ${sign}${formatVND(data.amount)} (${data.category})`,
+          body: `${user.displayName} vừa tạo ${data.type === "income" ? "khoản thu" : "khoản chi"} ${formatVND(data.amount)}${data.note ? ` - ${data.note}` : ""}`,
+          targetUserId: "all",
+          targetUserName: user.familyName || "Gia đình",
+          familyId: user.familyId,
+          priority: "normal",
+          excludeSelfDevice: true,
+          notifType: "transaction",
+          refId: txId,
+        }).catch((err) => console.error("Lỗi gửi thông báo nền:", err));
+      }
     },
     [user, isDemoMode, sendNotification]
   );
@@ -676,19 +683,22 @@ export function useAppData() {
         eventId = docRef.id;
       }
 
-      const displayDate = data.date.split("-").reverse().join("/");
-      // Gửi thông báo ở nền để không làm chậm thao tác lưu sự kiện
-      void sendNotification({
-        title: `Sự kiện mới: ${data.title}`,
-        body: `${user.displayName} vừa thêm sự kiện ngày ${displayDate}${data.note ? ` - ${data.note}` : ""}`,
-        targetUserId: "all",
-        targetUserName: "Tất cả thiết bị",
-        priority: "important",
-        excludeSelfDevice: true,
-        notifType: "calendar_event",
-        refId: eventId,
-        eventDate: data.date,
-      }).catch((err) => console.error("Lỗi gửi thông báo nền:", err));
+      // Chỉ bắn thông báo sự kiện cho các thành viên cùng Gia đình
+      if (user.familyId) {
+        const displayDate = data.date.split("-").reverse().join("/");
+        void sendNotification({
+          title: `Sự kiện mới: ${data.title}`,
+          body: `${user.displayName} vừa thêm sự kiện ngày ${displayDate}${data.note ? ` - ${data.note}` : ""}`,
+          targetUserId: "all",
+          targetUserName: user.familyName || "Gia đình",
+          familyId: user.familyId,
+          priority: "important",
+          excludeSelfDevice: true,
+          notifType: "calendar_event",
+          refId: eventId,
+          eventDate: data.date,
+        }).catch((err) => console.error("Lỗi gửi thông báo nền:", err));
+      }
     },
     [user, isDemoMode, sendNotification]
   );

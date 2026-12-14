@@ -5,6 +5,7 @@ interface SendNotificationBody {
   title: string;
   body: string;
   targetUserId: string; // "all" hoặc uid
+  familyId?: string;
   tokens?: string[];
   excludeToken?: string;
   notifType?: "transaction" | "calendar_event" | "notification";
@@ -21,6 +22,7 @@ export async function POST(request: NextRequest) {
       title,
       body,
       targetUserId,
+      familyId = "",
       tokens,
       excludeToken,
       notifType = "notification",
@@ -68,7 +70,9 @@ export async function POST(request: NextRequest) {
 
     if (collectedTokens.size === 0) {
       if (targetUserId === "all") {
-        const snap = await db.collection("users").get();
+        const snap = familyId
+          ? await db.collection("users").where("familyId", "==", familyId).get()
+          : await db.collection("users").get();
         snap.forEach((doc) => addDocTokens(doc.data()));
       } else {
         const userDoc = await db.collection("users").doc(targetUserId).get();

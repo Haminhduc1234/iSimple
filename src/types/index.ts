@@ -93,6 +93,7 @@ export interface AppNotification {
   senderName: string;
   targetUserId: string; // "all" hoặc uid cụ thể
   targetUserName?: string;
+  familyId?: string;
   priority: NotificationPriority;
   readBy: string[];
   deletedBy?: string[];

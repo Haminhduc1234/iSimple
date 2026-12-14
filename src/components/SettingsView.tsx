@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { calculateSavingsInterest, formatVND, toISODateString } from "@/lib/format";
 import { Family, SavingsAccount, UserProfile, UserRole } from "@/types";
@@ -111,6 +111,32 @@ export default function SettingsView({
 
   const [confirmDeleteUser, setConfirmDeleteUser] = useState<UserProfile | null>(null);
   const [confirmDeleteFamily, setConfirmDeleteFamily] = useState<Family | null>(null);
+
+  const memberFamilyMap = useMemo(() => {
+    const map = new Map<string, string>();
+    families.forEach((f) => {
+      f.memberIds?.forEach((uid) => {
+        map.set(uid, f.id);
+      });
+    });
+    return map;
+  }, [families]);
+
+  const usersWithoutFamily = useMemo(
+    () =>
+      usersList.filter(
+        (u) => !u.familyId && !memberFamilyMap.has(u.uid)
+      ),
+    [usersList, memberFamilyMap]
+  );
+
+  const editableFamilyUsers = useMemo(() => {
+    if (!editingFamily) return [];
+    return usersList.filter((u) => {
+      const assignedFamilyId = u.familyId || memberFamilyMap.get(u.uid);
+      return !assignedFamilyId || assignedFamilyId === editingFamily.id;
+    });
+  }, [usersList, memberFamilyMap, editingFamily]);
 
   // Tài khoản tiết kiệm
   const todayISO = toISODateString(new Date());
@@ -548,26 +574,32 @@ export default function SettingsView({
               />
 
               <div className="max-h-44 overflow-y-auto space-y-1.5 p-2 rounded-2xl bg-white border border-slate-200">
-                {usersList.map((u) => {
-                  const checked = editFamilyMembers.includes(u.uid);
-                  return (
-                    <label
-                      key={u.uid}
-                      className={`flex items-center gap-2.5 p-2 rounded-xl cursor-pointer text-xs sm:text-sm ${checked ? "bg-brand-50 text-brand-800 font-semibold" : "hover:bg-slate-50"
-                        }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() =>
-                          toggleMemberSelection(u.uid, editFamilyMembers, setEditFamilyMembers)
-                        }
-                        className="w-4 h-4 rounded accent-brand-600"
-                      />
-                      <span className="truncate">{u.displayName}</span>
-                    </label>
-                  );
-                })}
+                {editableFamilyUsers.length === 0 ? (
+                  <p className="text-xs text-slate-400 text-center py-3">
+                    Không có thành viên khả dụng.
+                  </p>
+                ) : (
+                  editableFamilyUsers.map((u) => {
+                    const checked = editFamilyMembers.includes(u.uid);
+                    return (
+                      <label
+                        key={u.uid}
+                        className={`flex items-center gap-2.5 p-2 rounded-xl cursor-pointer text-xs sm:text-sm ${checked ? "bg-brand-50 text-brand-800 font-semibold" : "hover:bg-slate-50"
+                          }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            toggleMemberSelection(u.uid, editFamilyMembers, setEditFamilyMembers)
+                          }
+                          className="w-4 h-4 rounded accent-brand-600"
+                        />
+                        <span className="truncate">{u.displayName}</span>
+                      </label>
+                    );
+                  })
+                )}
               </div>
 
               <div className="flex justify-end">
@@ -981,31 +1013,32 @@ export default function SettingsView({
               Chọn thành viên ({selectedFamilyMembers.length})
             </label>
             <div className="max-h-52 overflow-y-auto space-y-1.5 p-2 rounded-2xl bg-slate-50 border border-slate-200">
-              {usersList.map((u) => {
-                const checked = selectedFamilyMembers.includes(u.uid);
-                return (
-                  <label
-                    key={u.uid}
-                    className={`flex items-center gap-2.5 p-2.5 rounded-xl cursor-pointer text-xs sm:text-sm ${checked ? "bg-brand-50 text-brand-800 font-semibold" : "hover:bg-white"
-                      }`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() =>
-                        toggleMemberSelection(u.uid, selectedFamilyMembers, setSelectedFamilyMembers)
-                      }
-                      className="w-4 h-4 rounded accent-brand-600"
-                    />
-                    <span className="truncate">{u.displayName}</span>
-                    {u.familyName && (
-                      <span className="ml-auto text-[10px] px-1.5 py-0.5 rounded bg-slate-200 text-slate-600 shrink-0">
-                        {u.familyName}
-                      </span>
-                    )}
-                  </label>
-                );
-              })}
+              {usersWithoutFamily.length === 0 ? (
+                <p className="text-xs text-slate-400 text-center py-4">
+                  Không còn thành viên nào chưa có gia đình.
+                </p>
+              ) : (
+                usersWithoutFamily.map((u) => {
+                  const checked = selectedFamilyMembers.includes(u.uid);
+                  return (
+                    <label
+                      key={u.uid}
+                      className={`flex items-center gap-2.5 p-2.5 rounded-xl cursor-pointer text-xs sm:text-sm ${checked ? "bg-brand-50 text-brand-800 font-semibold" : "hover:bg-white"
+                        }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() =>
+                          toggleMemberSelection(u.uid, selectedFamilyMembers, setSelectedFamilyMembers)
+                        }
+                        className="w-4 h-4 rounded accent-brand-600"
+                      />
+                      <span className="truncate">{u.displayName}</span>
+                    </label>
+                  );
+                })
+              )}
             </div>
           </div>
 
