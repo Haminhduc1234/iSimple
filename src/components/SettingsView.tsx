@@ -43,11 +43,16 @@ interface SettingsViewProps {
   }) => Promise<{ ok: boolean; message: string }>;
   onDeleteFamily: (id: string) => Promise<{ ok: boolean; message: string }>;
   onAddSavingsAccount: (
-    data: Omit<SavingsAccount, "id" | "userId" | "createdAt" | "createdByName" | "familyId">
+    data: Omit<SavingsAccount, "id" | "userId" | "createdAt" | "createdByName">
   ) => Promise<{ ok: boolean; message: string }>;
   onUpdateSavingsAccount: (
     id: string,
-    data: Partial<Pick<SavingsAccount, "name" | "principal" | "annualRate" | "startDate">>
+    data: Partial<
+      Pick<
+        SavingsAccount,
+        "name" | "principal" | "annualRate" | "startDate" | "familyId" | "notifyEnabled" | "notifyTime"
+      >
+    >
   ) => Promise<{ ok: boolean; message: string }>;
   onDeleteSavingsAccount: (id: string) => Promise<{ ok: boolean; message: string }>;
   onNotify?: (title: string, body: string, variant?: "info" | "success" | "error") => void;
@@ -143,9 +148,12 @@ export default function SettingsView({
   const [showSavingsModal, setShowSavingsModal] = useState(false);
   const [editingSavings, setEditingSavings] = useState<SavingsAccount | null>(null);
   const [savingsName, setSavingsName] = useState("");
+  const [savingsFamilyId, setSavingsFamilyId] = useState("");
   const [savingsPrincipal, setSavingsPrincipal] = useState("");
   const [savingsRate, setSavingsRate] = useState("");
   const [savingsStartDate, setSavingsStartDate] = useState(todayISO);
+  const [savingsNotifyEnabled, setSavingsNotifyEnabled] = useState(false);
+  const [savingsNotifyTime, setSavingsNotifyTime] = useState("08:00");
   const [savingSavings, setSavingSavings] = useState(false);
   const [confirmDeleteSavings, setConfirmDeleteSavings] = useState<SavingsAccount | null>(null);
   const [visibleSavingsFields, setVisibleSavingsFields] = useState<Record<string, boolean>>({});
@@ -307,18 +315,24 @@ export default function SettingsView({
   const openCreateSavingsModal = () => {
     setEditingSavings(null);
     setSavingsName("");
+    setSavingsFamilyId(user?.familyId || families[0]?.id || "");
     setSavingsPrincipal("");
     setSavingsRate("");
     setSavingsStartDate(todayISO);
+    setSavingsNotifyEnabled(false);
+    setSavingsNotifyTime("08:00");
     setShowSavingsModal(true);
   };
 
   const openEditSavingsModal = (acc: SavingsAccount) => {
     setEditingSavings(acc);
     setSavingsName(acc.name || "");
+    setSavingsFamilyId(acc.familyId || "");
     setSavingsPrincipal(new Intl.NumberFormat("vi-VN").format(acc.principal));
     setSavingsRate(String(acc.annualRate));
     setSavingsStartDate(acc.startDate);
+    setSavingsNotifyEnabled(Boolean(acc.notifyEnabled));
+    setSavingsNotifyTime(acc.notifyTime || "08:00");
     setShowSavingsModal(true);
   };
 
@@ -337,12 +351,18 @@ export default function SettingsView({
           principal: principalNum,
           annualRate: rateNum,
           startDate: savingsStartDate,
+          familyId: savingsFamilyId,
+          notifyEnabled: savingsNotifyEnabled,
+          notifyTime: savingsNotifyTime,
         })
         : await onAddSavingsAccount({
           name: savingsName,
           principal: principalNum,
           annualRate: rateNum,
           startDate: savingsStartDate,
+          familyId: savingsFamilyId || undefined,
+          notifyEnabled: savingsNotifyEnabled,
+          notifyTime: savingsNotifyTime,
         });
       notifyResult(
         res.ok
@@ -805,18 +825,17 @@ export default function SettingsView({
                       <p className="text-sm font-bold text-slate-900 truncate">
                         {acc.name || "Tài khoản tiết kiệm"}
                       </p>
-                      <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100/90 text-amber-800 shrink-0">
-                        {acc.annualRate}%/năm
-                      </span>
+                      {acc.familyId && (
+                        <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-100/80 text-emerald-800 shrink-0">
+                          {families.find((f) => f.id === acc.familyId)?.name || "Gia đình"}
+                        </span>
+                      )}
                     </div>
 
                     <div
                       className="flex items-center gap-1.5 shrink-0"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <span className="text-xs sm:text-sm font-bold text-emerald-600">
-                        +{formatVND(calc.interest)}
-                      </span>
                       <ActionMenu
                         onEdit={() => openEditSavingsModal(acc)}
                         onDelete={() => setConfirmDeleteSavings(acc)}
@@ -1106,6 +1125,32 @@ export default function SettingsView({
 
           <div>
             <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+              Gia đình gắn với tài khoản
+            </label>
+            <select
+              value={savingsFamilyId}
+              onChange={(e) => setSavingsFamilyId(e.target.value)}
+              className="app-input"
+            >
+              <option value="">Không gắn gia đình (Cá nhân)</option>
+              {families.map((fam) => (
+                <option key={fam.id} value={fam.id}>
+                  {fam.name}
+                </option>
+              ))}
+              {user?.familyId && !families.some((f) => f.id === user.familyId) && (
+                <option value={user.familyId}>Gia đình hiện tại</option>
+              )}
+              {editingSavings?.familyId &&
+                editingSavings.familyId !== user?.familyId &&
+                !families.some((f) => f.id === editingSavings.familyId) && (
+                  <option value={editingSavings.familyId}>Gia đình đã gắn</option>
+                )}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1.5">
               Số tiền gốc (VNĐ)
             </label>
             <input
@@ -1145,6 +1190,47 @@ export default function SettingsView({
                 value={savingsStartDate}
                 onChange={setSavingsStartDate}
                 aria-label="Ngày bắt đầu gửi"
+              />
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200/90 bg-slate-50/70 p-3 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                <i className="fi fi-rr-bell-ring text-sm" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-slate-800">
+                  Thông báo lãi hàng ngày (PWA)
+                </p>
+                <p className="text-[11px] text-slate-500">
+                  Bắn thông báo cộng lãi &amp; tổng lãi theo giờ hẹn
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={savingsNotifyEnabled}
+                onClick={() => setSavingsNotifyEnabled((prev) => !prev)}
+                className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                  savingsNotifyEnabled ? "bg-emerald-600" : "bg-slate-300"
+                }`}
+                title={savingsNotifyEnabled ? "Đang bật báo lãi" : "Đang tắt báo lãi"}
+              >
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                    savingsNotifyEnabled ? "translate-x-6" : "translate-x-1"
+                  }`}
+                />
+              </button>
+              <input
+                type="time"
+                value={savingsNotifyTime}
+                onChange={(e) => setSavingsNotifyTime(e.target.value)}
+                disabled={!savingsNotifyEnabled}
+                className="h-9 px-2 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-800 disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
             </div>
           </div>

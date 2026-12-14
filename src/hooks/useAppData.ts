@@ -7,6 +7,7 @@ import {
   arrayUnion,
   collection,
   deleteDoc,
+  deleteField,
   doc,
   onSnapshot,
   orderBy,
@@ -427,23 +428,52 @@ export function useAppData() {
       );
     }
 
-    const savingsQuery = user.familyId
-      ? query(collection(db, "savings_accounts"), where("familyId", "==", user.familyId))
-      : query(collection(db, "savings_accounts"), where("userId", "==", user.uid));
-    const unsubSavings = onSnapshot(
-      savingsQuery,
+    let personalSavings: SavingsAccount[] = [];
+    let familySavings: SavingsAccount[] = [];
+    const mergeSavings = () => {
+      const byId = new Map<string, SavingsAccount>();
+      personalSavings.forEach((s) => byId.set(s.id, s));
+      familySavings.forEach((s) => byId.set(s.id, s));
+      const merged = Array.from(byId.values()).sort((a, b) => b.createdAt - a.createdAt);
+      setSavingsAccounts(merged);
+    };
+
+    const personalSavingsQuery = query(
+      collection(db, "savings_accounts"),
+      where("userId", "==", user.uid)
+    );
+    const unsubPersonalSavings = onSnapshot(
+      personalSavingsQuery,
       (snap) => {
-        const list = snap.docs
-          .map((d) => ({ id: d.id, ...d.data() } as SavingsAccount))
-          .sort((a, b) => b.createdAt - a.createdAt);
-        setSavingsAccounts(list);
+        personalSavings = snap.docs.map((d) => ({ id: d.id, ...d.data() } as SavingsAccount));
+        mergeSavings();
         setLoadingStates((s) => ({ ...s, savings: false }));
       },
       (err) => {
-        console.error("Lỗi đọc tài khoản tiết kiệm:", err);
+        console.error("Lỗi đọc tài khoản tiết kiệm cá nhân:", err);
         setLoadingStates((s) => ({ ...s, savings: false }));
       }
     );
+
+    let unsubFamilySavings: (() => void) | undefined;
+    if (user.familyId) {
+      const familySavingsQuery = query(
+        collection(db, "savings_accounts"),
+        where("familyId", "==", user.familyId)
+      );
+      unsubFamilySavings = onSnapshot(
+        familySavingsQuery,
+        (snap) => {
+          familySavings = snap.docs.map((d) => ({ id: d.id, ...d.data() } as SavingsAccount));
+          mergeSavings();
+          setLoadingStates((s) => ({ ...s, savings: false }));
+        },
+        (err) => {
+          console.error("Lỗi đọc tài khoản tiết kiệm gia đình:", err);
+          setLoadingStates((s) => ({ ...s, savings: false }));
+        }
+      );
+    }
 
     const fundsQuery = user.familyId
       ? query(collection(db, "money_funds"), where("familyId", "==", user.familyId))
@@ -471,7 +501,8 @@ export function useAppData() {
       if (unsubUsers) unsubUsers();
       if (unsubFamilies) unsubFamilies();
       unsubPersonalWorkLogs();
-      unsubSavings();
+      unsubPersonalSavings();
+      if (unsubFamilySavings) unsubFamilySavings();
       unsubFunds();
       if (unsubFamilyWorkLogs) unsubFamilyWorkLogs();
     };
@@ -1232,17 +1263,21 @@ export function useAppData() {
 
   const addSavingsAccount = useCallback(
     async (
-      data: Omit<SavingsAccount, "id" | "userId" | "createdAt" | "createdByName" | "familyId">
+      data: Omit<SavingsAccount, "id" | "userId" | "createdAt" | "createdByName">
     ) => {
       if (!user) return { ok: false, message: "Chưa đăng nhập" };
+      const resolvedFamilyId =
+        data.familyId !== undefined ? data.familyId || undefined : user.familyId;
       const cleanItem: Omit<SavingsAccount, "id"> = {
         name: data.name?.trim() || "Tài khoản tiết kiệm",
         principal: Math.max(0, Math.round(data.principal)),
         annualRate: Math.max(0, Number(data.annualRate) || 0),
         startDate: data.startDate,
+        notifyEnabled: Boolean(data.notifyEnabled),
+        notifyTime: data.notifyTime || "08:00",
         userId: user.uid,
         createdByName: user.displayName,
-        ...(user.familyId ? { familyId: user.familyId } : {}),
+        ...(resolvedFamilyId ? { familyId: resolvedFamilyId } : {}),
         createdAt: Date.now(),
       };
 
@@ -1270,20 +1305,38 @@ export function useAppData() {
   const updateSavingsAccount = useCallback(
     async (
       id: string,
-      data: Partial<Pick<SavingsAccount, "name" | "principal" | "annualRate" | "startDate">>
+      data: Partial<
+        Pick<
+          SavingsAccount,
+          "name" | "principal" | "annualRate" | "startDate" | "familyId" | "notifyEnabled" | "notifyTime"
+        >
+      >
     ) => {
       if (!user) return { ok: false, message: "Chưa đăng nhập" };
-      const patch = {
+      const basePatch = {
         ...(data.name !== undefined ? { name: data.name.trim() || "Tài khoản tiết kiệm" } : {}),
         ...(data.principal !== undefined ? { principal: Math.max(0, Math.round(data.principal)) } : {}),
         ...(data.annualRate !== undefined ? { annualRate: Math.max(0, Number(data.annualRate) || 0) } : {}),
         ...(data.startDate !== undefined ? { startDate: data.startDate } : {}),
+        ...(data.notifyEnabled !== undefined ? { notifyEnabled: Boolean(data.notifyEnabled) } : {}),
+        ...(data.notifyTime !== undefined ? { notifyTime: data.notifyTime || "08:00" } : {}),
         updatedAt: Date.now(),
       };
 
       if (isDemoMode || !isFirebaseConfigured || !db) {
         setSavingsAccounts((prev) => {
-          const next = prev.map((item) => (item.id === id ? { ...item, ...patch } : item));
+          const next = prev.map((item) => {
+            if (item.id !== id) return item;
+            const updated: SavingsAccount = { ...item, ...basePatch };
+            if (data.familyId !== undefined) {
+              if (data.familyId) {
+                updated.familyId = data.familyId;
+              } else {
+                delete updated.familyId;
+              }
+            }
+            return updated;
+          });
           localStorage.setItem(LS_SAVINGS, JSON.stringify(next));
           return next;
         });
@@ -1291,7 +1344,13 @@ export function useAppData() {
       }
 
       try {
-        await updateDoc(doc(db, "savings_accounts", id), patch);
+        const firestorePatch = {
+          ...basePatch,
+          ...(data.familyId !== undefined
+            ? { familyId: data.familyId ? data.familyId : deleteField() }
+            : {}),
+        };
+        await updateDoc(doc(db, "savings_accounts", id), firestorePatch);
         return { ok: true, message: "Đã cập nhật tài khoản tiết kiệm." };
       } catch (err) {
         console.error("Lỗi cập nhật tài khoản tiết kiệm:", err);

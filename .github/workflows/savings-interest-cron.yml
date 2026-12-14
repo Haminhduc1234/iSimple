@@ -1,0 +1,24 @@
+name: Daily Savings Interest Notification
+
+on:
+  schedule:
+    # Chạy mỗi 5 phút (mức ngắn nhất GitHub Actions hỗ trợ)
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+jobs:
+  trigger-savings-cron:
+    runs-on: ubuntu-latest
+    if: ${{ secrets.APP_URL != '' }}
+    steps:
+      - name: Call savings-interest cron endpoint
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          URL="${APP_URL%/}/api/cron/savings-interest"
+          if [ -n "$CRON_SECRET" ]; then
+            curl -fsS -H "Authorization: Bearer $CRON_SECRET" "$URL"
+          else
+            curl -fsS "$URL"
+          fi
