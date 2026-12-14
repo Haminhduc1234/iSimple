@@ -23,6 +23,8 @@ import {
   AppNotification,
   CalendarEvent,
   Family,
+  FundHistoryAction,
+  FundHistoryItem,
   MoneyFund,
   NotificationPriority,
   SavingsAccount,
@@ -36,7 +38,6 @@ const LS_TX = "isimple_demo_transactions";
 const LS_EVENTS = "isimple_demo_events";
 const LS_NOTIFS = "isimple_demo_notifications";
 const LS_WORKLOGS = "isimple_demo_worklogs";
-const LS_BASE_SALARY = "isimple_demo_base_salary";
 const LS_SAVINGS = "isimple_demo_savings";
 const LS_FUNDS = "isimple_demo_funds";
 
@@ -116,7 +117,6 @@ export function useAppData() {
   const [workLogs, setWorkLogs] = useState<WorkLog[]>([]);
   const [savingsAccounts, setSavingsAccounts] = useState<SavingsAccount[]>([]);
   const [moneyFunds, setMoneyFunds] = useState<MoneyFund[]>([]);
-  const [baseSalary, setBaseSalary] = useState<number>(0);
   const [loadingStates, setLoadingStates] = useState({
     transactions: true,
     events: true,
@@ -203,10 +203,6 @@ export function useAppData() {
       const savedWorkLogs = localStorage.getItem(LS_WORKLOGS);
       if (savedWorkLogs) {
         setWorkLogs(JSON.parse(savedWorkLogs));
-      }
-      const savedSalary = localStorage.getItem(LS_BASE_SALARY);
-      if (savedSalary) {
-        setBaseSalary(Number(savedSalary) || 0);
       }
       const savedSavings = localStorage.getItem(LS_SAVINGS);
       if (savedSavings) {
@@ -383,10 +379,6 @@ export function useAppData() {
       setUsersList([]);
       setFamilies([]);
       setLoadingStates((s) => ({ ...s, users: false, families: false }));
-    }
-
-    if (typeof user.baseSalary === "number") {
-      setBaseSalary(user.baseSalary);
     }
 
     let personalLogs: WorkLog[] = [];
@@ -1238,27 +1230,6 @@ export function useAppData() {
     [user, isDemoMode]
   );
 
-  const saveBaseSalary = useCallback(
-    async (salary: number) => {
-      const cleanSalary = Math.max(0, Math.round(salary));
-      setBaseSalary(cleanSalary);
-
-      if (!user || isDemoMode || !isFirebaseConfigured || !db) {
-        if (typeof window !== "undefined") {
-          localStorage.setItem(LS_BASE_SALARY, String(cleanSalary));
-        }
-        return;
-      }
-
-      await setDoc(
-        doc(db, "users", user.uid),
-        { baseSalary: cleanSalary, updatedAt: Date.now() },
-        { merge: true }
-      );
-    },
-    [user, isDemoMode]
-  );
-
   const addSavingsAccount = useCallback(
     async (
       data: Omit<SavingsAccount, "id" | "userId" | "createdAt" | "createdByName" | "familyId">
@@ -1356,18 +1327,32 @@ export function useAppData() {
   const addMoneyFund = useCallback(
     async (data: { name: string; amount: number; note?: string }) => {
       if (!user) return;
+      const now = Date.now();
+      const initialAmount = Math.max(0, Math.round(data.amount || 0));
+      const initialHistory: FundHistoryItem[] = [
+        {
+          id: `fh-${now}`,
+          action: "create",
+          amount: initialAmount,
+          balanceAfter: initialAmount,
+          note: "Tạo quỹ mới",
+          actorName: user.displayName,
+          createdAt: now,
+        },
+      ];
       const cleanItem = {
         name: data.name.trim() || "Quỹ chung",
-        amount: Math.max(0, Math.round(data.amount || 0)),
+        amount: initialAmount,
         note: data.note?.trim() || "",
+        history: initialHistory,
         userId: user.uid,
         createdByName: user.displayName,
         ...(user.familyId ? { familyId: user.familyId } : {}),
-        createdAt: Date.now(),
+        createdAt: now,
       };
 
       if (isDemoMode || !isFirebaseConfigured || !db) {
-        const created: MoneyFund = { id: `fund-${Date.now()}`, ...cleanItem };
+        const created: MoneyFund = { id: `fund-${now}`, ...cleanItem };
         setMoneyFunds((prev) => {
           const next = [created, ...prev];
           localStorage.setItem(LS_FUNDS, JSON.stringify(next));
@@ -1389,16 +1374,41 @@ export function useAppData() {
   const updateMoneyFund = useCallback(
     async (
       id: string,
-      data: Partial<Pick<MoneyFund, "name" | "amount" | "note">>
+      data: Partial<Pick<MoneyFund, "name" | "amount" | "note">> & {
+        historyEntry?: {
+          action: FundHistoryAction;
+          amount: number;
+          balanceAfter: number;
+          note?: string;
+        };
+      }
     ) => {
       if (!user) return;
+      const now = Date.now();
+      const existingFund = moneyFunds.find((f) => f.id === id);
+      const nextHistory = data.historyEntry
+        ? [
+            {
+              id: `fh-${now}`,
+              action: data.historyEntry.action,
+              amount: Math.max(0, Math.round(data.historyEntry.amount)),
+              balanceAfter: Math.max(0, Math.round(data.historyEntry.balanceAfter)),
+              ...(data.historyEntry.note ? { note: data.historyEntry.note } : {}),
+              actorName: user.displayName,
+              createdAt: now,
+            },
+            ...(existingFund?.history || []),
+          ].slice(0, 40)
+        : undefined;
+
       const patch = {
         ...(data.name !== undefined ? { name: data.name.trim() || "Quỹ chung" } : {}),
         ...(data.amount !== undefined ? { amount: Math.max(0, Math.round(data.amount)) } : {}),
         ...(data.note !== undefined ? { note: data.note.trim() } : {}),
+        ...(nextHistory !== undefined ? { history: nextHistory } : {}),
         updatedBy: user.uid,
         updatedByName: user.displayName,
-        updatedAt: Date.now(),
+        updatedAt: now,
       };
 
       if (isDemoMode || !isFirebaseConfigured || !db) {
@@ -1417,7 +1427,7 @@ export function useAppData() {
         showToast("Không thể cập nhật quỹ", "Kiểm tra kết nối hoặc quyền Firestore.", "error");
       }
     },
-    [user, isDemoMode, showToast]
+    [user, isDemoMode, moneyFunds, showToast]
   );
 
   const deleteMoneyFund = useCallback(
@@ -1460,7 +1470,6 @@ export function useAppData() {
     workLogs,
     savingsAccounts,
     moneyFunds,
-    baseSalary,
     loadingStates,
     unreadCount,
     pushStatus,
@@ -1485,7 +1494,6 @@ export function useAppData() {
     updateFamily,
     deleteFamily,
     saveWorkLog,
-    saveBaseSalary,
     addSavingsAccount,
     updateSavingsAccount,
     deleteSavingsAccount,

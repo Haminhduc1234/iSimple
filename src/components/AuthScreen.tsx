@@ -6,9 +6,7 @@ import { isFirebaseConfigured } from "@/lib/firebase";
 import AppLogo from "@/components/AppLogo";
 
 export default function AuthScreen() {
-  const { signInWithEmail, registerWithEmail } = useAuth();
-  const [isRegister, setIsRegister] = useState(false);
-  const [name, setName] = useState("");
+  const { signInWithEmail } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -19,11 +17,9 @@ export default function AuthScreen() {
     setError("");
     setSubmitting(true);
     try {
-      if (isRegister) {
-        await registerWithEmail(email, password, name || "Thành viên");
-      } else {
-        await signInWithEmail(email, password);
-      }
+      const trimmed = email.trim();
+      const fullEmail = trimmed.includes("@") ? trimmed : `${trimmed}@gmail.com`;
+      await signInWithEmail(fullEmail, password);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Đăng nhập thất bại. Vui lòng thử lại.";
       setError(message);
@@ -56,28 +52,18 @@ export default function AuthScreen() {
 
         {isFirebaseConfigured && (
           <form onSubmit={handleSubmit} className="space-y-4">
-            {isRegister && (
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1.5">Họ và tên</label>
-                <input
-                  type="text"
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Nguyễn Văn A"
-                  className="app-input"
-                />
-              </div>
-            )}
-
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1.5">Email</label>
               <input
-                type="email"
+                type="text"
+                inputMode="email"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="ban@example.com"
+                placeholder="..."
                 className="app-input"
               />
             </div>
@@ -100,19 +86,8 @@ export default function AuthScreen() {
               disabled={submitting}
               className="app-btn-primary"
             >
-              {submitting ? "Đang xử lý..." : isRegister ? "Tạo tài khoản" : "Đăng nhập"}
+              {submitting ? "Đang xử lý..." : "Đăng nhập"}
             </button>
-
-            <p className="text-center text-xs text-slate-500 pt-1">
-              {isRegister ? "Đã có tài khoản?" : "Chưa có tài khoản?"}{" "}
-              <button
-                type="button"
-                onClick={() => setIsRegister((prev) => !prev)}
-                className="text-brand-600 font-semibold hover:underline"
-              >
-                {isRegister ? "Đăng nhập" : "Đăng ký ngay"}
-              </button>
-            </p>
           </form>
         )}
       </div>

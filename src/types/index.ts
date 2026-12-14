@@ -13,6 +13,8 @@ export interface Transaction {
   category: string;
   note: string;
   date: string; // YYYY-MM-DD
+  fundId?: string;
+  fundName?: string;
   createdAt: number;
 }
 
@@ -59,6 +61,18 @@ export interface SavingsAccount {
   updatedAt?: number;
 }
 
+export type FundHistoryAction = "create" | "add" | "subtract" | "spend";
+
+export interface FundHistoryItem {
+  id: string;
+  action: FundHistoryAction;
+  amount: number;
+  balanceAfter: number;
+  note?: string;
+  actorName: string;
+  createdAt: number;
+}
+
 export interface MoneyFund {
   id: string;
   userId: string;
@@ -69,6 +83,7 @@ export interface MoneyFund {
   name: string;
   amount: number;
   note?: string;
+  history?: FundHistoryItem[];
   createdAt: number;
   updatedAt?: number;
 }
@@ -114,7 +129,6 @@ export interface UserProfile {
   role?: UserRole;
   familyId?: string;
   familyName?: string;
-  baseSalary?: number;
   updatedAt: number;
 }
 

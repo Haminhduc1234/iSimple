@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { formatVND, toISODateString } from "@/lib/format";
-import { MoneyFund, Transaction, TransactionType } from "@/types";
+import { FundHistoryAction, MoneyFund, Transaction, TransactionType } from "@/types";
 import ActionMenu from "@/components/ActionMenu";
 import ConfirmModal from "@/components/ConfirmModal";
 import DateInput from "@/components/DateInput";
@@ -26,7 +26,14 @@ interface ExpenseTrackerViewProps {
   onAddFund?: (data: { name: string; amount: number; note?: string }) => Promise<void>;
   onUpdateFund?: (
     id: string,
-    data: Partial<Pick<MoneyFund, "name" | "amount" | "note">>
+    data: Partial<Pick<MoneyFund, "name" | "amount" | "note">> & {
+      historyEntry?: {
+        action: FundHistoryAction;
+        amount: number;
+        balanceAfter: number;
+        note?: string;
+      };
+    }
   ) => Promise<void>;
   onDeleteFund?: (id: string) => Promise<void>;
   onNotify?: (title: string, body: string, variant?: "info" | "success" | "error") => void;
@@ -159,6 +166,8 @@ export default function ExpenseTrackerView({
   const [adjustingFund, setAdjustingFund] = useState(false);
   const [confirmDeleteFund, setConfirmDeleteFund] = useState<MoneyFund | null>(null);
   const [openSwipedFundId, setOpenSwipedFundId] = useState<string | null>(null);
+  const [historyFundId, setHistoryFundId] = useState<string | null>(null);
+  const [selectedFundId, setSelectedFundId] = useState<string>("");
 
   const { netBalance } = useMemo(() => {
     let inc = 0;
@@ -220,6 +229,16 @@ export default function ExpenseTrackerView({
     [moneyFunds, adjustFundId]
   );
 
+  const historyFundTarget = useMemo(
+    () => moneyFunds.find((f) => f.id === historyFundId) || null,
+    [moneyFunds, historyFundId]
+  );
+
+  const selectedSourceFund = useMemo(
+    () => (selectedFundId ? moneyFunds.find((f) => f.id === selectedFundId) || null : null),
+    [moneyFunds, selectedFundId]
+  );
+
   const handleConfirmAdjustFund = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!adjustingFundTarget) return;
@@ -234,7 +253,14 @@ export default function ExpenseTrackerView({
         : Math.max(0, adjustingFundTarget.amount - delta);
     setAdjustingFund(true);
     try {
-      await onUpdateFund?.(adjustingFundTarget.id, { amount: nextAmount });
+      await onUpdateFund?.(adjustingFundTarget.id, {
+        amount: nextAmount,
+        historyEntry: {
+          action: adjustMode,
+          amount: delta,
+          balanceAfter: nextAmount,
+        },
+      });
       setAdjustFundId(null);
       setAdjustAmount("");
     } finally {
@@ -270,6 +296,9 @@ export default function ExpenseTrackerView({
   const handleTypeChange = (nextType: TransactionType) => {
     setType(nextType);
     setCategory(nextType === "expense" ? EXPENSE_CATEGORIES[0].name : INCOME_CATEGORIES[0].name);
+    if (nextType === "income") {
+      setSelectedFundId("");
+    }
   };
 
   const handleAmountChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -346,12 +375,15 @@ export default function ExpenseTrackerView({
   );
 
   const maxExpenseAllowed = useMemo(() => {
+    if (!editingTx && selectedSourceFund) {
+      return selectedSourceFund.amount;
+    }
     if (!editingTx) return availableToAllocate;
     if (editingTx.type === "expense") {
       return Math.max(0, unallocatedBalance + editingTx.amount);
     }
     return Math.max(0, unallocatedBalance - editingTx.amount);
-  }, [availableToAllocate, editingTx, unallocatedBalance]);
+  }, [availableToAllocate, editingTx, selectedSourceFund, unallocatedBalance]);
 
   const isExpenseOverBudget = type === "expense" && numericAmount > maxExpenseAllowed;
 
@@ -397,16 +429,31 @@ export default function ExpenseTrackerView({
           "success"
         );
       } else {
+        const useFund = type === "expense" ? selectedSourceFund : null;
         await onAddTransaction({
           type,
           amount: numericAmount,
           category,
           date,
           note: note.trim(),
+          ...(useFund ? { fundId: useFund.id, fundName: useFund.name } : {}),
         });
+        if (useFund) {
+          const nextBalance = Math.max(0, useFund.amount - numericAmount);
+          await onUpdateFund?.(useFund.id, {
+            amount: nextBalance,
+            historyEntry: {
+              action: "spend",
+              amount: numericAmount,
+              balanceAfter: nextBalance,
+              note: `${category}${note.trim() ? ` - ${note.trim()}` : ""}`,
+            },
+          });
+          setSelectedFundId("");
+        }
         onNotify?.(
           type === "income" ? "Đã lưu khoản thu" : "Đã lưu khoản chi",
-          `${formatVND(numericAmount)} • ${category}${note.trim() ? ` (${note.trim()})` : ""}`,
+          `${formatVND(numericAmount)} • ${category}${useFund ? ` (Từ quỹ ${useFund.name})` : ""}${note.trim() ? ` (${note.trim()})` : ""}`,
           "success"
         );
       }
@@ -618,10 +665,35 @@ export default function ExpenseTrackerView({
           </div>
           {isExpenseOverBudget && (
             <p className="text-[11px] font-semibold text-rose-600 mt-1.5">
-              Số tiền chi không được vượt quá số dư khả dụng
+              {selectedSourceFund
+                ? `Số tiền chi vượt quá số dư quỹ "${selectedSourceFund.name}" (${formatVND(maxExpenseAllowed)})`
+                : "Số tiền chi không được vượt quá số dư khả dụng"}
             </p>
           )}
         </div>
+
+        {type === "expense" && !editingTxId && moneyFunds.length > 0 && (
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+              Nguồn tiền chi
+            </label>
+            <select
+              value={selectedFundId}
+              onChange={(e) => setSelectedFundId(e.target.value)}
+              aria-label="Nguồn tiền chi"
+              className="app-select !min-h-[42px] !py-2 text-xs sm:text-sm font-medium"
+            >
+              <option value="">
+                Số dư khả dụng ({formatVND(availableToAllocate)})
+              </option>
+              {moneyFunds.map((f) => (
+                <option key={f.id} value={f.id} disabled={f.amount <= 0}>
+                  Quỹ: {f.name} ({formatVND(f.amount)})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         <div>
           <label className="block text-xs font-semibold text-slate-600 mb-1.5">Danh mục</label>
@@ -856,6 +928,11 @@ export default function ExpenseTrackerView({
                         <div className="min-w-0">
                           <p className="text-xs sm:text-sm text-slate-900 truncate leading-snug">
                             <span className="font-semibold">{tx.category}</span>
+                            {tx.fundName && (
+                              <span className="ml-1.5 px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-bold">
+                                Quỹ: {tx.fundName}
+                              </span>
+                            )}
                             {tx.note && (
                               <span className="text-slate-500 font-normal"> · {tx.note}</span>
                             )}
@@ -1063,6 +1140,15 @@ export default function ExpenseTrackerView({
                   {activeDetailTx.date.split("-").reverse().join("/")}
                 </span>
               </div>
+
+              {activeDetailTx.fundName && (
+                <div className="flex items-center justify-between py-1.5 border-b border-slate-100">
+                  <span className="text-slate-500">Nguồn tiền</span>
+                  <span className="px-2 py-0.5 rounded-lg bg-amber-100 text-amber-800 text-xs font-bold">
+                    Quỹ: {activeDetailTx.fundName}
+                  </span>
+                </div>
+              )}
 
               <div className="py-1.5 border-b border-slate-100">
                 <span className="text-slate-500 block mb-1">Ghi chú</span>
@@ -1341,6 +1427,15 @@ export default function ExpenseTrackerView({
                       >
                         <i className="fi fi-rr-minus-small text-sm leading-none" />
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => setHistoryFundId(fund.id)}
+                        title="Lịch sử biến động quỹ"
+                        aria-label="Lịch sử biến động quỹ"
+                        className="w-7 h-7 rounded-lg flex items-center justify-center transition-all active:scale-95 bg-slate-50 hover:bg-slate-100 text-slate-600 border border-slate-200"
+                      >
+                        <i className="fi fi-rr-time-past text-xs leading-none" />
+                      </button>
                       <ActionMenu
                         onEdit={() => {
                           setEditingFundId(fund.id);
@@ -1364,6 +1459,104 @@ export default function ExpenseTrackerView({
               );
             })}
           </div>
+        )}
+      </Modal>
+
+      {/* Popup Lịch sử biến động Quỹ */}
+      <Modal
+        open={showFundsModal && Boolean(historyFundTarget)}
+        onClose={() => setHistoryFundId(null)}
+        size="md"
+        zIndex={95}
+        headerClassName="bg-gradient-to-r from-amber-50/70 via-white to-orange-50/50"
+        customHeader={
+          historyFundTarget && (
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                <i className="fi fi-rr-time-past text-base" />
+              </div>
+              <div className="min-w-0">
+                <h4 className="font-bold text-slate-900 text-base truncate">
+                  Lịch sử quỹ
+                </h4>
+                <p className="text-xs text-slate-500 truncate">
+                  {historyFundTarget.name} · Hiện có {formatVND(historyFundTarget.amount)}
+                </p>
+              </div>
+            </div>
+          )
+        }
+      >
+        {historyFundTarget && (
+          !historyFundTarget.history || historyFundTarget.history.length === 0 ? (
+            <div className="py-8 text-center text-slate-400 text-sm">
+              Chưa có lịch sử biến động nào cho quỹ này.
+            </div>
+          ) : (
+            <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 -mx-1 px-1">
+              {historyFundTarget.history.map((item) => {
+                const isAdd = item.action === "add";
+                const isSpend = item.action === "spend";
+                const isCreate = item.action === "create";
+                const actionLabel = isCreate
+                  ? "Tạo quỹ"
+                  : isAdd
+                    ? "Thêm vào quỹ"
+                    : isSpend
+                      ? "Chi từ quỹ"
+                      : "Rút khỏi quỹ";
+                const sign = isAdd ? "+" : isCreate ? "" : "-";
+                return (
+                  <div
+                    key={item.id}
+                    className="py-2.5 flex items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold ${isAdd
+                            ? "bg-emerald-100 text-emerald-700"
+                            : isCreate
+                              ? "bg-slate-100 text-slate-700"
+                              : "bg-rose-100 text-rose-700"
+                            }`}
+                        >
+                          {actionLabel}
+                        </span>
+                        <span className="font-semibold text-slate-700 truncate">
+                          {item.actorName}
+                        </span>
+                      </div>
+                      {item.note && (
+                        <p className="text-[11px] text-slate-500 mt-0.5 truncate">
+                          {item.note}
+                        </p>
+                      )}
+                      <p className="text-[10px] text-slate-400 mt-0.5">
+                        {new Date(item.createdAt).toLocaleString("vi-VN")}
+                      </p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <p
+                        className={`font-extrabold ${isAdd
+                          ? "text-emerald-600"
+                          : isCreate
+                            ? "text-slate-700"
+                            : "text-rose-600"
+                          }`}
+                      >
+                        {sign}
+                        {formatVND(item.amount)}
+                      </p>
+                      <p className="text-[10px] text-slate-400">
+                        Còn: {formatVND(item.balanceAfter)}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )
         )}
       </Modal>
 

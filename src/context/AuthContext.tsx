@@ -58,7 +58,6 @@ function mapFirebaseUser(
   role: UserRole = "member",
   familyId?: string,
   familyName?: string,
-  baseSalary?: number,
   displayName?: string,
   email?: string
 ): UserProfile {
@@ -71,7 +70,6 @@ function mapFirebaseUser(
     role,
     familyId,
     familyName,
-    baseSalary,
     updatedAt: Date.now(),
   };
 }
@@ -150,7 +148,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             resolvedRole,
             cached.familyId,
             cached.familyName,
-            cached.baseSalary,
             cached.displayName,
             cached.email
           )
@@ -177,7 +174,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 nextRole,
                 d?.familyId || undefined,
                 d?.familyName || undefined,
-                typeof d?.baseSalary === "number" ? d.baseSalary : undefined,
                 d?.displayName || undefined,
                 d?.email || undefined
               );

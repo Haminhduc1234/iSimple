@@ -28,6 +28,7 @@ interface LunarCalendarViewProps {
 }
 
 const WEEKDAYS = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
+const OT_SALARY_CACHE_KEY = "isimple_ot_base_salary";
 
 export default function LunarCalendarView({
   events,
@@ -62,7 +63,7 @@ export default function LunarCalendarView({
   const [modalOtHours, setModalOtHours] = useState("");
   const [savingWorkLog, setSavingWorkLog] = useState(false);
 
-  // Popup & Input Lương cơ bản (chỉ nhập để xem nhanh, mặc định ẩn dạng ***, không lưu DB)
+  // Popup & Input Lương cơ bản (mặc định ẩn dạng ***, chỉ lưu cache trên thiết bị)
   const [showSalaryModal, setShowSalaryModal] = useState(false);
   const otScrollRef = useRef<HTMLDivElement | null>(null);
   const todayOtBarRef = useRef<HTMLButtonElement | null>(null);
@@ -72,6 +73,20 @@ export default function LunarCalendarView({
     () => Number(salaryInput.replace(/\D/g, "")) || 0,
     [salaryInput]
   );
+
+  useEffect(() => {
+    try {
+      const cached = window.localStorage.getItem(OT_SALARY_CACHE_KEY);
+      if (cached) {
+        const digits = cached.replace(/\D/g, "");
+        if (digits) {
+          setSalaryInput(new Intl.NumberFormat("vi-VN").format(Number(digits)));
+        }
+      }
+    } catch {
+      // Ignore localStorage read errors
+    }
+  }, []);
 
   const workLogsMap = useMemo(() => {
     const map: Record<string, WorkLog> = {};
@@ -348,6 +363,15 @@ export default function LunarCalendarView({
 
   const handleSalaryChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const digits = e.target.value.replace(/\D/g, "");
+    try {
+      if (!digits) {
+        window.localStorage.removeItem(OT_SALARY_CACHE_KEY);
+      } else {
+        window.localStorage.setItem(OT_SALARY_CACHE_KEY, digits);
+      }
+    } catch {
+      // Ignore localStorage write errors
+    }
     if (!digits) {
       setSalaryInput("");
       return;

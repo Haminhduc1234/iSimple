@@ -181,9 +181,11 @@ export default function SettingsView({
     e.preventDefault();
     setCreating(true);
     try {
+      const trimmed = newEmail.trim();
+      const fullEmail = trimmed.includes("@") ? trimmed : `${trimmed}@gmail.com`;
       const res = await onCreateUser({
         displayName: newName,
-        email: newEmail,
+        email: fullEmail,
         password: newPassword,
         role: isSuperAdmin ? newRole : "member",
       });
@@ -937,11 +939,15 @@ export default function SettingsView({
           <div>
             <label className="block text-xs font-semibold text-slate-600 mb-1.5">Email</label>
             <input
-              type="email"
+              type="text"
+              inputMode="email"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               required
               value={newEmail}
               onChange={(e) => setNewEmail(e.target.value)}
-              placeholder="nhanvien@example.com"
+              placeholder="..."
               className="app-input"
             />
           </div>
