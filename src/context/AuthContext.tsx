@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 import {
   User,
   onAuthStateChanged,
@@ -74,10 +74,26 @@ function mapFirebaseUser(
   };
 }
 
+function isSameUserProfile(a: UserProfile | null, b: UserProfile | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.uid === b.uid &&
+    a.email === b.email &&
+    a.displayName === b.displayName &&
+    a.photoURL === b.photoURL &&
+    a.role === b.role &&
+    a.familyId === b.familyId &&
+    a.familyName === b.familyName
+  );
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [isDemoMode, setIsDemoMode] = useState(!isFirebaseConfigured);
+  const unsubUserDocRef = useRef<(() => void) | undefined>(undefined);
+  const isSigningOutRef = useRef(false);
 
   useEffect(() => {
     if (!isFirebaseConfigured || !auth) {
@@ -112,26 +128,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    let unsubUserDoc: (() => void) | undefined;
-
     const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
-      if (unsubUserDoc) {
-        unsubUserDoc();
-        unsubUserDoc = undefined;
+      if (unsubUserDocRef.current) {
+        unsubUserDocRef.current();
+        unsubUserDocRef.current = undefined;
       }
 
       if (fbUser) {
+        if (isSigningOutRef.current) {
+          return;
+        }
+
         const isSuper = isSuperAdminEmail(fbUser.email);
         let resolvedRole: UserRole = isSuper ? "super_admin" : "member";
 
-        // Đọc cache nhẹ để hiển thị UI ngay lập tức, không chờ round-trip Firestore
+        // Đọc cache nhẹ để hiển thị UI ngay lập tức nếu đã có cache của đúng user này
         let cached: Partial<UserProfile> = {};
+        let hasCache = false;
         if (typeof window !== "undefined") {
           try {
             const rawCache = localStorage.getItem(USER_CACHE_KEY);
             if (rawCache) {
               const parsed = JSON.parse(rawCache) as UserProfile;
-              if (parsed.uid === fbUser.uid) cached = parsed;
+              if (parsed.uid === fbUser.uid) {
+                cached = parsed;
+                hasCache = true;
+              }
             }
           } catch {
             // bỏ qua lỗi cache
@@ -142,26 +164,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           resolvedRole = cached.role;
         }
 
-        setUser(
-          mapFirebaseUser(
+        setIsDemoMode(false);
+        if (hasCache || !db) {
+          const initialProfile = mapFirebaseUser(
             fbUser,
             resolvedRole,
             cached.familyId,
             cached.familyName,
             cached.displayName,
             cached.email
-          )
-        );
-        setIsDemoMode(false);
-        setLoading(false);
+          );
+          setUser((prev) => (isSameUserProfile(prev, initialProfile) ? prev : initialProfile));
+          setLoading(false);
+        }
 
         if (db) {
           const userRef = doc(db, "users", fbUser.uid);
           // Lắng nghe realtime (1 listener duy nhất thay cho getDoc + onSnapshot)
           let didSyncMeta = false;
-          unsubUserDoc = onSnapshot(
+          unsubUserDocRef.current = onSnapshot(
             userRef,
             (docSnap) => {
+              if (isSigningOutRef.current) return;
+
               const d = docSnap.exists() ? docSnap.data() : undefined;
               const nextRole: UserRole = isSuper
                 ? "super_admin"
@@ -177,7 +202,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 d?.displayName || undefined,
                 d?.email || undefined
               );
-              setUser(nextProfile);
+              setUser((prev) => (isSameUserProfile(prev, nextProfile) ? prev : nextProfile));
+              setLoading(false);
 
               if (typeof window !== "undefined") {
                 try {
@@ -189,24 +215,40 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
               if (!didSyncMeta) {
                 didSyncMeta = true;
-                setDoc(
-                  userRef,
-                  {
-                    uid: nextProfile.uid,
-                    email: nextProfile.email,
-                    displayName: nextProfile.displayName,
-                    photoURL: nextProfile.photoURL || null,
-                    ...(!docSnap.exists() ? { role: nextRole } : {}),
-                    updatedAt: Date.now(),
-                  },
-                  { merge: true }
-                ).catch((err) => console.error("Không thể đồng bộ hồ sơ user:", err));
+                const needsMetaSync =
+                  !docSnap.exists() ||
+                  d?.email !== nextProfile.email ||
+                  d?.displayName !== nextProfile.displayName ||
+                  (d?.photoURL || null) !== (nextProfile.photoURL || null);
+
+                if (needsMetaSync) {
+                  setDoc(
+                    userRef,
+                    {
+                      uid: nextProfile.uid,
+                      email: nextProfile.email,
+                      displayName: nextProfile.displayName,
+                      photoURL: nextProfile.photoURL || null,
+                      ...(!docSnap.exists() ? { role: nextRole } : {}),
+                      updatedAt: Date.now(),
+                    },
+                    { merge: true }
+                  ).catch((err) => console.error("Không thể đồng bộ hồ sơ user:", err));
+                }
               }
             },
-            (err) => console.error("Lỗi lắng nghe hồ sơ user:", err)
+            (err) => {
+              console.error("Lỗi lắng nghe hồ sơ user:", err);
+              if (!isSigningOutRef.current) {
+                const fallbackProfile = mapFirebaseUser(fbUser, resolvedRole);
+                setUser((prev) => (isSameUserProfile(prev, fallbackProfile) ? prev : fallbackProfile));
+                setLoading(false);
+              }
+            }
           );
         }
       } else {
+        isSigningOutRef.current = false;
         if (typeof window !== "undefined") {
           localStorage.removeItem(USER_CACHE_KEY);
         }
@@ -216,7 +258,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
 
     return () => {
-      if (unsubUserDoc) unsubUserDoc();
+      if (unsubUserDocRef.current) {
+        unsubUserDocRef.current();
+        unsubUserDocRef.current = undefined;
+      }
       unsubscribe();
     };
   }, []);
@@ -271,7 +316,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    // Gỡ FCM token của thiết bị này khỏi tài khoản trước khi đăng xuất
+    // Ngắt listener hồ sơ user ngay lập tức để tránh trigger reload UI khi đang đăng xuất
+    isSigningOutRef.current = true;
+    if (unsubUserDocRef.current) {
+      unsubUserDocRef.current();
+      unsubUserDocRef.current = undefined;
+    }
+    setLoading(true);
+
+    // Gỡ FCM token của thiết bị này khỏi tài khoản trước khi đăng xuất (giới hạn thời gian chờ)
     const uid = auth?.currentUser?.uid || user?.uid;
     const savedToken =
       typeof window !== "undefined" ? localStorage.getItem("isimple_fcm_token") : null;
@@ -279,28 +332,40 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       localStorage.removeItem("isimple_fcm_token");
     }
 
-    if (isFirebaseConfigured && db && uid) {
-      try {
-        const messaging = await getFirebaseMessaging();
-        if (messaging) {
-          await deleteToken(messaging).catch(() => {});
-        }
-        await setDoc(
-          doc(db, "users", uid),
-          {
-            ...(savedToken ? { fcmTokens: arrayRemove(savedToken) } : {}),
-            fcmToken: null,
-            updatedAt: Date.now(),
-          },
-          { merge: true }
-        ).catch(() => {});
-      } catch {
-        // Bỏ qua lỗi dọn token để không chặn thao tác đăng xuất
+    try {
+      if (isFirebaseConfigured && db && uid) {
+        const cleanupFcm = async () => {
+          try {
+            const messaging = await getFirebaseMessaging();
+            if (messaging) {
+              await deleteToken(messaging).catch(() => {});
+            }
+            await setDoc(
+              doc(db!, "users", uid),
+              {
+                ...(savedToken ? { fcmTokens: arrayRemove(savedToken) } : {}),
+                fcmToken: null,
+                updatedAt: Date.now(),
+              },
+              { merge: true }
+            ).catch(() => {});
+          } catch {
+            // Bỏ qua lỗi dọn token để không chặn thao tác đăng xuất
+          }
+        };
+        await Promise.race([
+          cleanupFcm(),
+          new Promise<void>((resolve) => setTimeout(resolve, 1500)),
+        ]);
       }
-    }
 
-    if (auth) {
-      await firebaseSignOut(auth);
+      if (auth) {
+        await firebaseSignOut(auth);
+      }
+    } finally {
+      isSigningOutRef.current = false;
+      setUser(null);
+      setLoading(false);
     }
   };
 

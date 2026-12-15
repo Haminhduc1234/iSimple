@@ -8,6 +8,7 @@ import { CalendarEvent, SavingsAccount, Transaction, WorkLog } from "@/types";
 import { AppTab } from "@/components/AppShell";
 import LoadingState from "@/components/LoadingState";
 import MaskedAmount from "@/components/MaskedAmount";
+import OtStackedBar, { OtChartLegend, formatOtTooltip } from "@/components/OtStackedBar";
 
 interface DashboardViewProps {
   transactions: Transaction[];
@@ -630,16 +631,7 @@ export default function DashboardView({
               Tổng: {otChart.totalEffectiveOt}h
             </span>
           </div>
-          <div className="flex items-center gap-3 text-[11px] font-semibold">
-            <span className="flex items-center gap-1 text-emerald-700">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-              Ngày thường
-            </span>
-            <span className="flex items-center gap-1 text-amber-700">
-              <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
-              Ngày nghỉ
-            </span>
-          </div>
+          <OtChartLegend />
         </div>
 
         <div ref={otScrollRef} className="relative z-10 overflow-x-auto pb-1 -mx-1 px-1">
@@ -649,42 +641,33 @@ export default function DashboardView({
             <div className="flex items-end gap-2 min-w-max pt-3">
               {otChart.days.map((item) => {
                 const isToday = item.date === todayISO;
-                const heightPct =
-                  item.rawHours <= 0
-                    ? 0
-                    : Math.max(14, Math.round((item.effectiveHours / otChart.maxHours) * 100));
                 return (
                   <div
                     key={item.date}
                     ref={isToday ? todayOtBarRef : undefined}
                     aria-current={isToday ? "date" : undefined}
-                    title={
-                      item.rawHours > 0
-                        ? `Ngày ${item.day}/${otChart.monthNumber}: ${item.rawHours}h OT`
-                        : `Ngày ${item.day}/${otChart.monthNumber}${item.isDayOff ? " (Nghỉ)" : ""}`
-                    }
+                    title={formatOtTooltip(
+                      item.day,
+                      otChart.monthNumber,
+                      item.rawHours,
+                      item.effectiveHours,
+                      item.isDayOff
+                    )}
                     className={`w-8 sm:w-9 flex flex-col items-center shrink-0 rounded-xl py-1 transition-colors ${isToday
                       ? "bg-emerald-50/90 ring-1 ring-emerald-400/70"
                       : ""
                       }`}
                   >
                     <span className="text-[10px] font-bold text-slate-700 h-4 flex items-center justify-center whitespace-nowrap">
-                      {item.rawHours > 0 ? `${item.rawHours}h` : ""}
+                      {item.rawHours > 0 ? `${item.effectiveHours}h` : ""}
                     </span>
-                    <div className="w-full h-24 flex items-end justify-center border-b border-slate-200 pb-0.5">
-                      {item.rawHours > 0 ? (
-                        <div
-                          className={`w-5 sm:w-6 rounded-t-xl ${item.isDayOff ? "bg-amber-500" : "bg-emerald-500"
-                            }`}
-                          style={{ height: `${heightPct}%` }}
-                        />
-                      ) : (
-                        <div
-                          className={`w-4 h-1 rounded-full ${item.isDayOff ? "bg-amber-300" : "bg-slate-200"
-                            }`}
-                        />
-                      )}
-                    </div>
+                    <OtStackedBar
+                      rawHours={item.rawHours}
+                      effectiveHours={item.effectiveHours}
+                      maxHours={otChart.maxHours}
+                      isDayOff={item.isDayOff}
+                      heightClass="h-24"
+                    />
                     <span
                       className={`mt-1 text-[11px] font-semibold ${isToday
                         ? `px-1.5 py-0.5 rounded-md text-white font-bold ${item.isDayOff ? "bg-amber-500" : "bg-emerald-600"}`

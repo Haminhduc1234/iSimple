@@ -8,6 +8,7 @@ import ActionMenu from "@/components/ActionMenu";
 import ConfirmModal from "@/components/ConfirmModal";
 import LoadingState from "@/components/LoadingState";
 import Modal from "@/components/Modal";
+import OtStackedBar, { OtChartLegend, formatOtTooltip } from "@/components/OtStackedBar";
 
 interface LunarCalendarViewProps {
   events: CalendarEvent[];
@@ -537,16 +538,7 @@ export default function LunarCalendarView({
 
         {/* Biểu đồ cột OT theo từng ngày */}
         <div className="relative z-10 p-3.5 sm:p-4 rounded-2xl bg-white/90 border border-slate-200/80">
-          <div className="flex items-center justify-end gap-3 text-[11px] font-semibold mb-1">
-            <span className="flex items-center gap-1 text-emerald-700">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-              Ngày thường
-            </span>
-            <span className="flex items-center gap-1 text-amber-700">
-              <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
-              Ngày nghỉ
-            </span>
-          </div>
+          <OtChartLegend className="justify-end mb-1" />
 
           <div ref={otScrollRef} className="overflow-x-auto pb-2 -mx-1 px-1">
             {loadingWorkLogs ? (
@@ -555,10 +547,6 @@ export default function LunarCalendarView({
               <div className="flex items-end gap-2 min-w-max pt-4">
                 {otStats.allMonthDays.map((item) => {
                   const isToday = item.date === todayISO;
-                  const heightPct =
-                    item.rawHours <= 0
-                      ? 0
-                      : Math.max(14, Math.round((item.effectiveHours / otStats.maxHours) * 100));
 
                   return (
                     <button
@@ -567,11 +555,13 @@ export default function LunarCalendarView({
                       aria-current={isToday ? "date" : undefined}
                       type="button"
                       onClick={() => handleSelectDay(new Date(viewYear, viewMonth, item.day))}
-                      title={
-                        item.rawHours > 0
-                          ? `Ngày ${item.day}/${viewMonth + 1}: ${item.rawHours}h OT`
-                          : `Ngày ${item.day}/${viewMonth + 1}${item.isDayOff ? " (Nghỉ)" : ""}`
-                      }
+                      title={formatOtTooltip(
+                        item.day,
+                        viewMonth + 1,
+                        item.rawHours,
+                        item.effectiveHours,
+                        item.isDayOff
+                      )}
                       className={`w-8 sm:w-9 flex flex-col items-center group shrink-0 rounded-xl py-1 transition-colors ${isToday
                         ? "bg-emerald-50/90 ring-1 ring-emerald-400/70"
                         : ""
@@ -579,24 +569,18 @@ export default function LunarCalendarView({
                     >
                       {/* Nhãn giờ OT phía trên cột */}
                       <span className="text-[10px] font-bold text-slate-700 h-4 flex items-center justify-center whitespace-nowrap">
-                        {item.rawHours > 0 ? `${item.rawHours}h` : ""}
+                        {item.rawHours > 0 ? `${item.effectiveHours}h` : ""}
                       </span>
 
                       {/* Vùng cột đứng */}
-                      <div className="w-full h-28 flex items-end justify-center border-b border-slate-200 pb-0.5">
-                        {item.rawHours > 0 ? (
-                          <div
-                            className={`w-5 sm:w-6 rounded-t-xl transition-all group-hover:opacity-85 ${item.isDayOff ? "bg-amber-500" : "bg-emerald-500"
-                              }`}
-                            style={{ height: `${heightPct}%` }}
-                          />
-                        ) : (
-                          <div
-                            className={`w-4 h-1 rounded-full ${item.isDayOff ? "bg-amber-300" : "bg-slate-200"
-                              }`}
-                          />
-                        )}
-                      </div>
+                      <OtStackedBar
+                        rawHours={item.rawHours}
+                        effectiveHours={item.effectiveHours}
+                        maxHours={otStats.maxHours}
+                        isDayOff={item.isDayOff}
+                        heightClass="h-28"
+                        barClassName="transition-all group-hover:opacity-85"
+                      />
 
                       {/* Nhãn ngày */}
                       <span

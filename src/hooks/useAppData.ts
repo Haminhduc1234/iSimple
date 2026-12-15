@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   addDoc,
   arrayRemove,
@@ -110,6 +110,11 @@ function getInitialDemoNotifications(uid: string): AppNotification[] {
 
 export function useAppData() {
   const { user, isDemoMode, getIdToken } = useAuth();
+  const userUid = user?.uid;
+  const userFamilyId = user?.familyId;
+  const userRole = user?.role;
+  const userRef = useRef(user);
+  userRef.current = user;
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
@@ -161,7 +166,18 @@ export function useAppData() {
 
   // Lắng nghe dữ liệu Firestore hoặc Demo localStorage
   useEffect(() => {
-    if (!user) return;
+    if (!userUid) {
+      setTransactions([]);
+      setEvents([]);
+      setNotifications([]);
+      setUsersList([]);
+      setFamilies([]);
+      setWorkLogs([]);
+      setSavingsAccounts([]);
+      setMoneyFunds([]);
+      setCurrentFcmToken(null);
+      return;
+    }
 
     if (isDemoMode || !isFirebaseConfigured || !db) {
       const savedTx = localStorage.getItem(LS_TX);
@@ -171,7 +187,7 @@ export function useAppData() {
       if (savedTx) {
         setTransactions(JSON.parse(savedTx));
       } else {
-        const initTx = getInitialDemoTransactions(user.uid);
+        const initTx = getInitialDemoTransactions(userUid);
         localStorage.setItem(LS_TX, JSON.stringify(initTx));
         setTransactions(initTx);
       }
@@ -182,7 +198,7 @@ export function useAppData() {
         const initEv: CalendarEvent[] = [
           {
             id: "ev-1",
-            userId: user.uid,
+            userId: userUid,
             title: "Thanh toán hóa đơn điện nước",
             date: toISODateString(new Date()),
             note: "Nhắc nhở định kỳ hàng tháng",
@@ -196,7 +212,7 @@ export function useAppData() {
       if (savedNotifs) {
         setNotifications(JSON.parse(savedNotifs));
       } else {
-        const initNotifs = getInitialDemoNotifications(user.uid);
+        const initNotifs = getInitialDemoNotifications(userUid);
         localStorage.setItem(LS_NOTIFS, JSON.stringify(initNotifs));
         setNotifications(initNotifs);
       }
@@ -224,8 +240,9 @@ export function useAppData() {
         funds: false,
       });
 
+      const currentDemoUser = userRef.current;
       setUsersList([
-        user,
+        ...(currentDemoUser ? [currentDemoUser] : []),
         {
           uid: "demo-user-02",
           email: "minh.nguyen@isimple.app",
@@ -256,9 +273,9 @@ export function useAppData() {
     });
 
     // Firestore real-time subscriptions (không dùng orderBy chung với where để tránh cần Composite Index)
-    const txQuery = user.familyId
-      ? query(collection(db, "transactions"), where("familyId", "==", user.familyId))
-      : query(collection(db, "transactions"), where("userId", "==", user.uid));
+    const txQuery = userFamilyId
+      ? query(collection(db, "transactions"), where("familyId", "==", userFamilyId))
+      : query(collection(db, "transactions"), where("userId", "==", userUid));
     const unsubTx = onSnapshot(
       txQuery,
       (snap) => {
@@ -274,9 +291,9 @@ export function useAppData() {
       }
     );
 
-    const evQuery = user.familyId
-      ? query(collection(db, "calendar_events"), where("familyId", "==", user.familyId))
-      : query(collection(db, "calendar_events"), where("userId", "==", user.uid));
+    const evQuery = userFamilyId
+      ? query(collection(db, "calendar_events"), where("familyId", "==", userFamilyId))
+      : query(collection(db, "calendar_events"), where("userId", "==", userUid));
     const unsubEv = onSnapshot(
       evQuery,
       (snap) => {
@@ -299,15 +316,15 @@ export function useAppData() {
       directNotifs.forEach((n) => merged.set(n.id, n));
       familyNotifs.forEach((n) => merged.set(n.id, n));
       const list = Array.from(merged.values())
-        .filter((n) => !n.deletedBy?.includes(user.uid))
-        .filter((n) => !n.familyId || n.familyId === user.familyId)
+        .filter((n) => !n.deletedBy?.includes(userUid))
+        .filter((n) => !n.familyId || n.familyId === userFamilyId)
         .sort((a, b) => b.createdAt - a.createdAt);
       setNotifications(list);
     };
 
     const notifQuery = query(
       collection(db, "notifications"),
-      where("targetUserId", "in", ["all", user.uid])
+      where("targetUserId", "in", ["all", userUid])
     );
     const unsubNotif = onSnapshot(
       notifQuery,
@@ -323,10 +340,10 @@ export function useAppData() {
     );
 
     let unsubFamilyNotif: (() => void) | undefined;
-    if (user.familyId) {
+    if (userFamilyId) {
       const familyNotifQuery = query(
         collection(db, "notifications"),
-        where("targetUserId", "==", `family:${user.familyId}`)
+        where("targetUserId", "==", `family:${userFamilyId}`)
       );
       unsubFamilyNotif = onSnapshot(
         familyNotifQuery,
@@ -342,7 +359,7 @@ export function useAppData() {
       );
     }
 
-    const isAdminOrSuper = user.role === "admin" || user.role === "super_admin";
+    const isAdminOrSuper = userRole === "admin" || userRole === "super_admin";
     let unsubUsers: (() => void) | undefined;
     let unsubFamilies: (() => void) | undefined;
 
@@ -393,7 +410,7 @@ export function useAppData() {
 
     const personalWorkLogsQuery = query(
       collection(db, "work_logs"),
-      where("userId", "==", user.uid)
+      where("userId", "==", userUid)
     );
     const unsubPersonalWorkLogs = onSnapshot(
       personalWorkLogsQuery,
@@ -409,10 +426,10 @@ export function useAppData() {
     );
 
     let unsubFamilyWorkLogs: (() => void) | undefined;
-    if (user.familyId) {
+    if (userFamilyId) {
       const familyWorkLogsQuery = query(
         collection(db, "work_logs"),
-        where("familyId", "==", user.familyId)
+        where("familyId", "==", userFamilyId)
       );
       unsubFamilyWorkLogs = onSnapshot(
         familyWorkLogsQuery,
@@ -440,7 +457,7 @@ export function useAppData() {
 
     const personalSavingsQuery = query(
       collection(db, "savings_accounts"),
-      where("userId", "==", user.uid)
+      where("userId", "==", userUid)
     );
     const unsubPersonalSavings = onSnapshot(
       personalSavingsQuery,
@@ -456,10 +473,10 @@ export function useAppData() {
     );
 
     let unsubFamilySavings: (() => void) | undefined;
-    if (user.familyId) {
+    if (userFamilyId) {
       const familySavingsQuery = query(
         collection(db, "savings_accounts"),
-        where("familyId", "==", user.familyId)
+        where("familyId", "==", userFamilyId)
       );
       unsubFamilySavings = onSnapshot(
         familySavingsQuery,
@@ -475,9 +492,9 @@ export function useAppData() {
       );
     }
 
-    const fundsQuery = user.familyId
-      ? query(collection(db, "money_funds"), where("familyId", "==", user.familyId))
-      : query(collection(db, "money_funds"), where("userId", "==", user.uid));
+    const fundsQuery = userFamilyId
+      ? query(collection(db, "money_funds"), where("familyId", "==", userFamilyId))
+      : query(collection(db, "money_funds"), where("userId", "==", userUid));
     const unsubFunds = onSnapshot(
       fundsQuery,
       (snap) => {
@@ -506,7 +523,7 @@ export function useAppData() {
       unsubFunds();
       if (unsubFamilyWorkLogs) unsubFamilyWorkLogs();
     };
-  }, [user, isDemoMode]);
+  }, [userUid, userFamilyId, userRole, isDemoMode]);
 
   // Lắng nghe Foreground FCM Messages
   useEffect(() => {
@@ -886,7 +903,7 @@ export function useAppData() {
       localStorage.removeItem("isimple_push_disabled");
     }
 
-    if (isDemoMode || !isFirebaseConfigured || !db || !user) {
+    if (isDemoMode || !isFirebaseConfigured || !db || !userUid) {
       setPushStatus("enabled");
       const msg = "Đã bật thông báo trên thiết bị này.";
       if (!silent) showToast("Thông báo", msg);
@@ -927,7 +944,7 @@ export function useAppData() {
           localStorage.setItem("isimple_fcm_token", token);
         }
         await setDoc(
-          doc(db, "users", user.uid),
+          doc(db, "users", userUid),
           {
             fcmToken: token,
             fcmTokens: arrayUnion(token),
@@ -951,7 +968,7 @@ export function useAppData() {
       if (!silent) showToast("Lỗi bật thông báo", msg);
       return { ok: false, message: msg };
     }
-  }, [user, isDemoMode, showToast]);
+  }, [userUid, isDemoMode, showToast]);
 
   const disableWebPush = useCallback(async () => {
     if (typeof window !== "undefined") {
@@ -1194,13 +1211,13 @@ export function useAppData() {
     if (
       pushStatus === "enabled" &&
       !currentFcmToken &&
-      user &&
+      userUid &&
       !isDemoMode &&
       isFirebaseConfigured
     ) {
       enableWebPush(true).catch(() => {});
     }
-  }, [pushStatus, currentFcmToken, user, isDemoMode, enableWebPush]);
+  }, [pushStatus, currentFcmToken, userUid, isDemoMode, enableWebPush]);
 
   const saveWorkLog = useCallback(
     async (payload: { date: string; isDayOff: boolean; otHours: number }) => {
