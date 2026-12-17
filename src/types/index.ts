@@ -28,6 +28,7 @@ export interface CalendarEvent {
   updatedAt?: number;
   title: string;
   date: string; // YYYY-MM-DD (solar)
+  isSolarRecurring?: boolean;
   isLunarRecurring?: boolean;
   lunarDay?: number;
   lunarMonth?: number;

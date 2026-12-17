@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { convertSolar2Lunar, getLunarDateInfo, getWeekdayNameVi } from "@/lib/lunar";
+import { convertSolar2Lunar, doesEventOccurOnDate, getLunarDateInfo, getWeekdayNameVi } from "@/lib/lunar";
 import { formatVND, toISODateString } from "@/lib/format";
 import { CalendarEvent, WorkLog } from "@/types";
 import ActionMenu from "@/components/ActionMenu";
@@ -9,6 +9,7 @@ import ConfirmModal from "@/components/ConfirmModal";
 import LoadingState from "@/components/LoadingState";
 import Modal from "@/components/Modal";
 import OtStackedBar, { OtChartLegend, formatOtTooltip } from "@/components/OtStackedBar";
+import SwipeableRow from "@/components/SwipeableRow";
 
 interface LunarCalendarViewProps {
   events: CalendarEvent[];
@@ -21,7 +22,12 @@ interface LunarCalendarViewProps {
   onAddEvent: (data: Omit<CalendarEvent, "id" | "userId" | "createdAt">) => Promise<void>;
   onUpdateEvent: (
     id: string,
-    data: Partial<Pick<CalendarEvent, "title" | "note" | "date">>
+    data: Partial<
+      Pick<
+        CalendarEvent,
+        "title" | "note" | "date" | "isSolarRecurring" | "isLunarRecurring" | "lunarDay" | "lunarMonth"
+      >
+    >
   ) => Promise<void>;
   onDeleteEvent: (id: string) => Promise<void>;
   onSaveWorkLog: (payload: { date: string; isDayOff: boolean; otHours: number }) => Promise<void>;
@@ -56,8 +62,10 @@ export default function LunarCalendarView({
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [eventTitle, setEventTitle] = useState("");
   const [eventNote, setEventNote] = useState("");
+  const [eventRecurrence, setEventRecurrence] = useState<"none" | "lunar" | "solar">("none");
   const [savingEvent, setSavingEvent] = useState(false);
   const [confirmDeleteEvent, setConfirmDeleteEvent] = useState<CalendarEvent | null>(null);
+  const [openSwipedEventKey, setOpenSwipedEventKey] = useState<string | null>(null);
 
   // Form chấm công ngày nghỉ & OT trong popup
   const [modalIsDayOff, setModalIsDayOff] = useState(false);
@@ -136,18 +144,30 @@ export default function LunarCalendarView({
     selectedDate.getMonth() + 1,
     selectedDate.getFullYear()
   );
-  const selectedDayEvents = events.filter((e) => e.date === selectedISO);
+  const selectedDayEvents = events.filter((e) =>
+    doesEventOccurOnDate(e, selectedISO, {
+      lunarDay: selectedLunar.lunarDay,
+      lunarMonth: selectedLunar.lunarMonth,
+      isLeap: selectedLunar.isLeap,
+    })
+  );
 
   const monthPrefix = `${viewYear}-${String(viewMonth + 1).padStart(2, "0")}`;
   const daysInViewMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
 
-  const monthEvents = useMemo(
-    () =>
-      events
-        .filter((e) => e.date.startsWith(monthPrefix))
-        .sort((a, b) => a.date.localeCompare(b.date)),
-    [events, monthPrefix]
-  );
+  const monthEvents = useMemo(() => {
+    const list: { event: CalendarEvent; occurrenceDate: string }[] = [];
+    for (let d = 1; d <= daysInViewMonth; d++) {
+      const iso = `${monthPrefix}-${String(d).padStart(2, "0")}`;
+      const [ld, lm, , isLeap] = convertSolar2Lunar(d, viewMonth + 1, viewYear);
+      for (const ev of events) {
+        if (doesEventOccurOnDate(ev, iso, { lunarDay: ld, lunarMonth: lm, isLeap })) {
+          list.push({ event: ev, occurrenceDate: iso });
+        }
+      }
+    }
+    return list;
+  }, [events, monthPrefix, daysInViewMonth, viewMonth, viewYear]);
 
   // Tính toán OT & Lương tháng đang xem
   const otStats = useMemo(() => {
@@ -282,6 +302,7 @@ export default function LunarCalendarView({
     setEditingEventId(null);
     setEventTitle("");
     setEventNote("");
+    setEventRecurrence("none");
     setShowEventFormModal(true);
   };
 
@@ -296,6 +317,9 @@ export default function LunarCalendarView({
     setEditingEventId(ev.id);
     setEventTitle(ev.title);
     setEventNote(ev.note || "");
+    setEventRecurrence(
+      ev.isLunarRecurring ? "lunar" : ev.isSolarRecurring ? "solar" : "none"
+    );
     setShowEventFormModal(true);
   };
 
@@ -304,10 +328,18 @@ export default function LunarCalendarView({
     if (!eventTitle.trim()) return;
     setSavingEvent(true);
     try {
+      const [ld, lm] = convertSolar2Lunar(
+        selectedDate.getDate(),
+        selectedDate.getMonth() + 1,
+        selectedDate.getFullYear()
+      );
       if (editingEventId) {
         await onUpdateEvent(editingEventId, {
           title: eventTitle.trim(),
           note: eventNote.trim(),
+          isSolarRecurring: eventRecurrence === "solar",
+          isLunarRecurring: eventRecurrence === "lunar",
+          ...(eventRecurrence === "lunar" ? { lunarDay: ld, lunarMonth: lm } : {}),
         });
         setEditingEventId(null);
       } else {
@@ -315,10 +347,15 @@ export default function LunarCalendarView({
           title: eventTitle.trim(),
           date: selectedISO,
           note: eventNote.trim(),
+          ...(eventRecurrence === "solar" ? { isSolarRecurring: true } : {}),
+          ...(eventRecurrence === "lunar"
+            ? { isLunarRecurring: true, lunarDay: ld, lunarMonth: lm }
+            : {}),
         });
       }
       setEventTitle("");
       setEventNote("");
+      setEventRecurrence("none");
       setShowEventFormModal(false);
     } finally {
       setSavingEvent(false);
@@ -400,9 +437,23 @@ export default function LunarCalendarView({
           >
             <i className="fi fi-rr-angle-left text-base" />
           </button>
-          <h3 className="text-base sm:text-lg font-bold text-slate-900">
-            Tháng {viewMonth + 1} / {viewYear}
-          </h3>
+          <div className="flex items-center gap-2">
+            <h3 className="text-base sm:text-lg font-bold text-slate-900">
+              Tháng {viewMonth + 1} / {viewYear}
+            </h3>
+            {(viewYear !== today.getFullYear() || viewMonth !== today.getMonth()) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setViewYear(today.getFullYear());
+                  setViewMonth(today.getMonth());
+                }}
+                className="px-2.5 py-1 rounded-xl bg-brand-50 hover:bg-brand-100 text-brand-700 text-xs font-bold transition-colors"
+              >
+                Hôm nay
+              </button>
+            )}
+          </div>
           <button
             onClick={handleNextMonth}
             className="w-11 h-11 rounded-2xl border border-slate-200 bg-slate-50 hover:bg-slate-100 active:scale-95 flex items-center justify-center text-slate-700"
@@ -429,12 +480,14 @@ export default function LunarCalendarView({
             const iso = toISODateString(date);
             const isToday = iso === todayISO;
             const isSelected = iso === selectedISO && showEventModal;
-            const [ld, lm] = convertSolar2Lunar(
+            const [ld, lm, , isLeap] = convertSolar2Lunar(
               date.getDate(),
               date.getMonth() + 1,
               date.getFullYear()
             );
-            const hasEvent = events.some((e) => e.date === iso);
+            const hasEvent = events.some((e) =>
+              doesEventOccurOnDate(e, iso, { lunarDay: ld, lunarMonth: lm, isLeap })
+            );
             const log = workLogsMap[iso];
             const isLunarSpecial = ld === 1 || ld === 15;
             const isSunday = date.getDay() === 0;
@@ -616,44 +669,59 @@ export default function LunarCalendarView({
         ) : monthEvents.length === 0 ? (
           <p className="text-sm text-slate-400">Chạm vào một ngày trên lịch để tạo sự kiện.</p>
         ) : (
-          <div className="relative z-10 space-y-2.5">
-            {monthEvents.map((ev) => {
-              const [, evMonth, evDay] = ev.date.split("-");
+          <div className="relative z-10 divide-y divide-slate-200/90">
+            {monthEvents.map(({ event: ev, occurrenceDate }) => {
+              const [, evMonth, evDay] = occurrenceDate.split("-");
+              const rowKey = `month-${ev.id}-${occurrenceDate}`;
               return (
-                <div
-                  key={ev.id}
-                  onClick={() => {
-                    const [y, m, d] = ev.date.split("-").map(Number);
+                <SwipeableRow
+                  key={rowKey}
+                  isOpen={openSwipedEventKey === rowKey}
+                  onOpenChange={(open) => setOpenSwipedEventKey(open ? rowKey : null)}
+                  onSelect={() => {
+                    const [y, m, d] = occurrenceDate.split("-").map(Number);
                     if (y && m && d) handleSelectDay(new Date(y, m - 1, d));
                   }}
-                  className="cursor-pointer relative overflow-hidden p-3 rounded-2xl bg-gradient-to-r from-white via-brand-50/40 to-indigo-50/50 shadow-xs hover:shadow-md transition-all flex items-center justify-between gap-3"
+                  onImmediateDelete={async () => {
+                    await onDeleteEvent(ev.id);
+                    setOpenSwipedEventKey((prev) => (prev === rowKey ? null : prev));
+                  }}
+                  deleteAriaLabel="Xóa sự kiện ngay"
+                  containerClassName="rounded-lg"
+                  contentClassName="cursor-pointer py-2 px-1.5 bg-white hover:bg-slate-50 transition-colors flex items-center justify-between gap-2"
                 >
-                  <div className="pointer-events-none absolute -right-4 -bottom-4 w-16 h-16 rounded-full bg-indigo-400/10" />
-                  <div className="relative z-10 flex items-center gap-3 min-w-0">
-                    <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-brand-600 to-indigo-600 text-white flex flex-col items-center justify-center shrink-0 shadow-xs">
-                      <span className="text-[10px] font-semibold uppercase leading-none opacity-85">
-                        T{Number(evMonth)}
-                      </span>
-                      <span className="text-base font-extrabold leading-tight">{evDay}</span>
-                    </div>
-                    <div className="min-w-0">
-                      <p className="font-bold text-sm text-slate-900 truncate">{ev.title}</p>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="w-6 h-6 rounded-lg bg-brand-100/80 text-brand-600 flex items-center justify-center shrink-0">
+                      <i
+                        className={`fi ${
+                          ev.isLunarRecurring || ev.isSolarRecurring
+                            ? "fi-rr-refresh"
+                            : "fi-rr-calendar-day"
+                        } text-xs`}
+                      />
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded-md bg-brand-50 border border-brand-200/60 text-brand-700 text-[11px] font-bold shrink-0 tabular-nums">
+                      {evDay}/{evMonth}
+                    </span>
+                    <p className="text-xs sm:text-sm text-slate-900 truncate">
+                      <span className="font-semibold">{ev.title}</span>
                       {ev.note && (
-                        <p className="text-xs text-slate-600 truncate mt-0.5">{ev.note}</p>
+                        <span className="text-slate-400 font-normal"> · {ev.note}</span>
                       )}
-                      {(ev.createdByName || ev.updatedByName) && (
-                        <p className="text-[11px] text-slate-400 truncate mt-0.5 flex items-center gap-1">
-                          <i className="fi fi-rr-user text-[10px]" />
-                          <span>
-                            {ev.createdByName ? ev.createdByName : ""}
-                            {ev.updatedByName ? ` · Sửa: ${ev.updatedByName}` : ""}
-                          </span>
-                        </p>
-                      )}
-                    </div>
+                    </p>
+                    {ev.isLunarRecurring && (
+                      <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold shrink-0">
+                        ÂL
+                      </span>
+                    )}
+                    {ev.isSolarRecurring && (
+                      <span className="px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 text-[10px] font-bold shrink-0">
+                        Năm
+                      </span>
+                    )}
                   </div>
                   <div
-                    className="relative z-10 shrink-0"
+                    className="shrink-0"
                     onClick={(e) => e.stopPropagation()}
                   >
                     <ActionMenu
@@ -661,7 +729,7 @@ export default function LunarCalendarView({
                       onDelete={() => setConfirmDeleteEvent(ev)}
                     />
                   </div>
-                </div>
+                </SwipeableRow>
               );
             })}
           </div>
@@ -681,9 +749,15 @@ export default function LunarCalendarView({
             <p className="text-xs font-bold text-brand-600 uppercase">
               {getWeekdayNameVi(selectedDate)}
             </p>
-            <h4 className="text-lg font-bold text-slate-900 mt-0.5">
-              {String(selectedDate.getDate()).padStart(2, "0")}/
-              {String(selectedDate.getMonth() + 1).padStart(2, "0")}/{selectedDate.getFullYear()}
+            <h4 className="text-lg font-bold text-slate-900 mt-0.5 flex items-baseline gap-2 flex-wrap">
+              <span>
+                {String(selectedDate.getDate()).padStart(2, "0")}/
+                {String(selectedDate.getMonth() + 1).padStart(2, "0")}/{selectedDate.getFullYear()}
+              </span>
+              <span className="text-xs font-semibold text-slate-400">
+                (ÂL: {selectedLunar.lunarDay}/{selectedLunar.lunarMonth}
+                {selectedLunar.isLeap ? " nhuận" : ""})
+              </span>
             </h4>
           </div>
         }
@@ -870,49 +944,62 @@ export default function LunarCalendarView({
               </p>
             </button>
           ) : (
-            <div className="space-y-2.5">
-              {selectedDayEvents.map((ev) => (
-                <div
-                  key={ev.id}
-                  className="relative overflow-hidden p-3 rounded-2xl bg-gradient-to-r from-brand-50/85 via-white to-indigo-50/75 shadow-xs flex items-start justify-between gap-2.5"
-                >
-                  <div className="pointer-events-none absolute -right-4 -bottom-4 w-14 h-14 rounded-full bg-indigo-400/15" />
-                  <div className="pointer-events-none absolute right-10 -top-3 w-7 h-7 rounded-xl rotate-12 bg-brand-300/15" />
-
-                  <div className="relative z-10 flex items-stretch gap-2.5 min-w-0 flex-1">
-                    <span className="w-1 rounded-full bg-gradient-to-b from-brand-500 to-indigo-500 shrink-0" />
-                    <div className="w-8 h-8 rounded-xl bg-brand-100/80 text-brand-600 flex items-center justify-center shrink-0 mt-0.5">
-                      <i className="fi fi-sr-calendar-star text-sm" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold text-slate-900 leading-snug">
-                        {ev.title}
+            <div className="divide-y divide-slate-200/90">
+              {selectedDayEvents.map((ev) => {
+                const rowKey = `day-${ev.id}`;
+                return (
+                  <SwipeableRow
+                    key={rowKey}
+                    isOpen={openSwipedEventKey === rowKey}
+                    onOpenChange={(open) => setOpenSwipedEventKey(open ? rowKey : null)}
+                    onImmediateDelete={async () => {
+                      await onDeleteEvent(ev.id);
+                      setOpenSwipedEventKey((prev) => (prev === rowKey ? null : prev));
+                    }}
+                    deleteAriaLabel="Xóa sự kiện ngay"
+                    containerClassName="rounded-lg"
+                    contentClassName="py-2 px-1 bg-white flex items-center justify-between gap-2"
+                  >
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                      <span className="w-6 h-6 rounded-lg bg-brand-50 text-brand-600 flex items-center justify-center shrink-0">
+                        <i
+                          className={`fi ${
+                            ev.isLunarRecurring || ev.isSolarRecurring
+                              ? "fi-rr-refresh"
+                              : "fi-sr-calendar-star"
+                          } text-xs`}
+                        />
+                      </span>
+                      <p className="text-xs sm:text-sm text-slate-900 truncate">
+                        <span className="font-semibold">{ev.title}</span>
+                        {ev.note && (
+                          <span className="text-slate-400 font-normal"> · {ev.note}</span>
+                        )}
                       </p>
-                      {ev.note && (
-                        <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
-                          {ev.note}
-                        </p>
+                      {ev.isLunarRecurring && (
+                        <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold shrink-0">
+                          ÂL
+                        </span>
                       )}
-                      {(ev.createdByName || ev.updatedByName) && (
-                        <p className="text-[11px] text-slate-400 mt-1 flex items-center gap-1">
-                          <i className="fi fi-rr-user text-[10px]" />
-                          <span>
-                            {ev.createdByName ? ev.createdByName : ""}
-                            {ev.updatedByName ? ` · Sửa: ${ev.updatedByName}` : ""}
-                          </span>
-                        </p>
+                      {ev.isSolarRecurring && (
+                        <span className="px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 text-[10px] font-bold shrink-0">
+                          Năm
+                        </span>
                       )}
                     </div>
-                  </div>
 
-                  <div className="relative z-10 shrink-0">
-                    <ActionMenu
-                      onEdit={() => startEditEvent(ev)}
-                      onDelete={() => setConfirmDeleteEvent(ev)}
-                    />
-                  </div>
-                </div>
-              ))}
+                    <div
+                      className="shrink-0"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <ActionMenu
+                        onEdit={() => startEditEvent(ev)}
+                        onDelete={() => setConfirmDeleteEvent(ev)}
+                      />
+                    </div>
+                  </SwipeableRow>
+                );
+              })}
             </div>
           )}
         </div>
@@ -951,6 +1038,37 @@ export default function LunarCalendarView({
             placeholder="Ghi chú (tùy chọn)"
             className="app-input"
           />
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+              Lặp lại hàng năm
+            </label>
+            <div className="grid grid-cols-3 gap-1.5">
+              {(
+                [
+                  { id: "none", label: "Không lặp" },
+                  { id: "lunar", label: "Âm lịch" },
+                  { id: "solar", label: "Dương lịch" },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setEventRecurrence(opt.id)}
+                  className={`py-2 px-2 rounded-xl border text-xs font-semibold transition-all ${eventRecurrence === opt.id
+                      ? "border-brand-600 bg-brand-50 text-brand-700"
+                      : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
+                    }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            {eventRecurrence === "lunar" && (
+              <p className="text-[11px] text-amber-700 mt-1.5 font-medium">
+                Sẽ tự động nhắc vào ngày {selectedLunar.lunarDay}/{selectedLunar.lunarMonth} Âm lịch hàng năm.
+              </p>
+            )}
+          </div>
           <button type="submit" disabled={savingEvent} className="app-btn-primary">
             <i className={`fi ${editingEventId ? "fi-rr-check" : "fi-rr-plus"} text-sm`} />
             <span>

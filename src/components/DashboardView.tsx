@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
-import { convertSolar2Lunar, getWeekdayNameVi } from "@/lib/lunar";
+import { convertSolar2Lunar, doesEventOccurOnDate, getWeekdayNameVi } from "@/lib/lunar";
 import { calculateSavingsInterest, formatVND, toISODateString } from "@/lib/format";
 import { CalendarEvent, SavingsAccount, Transaction, WorkLog } from "@/types";
 import { AppTab } from "@/components/AppShell";
@@ -88,11 +88,33 @@ export default function DashboardView({
     return { days, maxVal };
   }, [transactions, todayISO, txChartFilter]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const todayEvents = events.filter((e) => e.date === todayISO);
-  const upcomingEvents = events
-    .filter((e) => e.date > todayISO)
-    .sort((a, b) => a.date.localeCompare(b.date))
-    .slice(0, 5);
+  const todayEvents = useMemo(
+    () =>
+      events.filter((e) =>
+        doesEventOccurOnDate(e, todayISO, { lunarDay, lunarMonth, isLeap })
+      ),
+    [events, todayISO, lunarDay, lunarMonth, isLeap]
+  );
+
+  const upcomingEvents = useMemo(() => {
+    const list: { event: CalendarEvent; occurrenceDate: string }[] = [];
+    for (let i = 1; i <= 30 && list.length < 5; i++) {
+      const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i);
+      const iso = toISODateString(d);
+      const [ld, lm, , leap] = convertSolar2Lunar(
+        d.getDate(),
+        d.getMonth() + 1,
+        d.getFullYear()
+      );
+      for (const ev of events) {
+        if (doesEventOccurOnDate(ev, iso, { lunarDay: ld, lunarMonth: lm, isLeap: leap })) {
+          list.push({ event: ev, occurrenceDate: iso });
+          if (list.length >= 5) break;
+        }
+      }
+    }
+    return list;
+  }, [events, todayISO]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const txSummary = useMemo(() => {
     let income = 0;
@@ -249,7 +271,9 @@ export default function DashboardView({
                 </span>
               )}
             </div>
-            <i className="fi fi-rr-calendar text-lg opacity-90 shrink-0" />
+            <span className="w-8 h-8 rounded-full text-white flex items-center justify-center shrink-0">
+              <i className="fi fi-rr-angle-small-right text-lg" />
+            </span>
           </div>
 
           <div className="relative z-10 grid grid-cols-2 gap-4 mt-5 pt-4 border-t border-white/20">
@@ -294,6 +318,11 @@ export default function DashboardView({
                   <i className="fi fi-rr-coins text-emerald-600" />
                   <span>Tiết kiệm</span>
                 </h3>
+                {(user?.role === "admin" || user?.role === "super_admin") && (
+                  <span className="w-8 h-8 rounded-full text-emerald-700 flex items-center justify-center shrink-0">
+                    <i className="fi fi-rr-angle-small-right text-lg" />
+                  </span>
+                )}
               </div>
 
               {loadingSavings ? (
@@ -363,40 +392,46 @@ export default function DashboardView({
         <div className="pointer-events-none absolute right-12 -bottom-10 w-32 h-32 rounded-full bg-rose-400/10" />
         <div className="pointer-events-none absolute right-5 top-4 w-8 h-8 rounded-xl rotate-45 border border-emerald-300/40 bg-emerald-200/20" />
 
-        <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 mb-3">
-          <h3 className="font-bold text-slate-900 text-sm sm:text-base flex items-center gap-2">
+        <div className="relative z-10 flex items-center justify-between gap-2 mb-3">
+          <h3 className="font-bold text-slate-900 text-sm sm:text-base flex items-center gap-2 shrink-0">
             <i className="fi fi-rr-chart-histogram text-brand-600" />
             <span>Thu / Chi</span>
           </h3>
 
-          {/* Nút chọn hiển thị Thu / Chi */}
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="flex items-center gap-1 bg-slate-100/90 p-1 rounded-xl text-xs font-semibold"
-          >
-            {(
-              [
-                { id: "both", label: "Tất cả" },
-                { id: "income", label: "Thu" },
-                { id: "expense", label: "Chi" },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setTxChartFilter(opt.id)}
-                className={`px-2.5 py-1 rounded-lg transition-all ${txChartFilter === opt.id
-                  ? opt.id === "income"
-                    ? "bg-emerald-600 text-white shadow-xs"
-                    : opt.id === "expense"
-                      ? "bg-rose-600 text-white shadow-xs"
-                      : "bg-white text-slate-900 shadow-xs"
-                  : "text-slate-500 hover:text-slate-800"
-                  }`}
-              >
-                {opt.label}
-              </button>
-            ))}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* Nút chọn hiển thị Thu / Chi */}
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="flex items-center gap-1 bg-slate-100/90 p-1 rounded-xl text-xs font-semibold"
+            >
+              {(
+                [
+                  { id: "both", label: "Tất cả" },
+                  { id: "income", label: "Thu" },
+                  { id: "expense", label: "Chi" },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setTxChartFilter(opt.id)}
+                  className={`px-2.5 py-1 rounded-lg transition-all ${txChartFilter === opt.id
+                    ? opt.id === "income"
+                      ? "bg-emerald-600 text-white shadow-xs"
+                      : opt.id === "expense"
+                        ? "bg-rose-600 text-white shadow-xs"
+                        : "bg-white text-slate-900 shadow-xs"
+                    : "text-slate-500 hover:text-slate-800"
+                    }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            <span className="w-8 h-8 rounded-full text-brand-700 flex items-center justify-center shrink-0">
+              <i className="fi fi-rr-angle-small-right text-lg" />
+            </span>
           </div>
         </div>
 
@@ -621,18 +656,22 @@ export default function DashboardView({
         <div className="pointer-events-none absolute -right-10 -top-10 w-32 h-32 rounded-full bg-emerald-400/15" />
         <div className="pointer-events-none absolute -left-8 -bottom-8 w-24 h-24 rounded-full bg-amber-400/10" />
 
-        <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 mb-3">
-          <div className="flex items-center gap-2">
-            <h3 className="font-bold text-slate-900 text-sm sm:text-base flex items-center gap-2">
-              <i className="fi fi-rr-clock text-emerald-600" />
-              <span>OT (Tháng {otChart.monthNumber})</span>
+        <div className="relative z-10 flex items-center justify-between gap-2 mb-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <h3 className="font-bold text-slate-900 text-sm sm:text-base flex items-center gap-2 truncate">
+              <i className="fi fi-rr-clock text-emerald-600 shrink-0" />
+              <span className="truncate">OT (Tháng {otChart.monthNumber})</span>
             </h3>
-            <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[11px] font-bold">
+            <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[11px] font-bold shrink-0">
               Tổng: {otChart.totalEffectiveOt}h
             </span>
           </div>
-          <OtChartLegend />
+          <span className="w-8 h-8 rounded-full text-emerald-700 flex items-center justify-center shrink-0">
+            <i className="fi fi-rr-angle-small-right text-lg" />
+          </span>
         </div>
+
+        <OtChartLegend className="relative z-10 justify-end mb-2" />
 
         <div ref={otScrollRef} className="relative z-10 overflow-x-auto pb-1 -mx-1 px-1">
           {loadingWorkLogs ? (
@@ -704,25 +743,28 @@ export default function DashboardView({
           ) : todayEvents.length === 0 ? (
             <p className="relative z-10 text-sm text-slate-400 py-2">Không có sự kiện nào hôm nay.</p>
           ) : (
-            <div className="relative z-10 space-y-2.5">
+            <div className="relative z-10 divide-y divide-slate-200/90">
               {todayEvents.map((ev) => (
                 <div
                   key={ev.id}
                   onClick={() => onNavigate("calendar")}
-                  className="relative overflow-hidden cursor-pointer p-3 rounded-2xl bg-gradient-to-r from-brand-50/85 via-white to-indigo-50/75 shadow-xs hover:shadow-md transition-all flex items-stretch gap-2.5"
+                  className="cursor-pointer py-2 px-1.5 hover:bg-white/70 rounded-lg transition-colors flex items-center gap-2"
                 >
-                  <div className="pointer-events-none absolute -right-4 -bottom-4 w-14 h-14 rounded-full bg-indigo-400/15" />
-                  <div className="pointer-events-none absolute right-8 -top-3 w-6 h-6 rounded-lg rotate-12 bg-brand-300/15" />
-                  <span className="relative z-10 w-1 rounded-full bg-gradient-to-b from-brand-500 to-indigo-500 shrink-0" />
-                  <div className="relative z-10 w-8 h-8 rounded-xl bg-brand-100/80 text-brand-600 flex items-center justify-center shrink-0 mt-0.5">
-                    <i className="fi fi-sr-calendar-star text-sm" />
-                  </div>
-                  <div className="relative z-10 min-w-0">
-                    <p className="font-bold text-sm text-slate-900 leading-snug">{ev.title}</p>
+                  <span className="w-6 h-6 rounded-lg bg-brand-100/80 text-brand-600 flex items-center justify-center shrink-0">
+                    <i
+                      className={`fi ${
+                        ev.isLunarRecurring || ev.isSolarRecurring
+                          ? "fi-rr-refresh"
+                          : "fi-sr-calendar-star"
+                      } text-xs`}
+                    />
+                  </span>
+                  <p className="text-xs sm:text-sm text-slate-900 truncate flex-1">
+                    <span className="font-semibold">{ev.title}</span>
                     {ev.note && (
-                      <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">{ev.note}</p>
+                      <span className="text-slate-400 font-normal"> · {ev.note}</span>
                     )}
-                  </div>
+                  </p>
                 </div>
               ))}
             </div>
@@ -743,28 +785,43 @@ export default function DashboardView({
           ) : upcomingEvents.length === 0 ? (
             <p className="relative z-10 text-sm text-slate-400 py-2">Chưa có sự kiện sắp tới.</p>
           ) : (
-            <div className="relative z-10 space-y-2.5">
-              {upcomingEvents.map((ev) => {
-                const [, evMonth, evDay] = ev.date.split("-");
+            <div className="relative z-10 divide-y divide-slate-200/90">
+              {upcomingEvents.map(({ event: ev, occurrenceDate }) => {
+                const [, evMonth, evDay] = occurrenceDate.split("-");
                 return (
                   <div
-                    key={ev.id}
+                    key={`${ev.id}-${occurrenceDate}`}
                     onClick={() => onNavigate("calendar")}
-                    className="relative overflow-hidden cursor-pointer p-3 rounded-2xl bg-gradient-to-r from-white via-amber-50/45 to-orange-50/55 shadow-xs hover:shadow-md transition-all flex items-center gap-3"
+                    className="cursor-pointer py-2 px-1.5 hover:bg-white/70 rounded-lg transition-colors flex items-center gap-2"
                   >
-                    <div className="pointer-events-none absolute -right-4 -bottom-4 w-14 h-14 rounded-full bg-orange-400/15" />
-                    <div className="relative z-10 w-11 h-11 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-500 text-white flex flex-col items-center justify-center shrink-0 shadow-xs">
-                      <span className="text-[10px] font-semibold uppercase leading-none opacity-90">
-                        T{Number(evMonth)}
-                      </span>
-                      <span className="text-base font-extrabold leading-tight">{evDay}</span>
-                    </div>
-                    <div className="relative z-10 min-w-0 flex-1">
-                      <p className="font-bold text-sm text-slate-900 truncate">{ev.title}</p>
+                    <span className="w-6 h-6 rounded-lg bg-amber-100/80 text-amber-700 flex items-center justify-center shrink-0">
+                      <i
+                        className={`fi ${
+                          ev.isLunarRecurring || ev.isSolarRecurring
+                            ? "fi-rr-refresh"
+                            : "fi-rr-calendar-clock"
+                        } text-xs`}
+                      />
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded-md bg-amber-50 border border-amber-200/70 text-amber-800 text-[11px] font-bold shrink-0 tabular-nums">
+                      {evDay}/{evMonth}
+                    </span>
+                    <p className="text-xs sm:text-sm text-slate-900 truncate flex-1">
+                      <span className="font-semibold">{ev.title}</span>
                       {ev.note && (
-                        <p className="text-xs text-slate-600 truncate mt-0.5">{ev.note}</p>
+                        <span className="text-slate-400 font-normal"> · {ev.note}</span>
                       )}
-                    </div>
+                    </p>
+                    {ev.isLunarRecurring && (
+                      <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold shrink-0">
+                        ÂL
+                      </span>
+                    )}
+                    {ev.isSolarRecurring && (
+                      <span className="px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 text-[10px] font-bold shrink-0">
+                        Năm
+                      </span>
+                    )}
                   </div>
                 );
               })}

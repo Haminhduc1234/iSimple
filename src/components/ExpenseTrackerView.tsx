@@ -20,7 +20,9 @@ interface ExpenseTrackerViewProps {
   onAddTransaction: (data: Omit<Transaction, "id" | "userId" | "createdAt">) => Promise<void>;
   onUpdateTransaction: (
     id: string,
-    data: Partial<Pick<Transaction, "type" | "amount" | "category" | "note" | "date">>
+    data: Partial<
+      Pick<Transaction, "type" | "amount" | "category" | "note" | "date" | "fundId" | "fundName">
+    >
   ) => Promise<void>;
   onDeleteTransaction: (id: string) => Promise<void>;
   onAddFund?: (data: { name: string; amount: number; note?: string }) => Promise<void>;
@@ -375,12 +377,17 @@ export default function ExpenseTrackerView({
   );
 
   const maxExpenseAllowed = useMemo(() => {
-    if (!editingTx && selectedSourceFund) {
+    if (selectedSourceFund) {
+      if (editingTx && editingTx.type === "expense" && editingTx.fundId === selectedSourceFund.id) {
+        return selectedSourceFund.amount + editingTx.amount;
+      }
       return selectedSourceFund.amount;
     }
     if (!editingTx) return availableToAllocate;
     if (editingTx.type === "expense") {
-      return Math.max(0, unallocatedBalance + editingTx.amount);
+      return editingTx.fundId
+        ? availableToAllocate
+        : Math.max(0, unallocatedBalance + editingTx.amount);
     }
     return Math.max(0, unallocatedBalance - editingTx.amount);
   }, [availableToAllocate, editingTx, selectedSourceFund, unallocatedBalance]);
@@ -395,6 +402,7 @@ export default function ExpenseTrackerView({
     setCategory(tx.category);
     setDate(tx.date);
     setNote(tx.note || "");
+    setSelectedFundId(tx.type === "expense" ? tx.fundId || "" : "");
     if (typeof window !== "undefined") {
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
@@ -405,6 +413,7 @@ export default function ExpenseTrackerView({
     setAmount("");
     setNote("");
     setDate(todayISO);
+    setSelectedFundId("");
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -415,14 +424,18 @@ export default function ExpenseTrackerView({
     setSubmitting(true);
     try {
       if (editingTxId) {
+        const useFund = type === "expense" ? selectedSourceFund : null;
         await onUpdateTransaction(editingTxId, {
           type,
           amount: numericAmount,
           category,
           date,
           note: note.trim(),
+          fundId: useFund ? useFund.id : "",
+          fundName: useFund ? useFund.name : "",
         });
         setEditingTxId(null);
+        setSelectedFundId("");
         onNotify?.(
           "Đã cập nhật giao dịch",
           `${type === "income" ? "Thu" : "Chi"} ${formatVND(numericAmount)} • ${category}${note.trim() ? ` (${note.trim()})` : ""}`,
@@ -627,17 +640,7 @@ export default function ExpenseTrackerView({
 
         <div>
           <div className="flex items-center justify-between mb-1.5 gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <label className="block text-xs font-semibold text-slate-600">Số tiền (VNĐ)</label>
-              {type === "expense" && (
-                <span
-                  className={`text-[11px] font-semibold truncate ${maxExpenseAllowed > 0 ? "text-emerald-600" : "text-rose-600"
-                    }`}
-                >
-                  (Khả dụng: {formatVND(maxExpenseAllowed)})
-                </span>
-              )}
-            </div>
+            <label className="block text-xs font-semibold text-slate-600">Số tiền (VNĐ)</label>
             {amount && (
               <button
                 type="button"
@@ -672,7 +675,7 @@ export default function ExpenseTrackerView({
           )}
         </div>
 
-        {type === "expense" && !editingTxId && moneyFunds.length > 0 && (
+        {type === "expense" && moneyFunds.length > 0 && (
           <div>
             <label className="block text-xs font-semibold text-slate-600 mb-1.5">
               Nguồn tiền chi
@@ -686,11 +689,17 @@ export default function ExpenseTrackerView({
               <option value="">
                 Số dư khả dụng ({formatVND(availableToAllocate)})
               </option>
-              {moneyFunds.map((f) => (
-                <option key={f.id} value={f.id} disabled={f.amount <= 0}>
-                  Quỹ: {f.name} ({formatVND(f.amount)})
-                </option>
-              ))}
+              {moneyFunds.map((f) => {
+                const effectiveMax =
+                  editingTx && editingTx.type === "expense" && editingTx.fundId === f.id
+                    ? f.amount + editingTx.amount
+                    : f.amount;
+                return (
+                  <option key={f.id} value={f.id} disabled={effectiveMax <= 0}>
+                    Quỹ: {f.name} ({formatVND(f.amount)})
+                  </option>
+                );
+              })}
             </select>
           </div>
         )}

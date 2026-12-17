@@ -310,3 +310,33 @@ export function getWeekdayNameVi(date: Date): string {
   const names = ["Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
   return names[date.getDay()];
 }
+
+export function doesEventOccurOnDate(
+  ev: {
+    date: string;
+    isSolarRecurring?: boolean;
+    isLunarRecurring?: boolean;
+    lunarDay?: number;
+    lunarMonth?: number;
+  },
+  dateISO: string,
+  lunarInfo?: { lunarDay: number; lunarMonth: number; isLeap: boolean }
+): boolean {
+  if (ev.date === dateISO) return true;
+  if (ev.isSolarRecurring && ev.date.length === 10 && dateISO.length === 10) {
+    if (ev.date.slice(5) === dateISO.slice(5)) return true;
+  }
+  if (ev.isLunarRecurring && ev.lunarDay && ev.lunarMonth) {
+    let info = lunarInfo;
+    if (!info) {
+      const [y, m, d] = dateISO.split("-").map(Number);
+      if (!y || !m || !d) return false;
+      const [ld, lm, , isLeap] = convertSolar2Lunar(d, m, y);
+      info = { lunarDay: ld, lunarMonth: lm, isLeap };
+    }
+    if (!info.isLeap && info.lunarDay === ev.lunarDay && info.lunarMonth === ev.lunarMonth) {
+      return true;
+    }
+  }
+  return false;
+}

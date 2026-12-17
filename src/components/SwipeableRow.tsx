@@ -107,7 +107,9 @@ export default function SwipeableRow({
         onClick={handleImmediateDeleteClick}
         aria-label={deleteAriaLabel}
         style={{ width: `${DELETE_ACTION_WIDTH}px` }}
-        className="absolute inset-y-0 right-0 bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white flex flex-col items-center justify-center gap-0.5 text-xs font-bold disabled:opacity-60 transition-colors"
+        className={`absolute inset-y-0 right-0 bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white flex flex-col items-center justify-center gap-0.5 text-xs font-bold disabled:opacity-60 transition-colors ${
+          currentOffset === 0 ? "opacity-0 pointer-events-none" : "opacity-100"
+        }`}
       >
         <i
           className={`fi ${deleting ? "fi-rr-spinner animate-spin" : "fi-rr-trash"} text-sm leading-none`}

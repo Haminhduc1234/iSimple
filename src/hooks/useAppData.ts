@@ -145,6 +145,41 @@ export function useAppData() {
     senderName?: string;
     priority?: NotificationPriority;
   } | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const triggerToast = useCallback(
+    (
+      nextToast: {
+        title: string;
+        body: string;
+        variant?: "info" | "success" | "error";
+        notifType?: "transaction" | "calendar_event" | "notification";
+        refId?: string;
+        eventDate?: string;
+        senderName?: string;
+        priority?: NotificationPriority;
+      },
+      durationMs = 4500
+    ) => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+      }
+      setToastMessage(nextToast);
+      toastTimerRef.current = setTimeout(() => {
+        setToastMessage(null);
+        toastTimerRef.current = null;
+      }, durationMs);
+    },
+    []
+  );
+
+  const dismissToast = useCallback(() => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    setToastMessage(null);
+  }, []);
 
   // Kiểm tra trạng thái quyền thông báo trình duyệt
   useEffect(() => {
@@ -543,16 +578,18 @@ export function useAppData() {
         const rawPriority = payload.data?.priority;
         const priority: NotificationPriority =
           rawPriority === "important" || rawPriority === "urgent" ? rawPriority : "normal";
-        setToastMessage({
-          title,
-          body,
-          notifType,
-          refId: payload.data?.refId || undefined,
-          eventDate: payload.data?.eventDate || undefined,
-          senderName: payload.data?.senderName || undefined,
-          priority,
-        });
-        setTimeout(() => setToastMessage(null), 5000);
+        triggerToast(
+          {
+            title,
+            body,
+            notifType,
+            refId: payload.data?.refId || undefined,
+            eventDate: payload.data?.eventDate || undefined,
+            senderName: payload.data?.senderName || undefined,
+            priority,
+          },
+          5000
+        );
 
         // Hiển thị thêm thông báo hệ thống/PWA nếu người dùng đã bật quyền nhận thông báo
         if (
@@ -580,7 +617,7 @@ export function useAppData() {
     return () => {
       if (unsubMsg) unsubMsg();
     };
-  }, [isDemoMode]);
+  }, [isDemoMode, triggerToast]);
 
   const sendNotification = useCallback(
     async (payload: {
@@ -600,28 +637,34 @@ export function useAppData() {
       let pushResult = "Đã lưu thông báo In-App";
       let pushSent = false;
 
-      try {
-        const res = await fetch("/api/notifications/send", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            title: payload.title,
-            body: payload.body,
-            targetUserId: payload.targetUserId,
-            familyId: payload.familyId || "",
-            excludeToken: payload.excludeSelfDevice ? currentFcmToken || undefined : undefined,
-            notifType: payload.notifType || "notification",
-            refId: payload.refId || "",
-            eventDate: payload.eventDate || "",
-            senderName: user.displayName,
-            priority: payload.priority,
-          }),
-        });
-        const json = await res.json();
-        if (json.message) pushResult = json.message;
-        pushSent = Boolean(json.pushSent);
-      } catch {
-        pushResult = "Đã lưu In-App (lỗi kết nối API Push)";
+      if (!isDemoMode && isFirebaseConfigured) {
+        try {
+          const token = await getIdToken();
+          const res = await fetch("/api/notifications/send", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify({
+              title: payload.title,
+              body: payload.body,
+              targetUserId: payload.targetUserId,
+              familyId: payload.familyId || "",
+              excludeToken: payload.excludeSelfDevice ? currentFcmToken || undefined : undefined,
+              notifType: payload.notifType || "notification",
+              refId: payload.refId || "",
+              eventDate: payload.eventDate || "",
+              senderName: user.displayName,
+              priority: payload.priority,
+            }),
+          });
+          const json = await res.json();
+          if (json.message) pushResult = json.message;
+          pushSent = Boolean(json.pushSent);
+        } catch {
+          pushResult = "Đã lưu In-App (lỗi kết nối API Push)";
+        }
       }
 
       const notifDoc: Omit<AppNotification, "id"> = {
@@ -652,8 +695,7 @@ export function useAppData() {
         }
 
         if (!payload.excludeSelfDevice) {
-          setToastMessage({ title: payload.title, body: payload.body });
-          setTimeout(() => setToastMessage(null), 4500);
+          triggerToast({ title: payload.title, body: payload.body }, 4500);
         }
         return { ok: true, message: pushResult };
       }
@@ -661,7 +703,7 @@ export function useAppData() {
       await addDoc(collection(db, "notifications"), notifDoc);
       return { ok: true, message: pushResult };
     },
-    [user, isDemoMode, currentFcmToken]
+    [user, isDemoMode, currentFcmToken, getIdToken, triggerToast]
   );
 
   const addTransaction = useCallback(
@@ -709,44 +751,161 @@ export function useAppData() {
     [user, isDemoMode, sendNotification]
   );
 
+  const adjustFundByDelta = useCallback(
+    async (
+      fundId: string,
+      delta: number,
+      action: FundHistoryAction,
+      noteText?: string
+    ) => {
+      if (!user || !fundId || delta === 0) return;
+      const targetFund = moneyFunds.find((f) => f.id === fundId);
+      if (!targetFund) return;
+      const now = Date.now();
+      const nextBalance = Math.max(0, Math.round(targetFund.amount + delta));
+      const historyItem: FundHistoryItem = {
+        id: `fh-${now}-${Math.random().toString(36).slice(2, 6)}`,
+        action,
+        amount: Math.abs(Math.round(delta)),
+        balanceAfter: nextBalance,
+        ...(noteText ? { note: noteText } : {}),
+        actorName: user.displayName,
+        createdAt: now,
+      };
+      const nextHistory = [historyItem, ...(targetFund.history || [])].slice(0, 40);
+      const patch = {
+        amount: nextBalance,
+        history: nextHistory,
+        updatedBy: user.uid,
+        updatedByName: user.displayName,
+        updatedAt: now,
+      };
+
+      if (isDemoMode || !isFirebaseConfigured || !db) {
+        setMoneyFunds((prev) => {
+          const next = prev.map((f) => (f.id === fundId ? { ...f, ...patch } : f));
+          localStorage.setItem(LS_FUNDS, JSON.stringify(next));
+          return next;
+        });
+        return;
+      }
+
+      await updateDoc(doc(db, "money_funds", fundId), patch).catch((err) =>
+        console.error("Lỗi đồng bộ số dư quỹ:", err)
+      );
+    },
+    [user, isDemoMode, moneyFunds]
+  );
+
   const updateTransaction = useCallback(
     async (
       id: string,
-      data: Partial<Pick<Transaction, "type" | "amount" | "category" | "note" | "date">>
+      data: Partial<
+        Pick<Transaction, "type" | "amount" | "category" | "note" | "date" | "fundId" | "fundName">
+      >
     ) => {
       if (!user) return;
-      const patch = {
+      const oldTx = transactions.find((t) => t.id === id);
+      const nextType = data.type ?? oldTx?.type ?? "expense";
+      const nextAmount = data.amount ?? oldTx?.amount ?? 0;
+      const nextCategory = data.category ?? oldTx?.category ?? "";
+      const nextNote = data.note ?? oldTx?.note ?? "";
+      const nextFundId =
+        data.fundId !== undefined ? data.fundId || undefined : oldTx?.fundId;
+
+      const patchBase: Record<string, unknown> = {
         ...data,
         updatedBy: user.uid,
         updatedByName: user.displayName,
         updatedAt: Date.now(),
       };
+
       if (isDemoMode || !isFirebaseConfigured || !db) {
         setTransactions((prev) => {
-          const next = prev.map((item) => (item.id === id ? { ...item, ...patch } : item));
+          const next = prev.map((item) => {
+            if (item.id !== id) return item;
+            const updated: Transaction = { ...item, ...patchBase } as Transaction;
+            if (data.fundId === "" || nextType === "income") {
+              delete updated.fundId;
+              delete updated.fundName;
+            }
+            return updated;
+          });
           localStorage.setItem(LS_TX, JSON.stringify(next));
           return next;
         });
-        return;
+      } else {
+        const firestorePatch = { ...patchBase };
+        if (data.fundId === "" || nextType === "income") {
+          firestorePatch.fundId = deleteField();
+          firestorePatch.fundName = deleteField();
+        }
+        await updateDoc(doc(db, "transactions", id), firestorePatch);
       }
-      await updateDoc(doc(db, "transactions", id), patch);
+
+      // Đồng bộ lại số dư Quỹ nếu giao dịch có liên kết quỹ
+      if (oldTx) {
+        const oldFundId = oldTx.type === "expense" ? oldTx.fundId : undefined;
+        const resolvedNextFundId = nextType === "expense" ? nextFundId : undefined;
+        const desc = `${nextCategory}${nextNote ? ` - ${nextNote}` : ""}`;
+
+        if (oldFundId && oldFundId === resolvedNextFundId) {
+          const diff = nextAmount - oldTx.amount;
+          if (diff !== 0) {
+            await adjustFundByDelta(
+              oldFundId,
+              -diff,
+              diff > 0 ? "spend" : "add",
+              `Sửa giao dịch: ${desc}`
+            );
+          }
+        } else {
+          if (oldFundId) {
+            await adjustFundByDelta(
+              oldFundId,
+              oldTx.amount,
+              "add",
+              `Hoàn quỹ (sửa giao dịch): ${oldTx.category}${oldTx.note ? ` - ${oldTx.note}` : ""}`
+            );
+          }
+          if (resolvedNextFundId) {
+            await adjustFundByDelta(
+              resolvedNextFundId,
+              -nextAmount,
+              "spend",
+              desc
+            );
+          }
+        }
+      }
     },
-    [user, isDemoMode]
+    [user, isDemoMode, transactions, adjustFundByDelta]
   );
 
   const deleteTransaction = useCallback(
     async (id: string) => {
+      const targetTx = transactions.find((t) => t.id === id);
+
       if (isDemoMode || !isFirebaseConfigured || !db) {
         setTransactions((prev) => {
           const next = prev.filter((item) => item.id !== id);
           localStorage.setItem(LS_TX, JSON.stringify(next));
           return next;
         });
-        return;
+      } else {
+        await deleteDoc(doc(db, "transactions", id));
       }
-      await deleteDoc(doc(db, "transactions", id));
+
+      if (targetTx && targetTx.type === "expense" && targetTx.fundId) {
+        await adjustFundByDelta(
+          targetTx.fundId,
+          targetTx.amount,
+          "add",
+          `Hoàn quỹ (xóa giao dịch): ${targetTx.category}${targetTx.note ? ` - ${targetTx.note}` : ""}`
+        );
+      }
     },
-    [isDemoMode]
+    [isDemoMode, transactions, adjustFundByDelta]
   );
 
   const addCalendarEvent = useCallback(
@@ -795,7 +954,15 @@ export function useAppData() {
   );
 
   const updateCalendarEvent = useCallback(
-    async (id: string, data: Partial<Pick<CalendarEvent, "title" | "note" | "date">>) => {
+    async (
+      id: string,
+      data: Partial<
+        Pick<
+          CalendarEvent,
+          "title" | "note" | "date" | "isSolarRecurring" | "isLunarRecurring" | "lunarDay" | "lunarMonth"
+        >
+      >
+    ) => {
       if (!user) return;
       const patch = {
         ...data,
@@ -805,13 +972,30 @@ export function useAppData() {
       };
       if (isDemoMode || !isFirebaseConfigured || !db) {
         setEvents((prev) => {
-          const next = prev.map((item) => (item.id === id ? { ...item, ...patch } : item));
+          const next = prev.map((item) => {
+            if (item.id !== id) return item;
+            const updated: CalendarEvent = { ...item, ...patch };
+            if (data.isSolarRecurring === false) delete updated.isSolarRecurring;
+            if (data.isLunarRecurring === false) {
+              delete updated.isLunarRecurring;
+              delete updated.lunarDay;
+              delete updated.lunarMonth;
+            }
+            return updated;
+          });
           localStorage.setItem(LS_EVENTS, JSON.stringify(next));
           return next;
         });
         return;
       }
-      await updateDoc(doc(db, "calendar_events", id), patch);
+      const firestorePatch: Record<string, unknown> = { ...patch };
+      if (data.isSolarRecurring === false) firestorePatch.isSolarRecurring = deleteField();
+      if (data.isLunarRecurring === false) {
+        firestorePatch.isLunarRecurring = deleteField();
+        firestorePatch.lunarDay = deleteField();
+        firestorePatch.lunarMonth = deleteField();
+      }
+      await updateDoc(doc(db, "calendar_events", id), firestorePatch);
     },
     [user, isDemoMode]
   );
@@ -857,6 +1041,11 @@ export function useAppData() {
   const deleteNotification = useCallback(
     async (id: string) => {
       if (!user) return;
+      const target = notifications.find((n) => n.id === id);
+      const isShared = target
+        ? target.targetUserId === "all" || target.targetUserId.startsWith("family:")
+        : false;
+
       if (isDemoMode || !isFirebaseConfigured || !db) {
         setNotifications((prev) => {
           const next = prev.filter((n) => n.id !== id);
@@ -866,17 +1055,22 @@ export function useAppData() {
         return;
       }
 
-      await deleteDoc(doc(db, "notifications", id));
+      if (isShared) {
+        await updateDoc(doc(db, "notifications", id), {
+          deletedBy: arrayUnion(user.uid),
+        });
+      } else {
+        await deleteDoc(doc(db, "notifications", id));
+      }
     },
-    [user, isDemoMode]
+    [user, isDemoMode, notifications]
   );
 
   const showToast = useCallback(
     (title: string, body: string, variant: "info" | "success" | "error" = "info") => {
-      setToastMessage({ title, body, variant });
-      setTimeout(() => setToastMessage(null), 4500);
+      triggerToast({ title, body, variant }, 4500);
     },
-    []
+    [triggerToast]
   );
 
   const enableWebPush = useCallback(async (silent = false) => {
@@ -1542,7 +1736,7 @@ export function useAppData() {
     pushStatus,
     toastMessage,
     showToast,
-    dismissToast: () => setToastMessage(null),
+    dismissToast,
     addTransaction,
     updateTransaction,
     deleteTransaction,

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getFirebaseAdmin } from "@/lib/firebase-admin";
+import { cleanupInvalidFcmTokens, getFirebaseAdmin } from "@/lib/firebase-admin";
 
 interface SendNotificationBody {
   title: string;
@@ -47,6 +47,24 @@ export async function POST(request: NextRequest) {
         message:
           "Đã lưu thông báo In-App. Chưa cấu hình Firebase Admin SDK nên chưa gửi Web Push FCM.",
       });
+    }
+
+    const authHeader = request.headers.get("authorization") || "";
+    const idToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
+    if (!idToken) {
+      return NextResponse.json(
+        { ok: false, error: "Thiếu token xác thực." },
+        { status: 401 }
+      );
+    }
+
+    try {
+      await admin.auth().verifyIdToken(idToken);
+    } catch {
+      return NextResponse.json(
+        { ok: false, error: "Token xác thực không hợp lệ hoặc đã hết hạn." },
+        { status: 401 }
+      );
     }
 
     const db = admin.firestore();
@@ -143,6 +161,10 @@ export async function POST(request: NextRequest) {
         },
       },
     });
+
+    if (response.failureCount > 0) {
+      await cleanupInvalidFcmTokens(admin, targetTokens, response);
+    }
 
     return NextResponse.json({
       ok: true,

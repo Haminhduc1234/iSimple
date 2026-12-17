@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getFirebaseAdmin } from "@/lib/firebase-admin";
+import { cleanupInvalidFcmTokens, getFirebaseAdmin } from "@/lib/firebase-admin";
+import { convertSolar2Lunar, doesEventOccurOnDate } from "@/lib/lunar";
 
 function getTodayISOInVN(): string {
   const now = new Date();
@@ -42,13 +43,37 @@ export async function GET(request: NextRequest) {
 
     const db = admin.firestore();
     const todayISO = getTodayISOInVN();
+    const [y, m, d] = todayISO.split("-").map(Number);
+    const [lunarDay, lunarMonth, , isLeap] = convertSolar2Lunar(d, m, y);
+    const todayLunar = { lunarDay, lunarMonth, isLeap };
 
-    const eventsSnap = await db
-      .collection("calendar_events")
-      .where("date", "==", todayISO)
-      .get();
+    const [exactSnap, solarRecSnap, lunarRecSnap] = await Promise.all([
+      db.collection("calendar_events").where("date", "==", todayISO).get(),
+      db.collection("calendar_events").where("isSolarRecurring", "==", true).get(),
+      db.collection("calendar_events").where("isLunarRecurring", "==", true).get(),
+    ]);
 
-    if (eventsSnap.empty) {
+    const eventDocsMap = new Map<string, FirebaseFirestore.QueryDocumentSnapshot>();
+    for (const snap of [exactSnap, solarRecSnap, lunarRecSnap]) {
+      snap.forEach((docSnap) => {
+        if (!eventDocsMap.has(docSnap.id)) {
+          const data = docSnap.data() as {
+            date: string;
+            isSolarRecurring?: boolean;
+            isLunarRecurring?: boolean;
+            lunarDay?: number;
+            lunarMonth?: number;
+          };
+          if (doesEventOccurOnDate(data, todayISO, todayLunar)) {
+            eventDocsMap.set(docSnap.id, docSnap);
+          }
+        }
+      });
+    }
+
+    const matchedDocs = Array.from(eventDocsMap.values());
+
+    if (matchedDocs.length === 0) {
       return NextResponse.json({
         ok: true,
         date: todayISO,
@@ -59,7 +84,7 @@ export async function GET(request: NextRequest) {
 
     let remindedCount = 0;
 
-    for (const evDoc of eventsSnap.docs) {
+    for (const evDoc of matchedDocs) {
       const ev = evDoc.data() as {
         userId: string;
         familyId?: string;
@@ -141,6 +166,9 @@ export async function GET(request: NextRequest) {
         });
         pushSent = pushRes.successCount > 0;
         pushResult = `Đã gửi Push tới ${pushRes.successCount}/${tokens.length} thiết bị.`;
+        if (pushRes.failureCount > 0) {
+          await cleanupInvalidFcmTokens(admin, tokens, pushRes);
+        }
       }
 
       await db.collection("notifications").add({
