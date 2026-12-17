@@ -9,6 +9,8 @@ import {
   deleteDoc,
   deleteField,
   doc,
+  getDoc,
+  getDocs,
   onSnapshot,
   orderBy,
   query,
@@ -345,11 +347,13 @@ export function useAppData() {
       }
     );
 
-    let directNotifs: AppNotification[] = [];
+    let allNotifs: AppNotification[] = [];
+    let personalNotifs: AppNotification[] = [];
     let familyNotifs: AppNotification[] = [];
     const mergeNotifications = () => {
       const merged = new Map<string, AppNotification>();
-      directNotifs.forEach((n) => merged.set(n.id, n));
+      allNotifs.forEach((n) => merged.set(n.id, n));
+      personalNotifs.forEach((n) => merged.set(n.id, n));
       familyNotifs.forEach((n) => merged.set(n.id, n));
       const list = Array.from(merged.values())
         .filter((n) => !n.deletedBy?.includes(userUid))
@@ -358,19 +362,36 @@ export function useAppData() {
       setNotifications(list);
     };
 
-    const notifQuery = query(
+    const allNotifQuery = query(
       collection(db, "notifications"),
-      where("targetUserId", "in", ["all", userUid])
+      where("targetUserId", "==", "all")
     );
-    const unsubNotif = onSnapshot(
-      notifQuery,
+    const unsubAllNotif = onSnapshot(
+      allNotifQuery,
       (snap) => {
-        directNotifs = snap.docs.map((d) => ({ id: d.id, ...d.data() } as AppNotification));
+        allNotifs = snap.docs.map((d) => ({ id: d.id, ...d.data() } as AppNotification));
         mergeNotifications();
         setLoadingStates((s) => ({ ...s, notifications: false }));
       },
       (err) => {
-        console.error("Lỗi đọc notifications:", err);
+        console.error("Lỗi đọc notifications (all):", err);
+        setLoadingStates((s) => ({ ...s, notifications: false }));
+      }
+    );
+
+    const personalNotifQuery = query(
+      collection(db, "notifications"),
+      where("targetUserId", "==", userUid)
+    );
+    const unsubPersonalNotif = onSnapshot(
+      personalNotifQuery,
+      (snap) => {
+        personalNotifs = snap.docs.map((d) => ({ id: d.id, ...d.data() } as AppNotification));
+        mergeNotifications();
+        setLoadingStates((s) => ({ ...s, notifications: false }));
+      },
+      (err) => {
+        console.error("Lỗi đọc notifications cá nhân:", err);
         setLoadingStates((s) => ({ ...s, notifications: false }));
       }
     );
@@ -549,7 +570,8 @@ export function useAppData() {
     return () => {
       unsubTx();
       unsubEv();
-      unsubNotif();
+      unsubAllNotif();
+      unsubPersonalNotif();
       if (unsubFamilyNotif) unsubFamilyNotif();
       if (unsubUsers) unsubUsers();
       if (unsubFamilies) unsubFamilies();
@@ -1039,6 +1061,60 @@ export function useAppData() {
     [user, isDemoMode]
   );
 
+  const checkAllRecipientsDeleted = useCallback(
+    async (
+      n: AppNotification,
+      famCache: Map<string, string[]>,
+      allUsersCache: { value: string[] | null }
+    ): Promise<boolean> => {
+      if (!user || !db) return false;
+      const nextDeletedBy = new Set([...(n.deletedBy || []), user.uid]);
+
+      const getFamilyMembers = async (famId: string): Promise<string[]> => {
+        if (famCache.has(famId)) return famCache.get(famId)!;
+        const fromState = families.find((f) => f.id === famId)?.memberIds;
+        if (fromState && fromState.length > 0) {
+          famCache.set(famId, fromState);
+          return fromState;
+        }
+        const famSnap = await getDoc(doc(db!, "families", famId)).catch(() => null);
+        const ids = famSnap?.exists()
+          ? ((famSnap.data()?.memberIds as string[] | undefined) || [])
+          : [];
+        famCache.set(famId, ids);
+        return ids;
+      };
+
+      const getAllUserIds = async (): Promise<string[]> => {
+        if (allUsersCache.value) return allUsersCache.value;
+        if (usersList.length > 0) {
+          const ids = usersList.map((u) => u.uid);
+          allUsersCache.value = ids;
+          return ids;
+        }
+        const snap = await getDocs(collection(db!, "users")).catch(() => null);
+        const ids = snap ? snap.docs.map((d) => d.id) : [];
+        allUsersCache.value = ids;
+        return ids;
+      };
+
+      let recipientIds: string[] = [];
+      if (n.targetUserId.startsWith("family:")) {
+        recipientIds = await getFamilyMembers(n.targetUserId.slice("family:".length));
+      } else if (n.targetUserId === "all") {
+        recipientIds = n.familyId
+          ? await getFamilyMembers(n.familyId)
+          : await getAllUserIds();
+      }
+
+      return (
+        recipientIds.length > 0 &&
+        recipientIds.every((uid) => nextDeletedBy.has(uid))
+      );
+    },
+    [user, families, usersList]
+  );
+
   const deleteNotification = useCallback(
     async (id: string) => {
       if (!user) return;
@@ -1046,6 +1122,7 @@ export function useAppData() {
       const isShared = target
         ? target.targetUserId === "all" || target.targetUserId.startsWith("family:")
         : false;
+      const isAdminOrSuper = user.role === "admin" || user.role === "super_admin";
 
       if (isDemoMode || !isFirebaseConfigured || !db) {
         setNotifications((prev) => {
@@ -1056,15 +1133,32 @@ export function useAppData() {
         return;
       }
 
-      if (isShared) {
-        await updateDoc(doc(db, "notifications", id), {
-          deletedBy: arrayUnion(user.uid),
-        });
-      } else {
-        await deleteDoc(doc(db, "notifications", id));
+      let shouldDeleteDoc = isAdminOrSuper || !isShared;
+      if (!shouldDeleteDoc && target) {
+        shouldDeleteDoc = await checkAllRecipientsDeleted(
+          target,
+          new Map(),
+          { value: null }
+        );
+      }
+
+      try {
+        if (shouldDeleteDoc) {
+          await deleteDoc(doc(db, "notifications", id));
+        } else {
+          await updateDoc(doc(db, "notifications", id), {
+            deletedBy: arrayUnion(user.uid),
+          });
+        }
+      } catch (err) {
+        console.error("Lỗi xóa thông báo:", err);
+        triggerToast(
+          { title: "Không thể xóa thông báo", body: "Vui lòng thử lại.", variant: "error" },
+          4000
+        );
       }
     },
-    [user, isDemoMode, notifications]
+    [user, isDemoMode, notifications, checkAllRecipientsDeleted]
   );
 
   const markAllNotificationsRead = useCallback(async () => {
@@ -1097,6 +1191,7 @@ export function useAppData() {
 
   const deleteAllNotifications = useCallback(async () => {
     if (!user || notifications.length === 0) return;
+    const isAdminOrSuper = user.role === "admin" || user.role === "super_admin";
 
     if (isDemoMode || !isFirebaseConfigured || !db) {
       setNotifications([]);
@@ -1104,22 +1199,31 @@ export function useAppData() {
       return;
     }
 
+    const famCache = new Map<string, string[]>();
+    const allUsersCache: { value: string[] | null } = { value: null };
+    const deleteFlags = await Promise.all(
+      notifications.map(async (n) => {
+        const isShared =
+          n.targetUserId === "all" || n.targetUserId.startsWith("family:");
+        if (isAdminOrSuper || !isShared) return true;
+        return checkAllRecipientsDeleted(n, famCache, allUsersCache);
+      })
+    );
+
     for (let i = 0; i < notifications.length; i += 450) {
       const chunk = notifications.slice(i, i + 450);
       const batch = writeBatch(db);
-      chunk.forEach((n) => {
-        const isShared =
-          n.targetUserId === "all" || n.targetUserId.startsWith("family:");
+      chunk.forEach((n, idx) => {
         const ref = doc(db!, "notifications", n.id);
-        if (isShared) {
-          batch.update(ref, { deletedBy: arrayUnion(user.uid) });
-        } else {
+        if (deleteFlags[i + idx]) {
           batch.delete(ref);
+        } else {
+          batch.update(ref, { deletedBy: arrayUnion(user.uid) });
         }
       });
       await batch.commit();
     }
-  }, [user, isDemoMode, notifications]);
+  }, [user, isDemoMode, notifications, checkAllRecipientsDeleted]);
 
   const showToast = useCallback(
     (title: string, body: string, variant: "info" | "success" | "error" = "info") => {

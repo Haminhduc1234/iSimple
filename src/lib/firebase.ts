@@ -3,8 +3,7 @@ import { getAuth, Auth } from "firebase/auth";
 import {
   getFirestore,
   initializeFirestore,
-  persistentLocalCache,
-  persistentMultipleTabManager,
+  memoryLocalCache,
   Firestore,
 } from "firebase/firestore";
 import { getMessaging, Messaging, isSupported } from "firebase/messaging";
@@ -35,9 +34,7 @@ if (isFirebaseConfigured) {
   if (typeof window !== "undefined") {
     try {
       db = initializeFirestore(app, {
-        localCache: persistentLocalCache({
-          tabManager: persistentMultipleTabManager(),
-        }),
+        localCache: memoryLocalCache(),
       });
     } catch {
       // Fallback nếu Firestore đã được khởi tạo trước đó (VD: HMR) hoặc trình duyệt chặn IndexedDB
