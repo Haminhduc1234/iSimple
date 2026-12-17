@@ -73,26 +73,12 @@ export default function HomePage() {
           : "normal";
       const createdAt = payload.createdAt || Date.now();
 
-      if (payload.notifType === "transaction" && payload.refId) {
+      if (payload.notifType === "transaction") {
         setActiveTab("expenses");
-        setPendingTxTarget({
-          id: payload.refId,
-          title: payload.title,
-          body: payload.body,
-          senderName: payload.senderName,
-          priority,
-          createdAt,
-        });
-        return;
-      }
-
-      if (payload.notifType === "calendar_event" && (payload.refId || payload.eventDate)) {
+      } else if (payload.notifType === "calendar_event") {
         setActiveTab("calendar");
-        setOpenEventTarget({
-          id: payload.refId || null,
-          date: payload.eventDate || null,
-        });
-        return;
+      } else if (user?.role === "admin" || user?.role === "super_admin") {
+        setActiveTab("notifications");
       }
 
       setOpenedPushNotif({
@@ -104,7 +90,7 @@ export default function HomePage() {
         createdAt,
       });
     },
-    []
+    [user?.role]
   );
 
   // Mở popup chi tiết đúng loại khi click vào thông báo đẩy từ PWA (qua URL query hoặc Service Worker postMessage)
@@ -176,7 +162,9 @@ export default function HomePage() {
     deleteCalendarEvent,
     sendNotification,
     markNotificationRead,
+    markAllNotificationsRead,
     deleteNotification,
+    deleteAllNotifications,
     enableWebPush,
     disableWebPush,
     createManagedUser,
@@ -261,7 +249,9 @@ export default function HomePage() {
       onEnablePush={enableWebPush}
       onDisablePush={disableWebPush}
       onMarkRead={markNotificationRead}
+      onMarkAllRead={markAllNotificationsRead}
       onDeleteNotification={deleteNotification}
+      onDeleteAllNotifications={deleteAllNotifications}
     >
       {/* Toast thông báo nổi (click để xem chi tiết) */}
       {toastMessage && (
@@ -382,7 +372,9 @@ export default function HomePage() {
           loadingNotifs={loadingStates.notifications}
           onSendNotification={sendNotification}
           onMarkRead={markNotificationRead}
+          onMarkAllRead={markAllNotificationsRead}
           onDeleteNotification={deleteNotification}
+          onDeleteAllNotifications={deleteAllNotifications}
           onNotify={showToast}
         />
       )}

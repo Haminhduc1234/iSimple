@@ -1,11 +1,13 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useAuth } from "@/context/AuthContext";
 import { isFirebaseConfigured } from "@/lib/firebase";
 import { formatTimeAgo } from "@/lib/format";
 import { AppNotification } from "@/types";
 import AppLogo from "@/components/AppLogo";
+import ColoredAmountText from "@/components/ColoredAmountText";
 import ConfirmModal from "@/components/ConfirmModal";
 import LoadingState from "@/components/LoadingState";
 import NotificationDetailModal from "@/components/NotificationDetailModal";
@@ -23,7 +25,9 @@ interface AppShellProps {
   onEnablePush: () => Promise<{ ok: boolean; message: string }>;
   onDisablePush: () => Promise<{ ok: boolean; message: string }>;
   onMarkRead: (id: string) => Promise<void>;
+  onMarkAllRead: () => Promise<void>;
   onDeleteNotification: (id: string) => Promise<void>;
+  onDeleteAllNotifications: () => Promise<void>;
   children: React.ReactNode;
 }
 
@@ -52,7 +56,9 @@ export default function AppShell({
   onEnablePush,
   onDisablePush,
   onMarkRead,
+  onMarkAllRead,
   onDeleteNotification,
+  onDeleteAllNotifications,
   children,
 }: AppShellProps) {
   const { user, isDemoMode, signOut } = useAuth();
@@ -62,6 +68,9 @@ export default function AppShell({
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [togglingPush, setTogglingPush] = useState(false);
   const [confirmDeleteNotif, setConfirmDeleteNotif] = useState<AppNotification | null>(null);
+  const [confirmDeleteAll, setConfirmDeleteAll] = useState(false);
+  const [processingBulk, setProcessingBulk] = useState(false);
+  const [visibleNotifCount, setVisibleNotifCount] = useState(15);
   const [detailNotif, setDetailNotif] = useState<AppNotification | null>(null);
   const [openSwipedNotifId, setOpenSwipedNotifId] = useState<string | null>(null);
 
@@ -168,7 +177,11 @@ export default function AppShell({
       {/* Main Content Area */}
       <div className="flex-1 md:pl-64 lg:pl-72 flex flex-col min-h-screen pb-20 md:pb-0">
         {/* Top Bar (Desktop + Mobile): Chuông Thông Báo cạnh Avatar User */}
-        <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200 px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between">
+        <header
+          className={`sticky top-0 ${
+            showNotifBox || showProfileMenu ? "z-50" : "z-20"
+          } bg-white/95 backdrop-blur-md border-b border-slate-200 px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between`}
+        >
           <div className="flex items-center gap-2.5 md:hidden">
             <AppLogo size="sm" />
             <span className="font-bold text-slate-900 text-base">iSimple</span>
@@ -187,7 +200,10 @@ export default function AppShell({
           <div ref={headerActionsRef} className="flex items-center gap-2.5 relative">
             <button
               onClick={() => {
-                setShowNotifBox((prev) => !prev);
+                setShowNotifBox((prev) => {
+                  if (prev) setVisibleNotifCount(15);
+                  return !prev;
+                });
                 setShowProfileMenu(false);
               }}
               className={`relative w-10 h-10 rounded-full flex items-center justify-center transition-colors ${showNotifBox
@@ -283,7 +299,57 @@ export default function AppShell({
                   </button>
                 </div>
 
-                <div className="max-h-96 overflow-y-auto p-3 space-y-2.5">
+                {notifications.length > 0 && (
+                  <div className="px-4 py-2 border-b border-slate-200/80 bg-slate-50/90 flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-medium text-slate-500">
+                      {notifications.length} thông báo
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={unreadCount === 0 || processingBulk}
+                        onClick={async () => {
+                          setProcessingBulk(true);
+                          try {
+                            await onMarkAllRead();
+                          } finally {
+                            setProcessingBulk(false);
+                          }
+                        }}
+                        className="p-1.5 rounded-lg text-brand-600 hover:text-brand-700 text-xs font-semibold flex items-center justify-center disabled:opacity-40 transition-colors"
+                        title="Đánh dấu đã đọc tất cả"
+                        aria-label="Đánh dấu đã đọc tất cả"
+                      >
+                        <i className="fi fi-rr-check-double text-xs" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={processingBulk}
+                        onClick={() => setConfirmDeleteAll(true)}
+                        className="p-1.5 rounded-lg text-rose-600 hover:text-rose-700 text-xs font-semibold flex items-center justify-center disabled:opacity-40 transition-colors"
+                        title="Xóa tất cả thông báo"
+                        aria-label="Xóa tất cả thông báo"
+                      >
+                        <i className="fi fi-rr-trash text-xs" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div
+                  onScroll={(e) => {
+                    const el = e.currentTarget;
+                    if (
+                      visibleNotifCount < notifications.length &&
+                      el.scrollTop + el.clientHeight >= el.scrollHeight - 48
+                    ) {
+                      setVisibleNotifCount((prev) =>
+                        Math.min(notifications.length, prev + 15)
+                      );
+                    }
+                  }}
+                  className="max-h-96 overflow-y-auto p-2.5"
+                >
                   {loadingNotifs ? (
                     <div className="bg-white rounded-2xl border border-slate-200/70">
                       <LoadingState compact label="Đang tải thông báo..." />
@@ -294,72 +360,73 @@ export default function AppShell({
                       <p>Chưa có thông báo nào.</p>
                     </div>
                   ) : (
-                    notifications.slice(0, 15).map((n) => {
-                      const isRead = user ? n.readBy.includes(user.uid) : true;
-                      const iconColors =
-                        n.priority === "urgent"
-                          ? "bg-rose-100 text-rose-600"
-                          : n.priority === "important"
-                            ? "bg-amber-100 text-amber-700"
-                            : "bg-brand-100 text-brand-600";
-                      return (
-                        <SwipeableRow
-                          key={n.id}
-                          isOpen={openSwipedNotifId === n.id}
-                          onOpenChange={(open) => setOpenSwipedNotifId(open ? n.id : null)}
-                          onSelect={() => {
-                            if (!isRead) onMarkRead(n.id);
-                            setDetailNotif(n);
-                          }}
-                          onImmediateDelete={async () => {
-                            const willBeEmpty =
-                              notifications.filter((item) => item.id !== n.id).length === 0;
-                            await onDeleteNotification(n.id);
-                            setOpenSwipedNotifId((prev) => (prev === n.id ? null : prev));
-                            if (willBeEmpty) {
-                              setShowNotifBox(false);
-                            }
-                          }}
-                          deleteAriaLabel="Xóa thông báo ngay"
-                          containerClassName="rounded-2xl"
-                          contentClassName={`p-3.5 rounded-2xl border cursor-pointer transition-all flex items-start gap-3 ${isRead
-                            ? "bg-white border-slate-200/80 hover:bg-slate-50"
-                            : "bg-white border-brand-300 border-l-4 border-l-brand-600 shadow-sm hover:shadow-md"
-                            }`}
-                        >
-                          <div
-                            className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${iconColors}`}
-                          >
-                            <i className="fi fi-sr-bell-ring text-sm" />
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center justify-between gap-2 mb-0.5">
-                              <span className="text-[11px] font-semibold text-brand-600 truncate flex items-center gap-1.5">
-                                {!isRead && <span className="w-2 h-2 rounded-full bg-brand-600 shrink-0" />}
-                                {n.senderName}
-                              </span>
-                              <span className="text-[11px] text-slate-400 shrink-0">
-                                {formatTimeAgo(n.createdAt)}
-                              </span>
-                            </div>
-                            <p className="text-sm font-bold text-slate-900 line-clamp-1">{n.title}</p>
-                            <p className="text-xs text-slate-600 mt-0.5 line-clamp-2 leading-relaxed">{n.body}</p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setConfirmDeleteNotif(n);
-                            }}
-                            className="p-1.5 rounded-xl text-slate-400 hover:text-lunar-600 hover:bg-lunar-50 shrink-0 self-start transition-colors"
-                            title="Xóa thông báo"
-                            aria-label="Xóa thông báo"
-                          >
-                            <i className="fi fi-rr-trash text-xs" />
-                          </button>
-                        </SwipeableRow>
-                      );
-                    })
+                    <>
+                      <div className="bg-white rounded-2xl border border-slate-200/80 divide-y divide-slate-200/80 overflow-hidden">
+                        {notifications.slice(0, visibleNotifCount).map((n) => {
+                          const isRead = user ? n.readBy.includes(user.uid) : true;
+                          const iconColors =
+                            n.priority === "urgent"
+                              ? "bg-rose-100 text-rose-600"
+                              : n.priority === "important"
+                                ? "bg-amber-100 text-amber-700"
+                                : "bg-brand-100 text-brand-600";
+                          return (
+                            <SwipeableRow
+                              key={n.id}
+                              isOpen={openSwipedNotifId === n.id}
+                              onOpenChange={(open) => setOpenSwipedNotifId(open ? n.id : null)}
+                              onSelect={() => {
+                                if (!isRead) onMarkRead(n.id);
+                                setDetailNotif(n);
+                              }}
+                              onImmediateDelete={async () => {
+                                const willBeEmpty =
+                                  notifications.filter((item) => item.id !== n.id).length === 0;
+                                await onDeleteNotification(n.id);
+                                setOpenSwipedNotifId((prev) => (prev === n.id ? null : prev));
+                                if (willBeEmpty) {
+                                  setShowNotifBox(false);
+                                }
+                              }}
+                              deleteAriaLabel="Xóa thông báo ngay"
+                              contentClassName={`px-3 py-2 cursor-pointer transition-colors flex items-center gap-2.5 ${isRead
+                                ? "bg-white hover:bg-slate-50"
+                                : "bg-brand-50/40 hover:bg-brand-50/70"
+                                }`}
+                            >
+                              <div
+                                className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${iconColors}`}
+                              >
+                                <i className="fi fi-sr-bell-ring text-xs" />
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center justify-between gap-2">
+                                  <p className="text-xs font-bold text-slate-900 truncate flex items-center gap-1.5">
+                                    {!isRead && <span className="w-1.5 h-1.5 rounded-full bg-brand-600 shrink-0" />}
+                                    <span className="truncate">
+                                      <ColoredAmountText text={n.title} />
+                                    </span>
+                                  </p>
+                                  <span className="text-[10px] text-slate-400 shrink-0">
+                                    {formatTimeAgo(n.createdAt)}
+                                  </span>
+                                </div>
+                                {n.body && (
+                                  <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                                    {n.body}
+                                  </p>
+                                )}
+                              </div>
+                            </SwipeableRow>
+                          );
+                        })}
+                      </div>
+                      {visibleNotifCount < notifications.length && (
+                        <p className="text-center text-[11px] text-slate-400 py-2">
+                          Cuộn xuống để xem thêm ({visibleNotifCount}/{notifications.length})
+                        </p>
+                      )}
+                    </>
                   )}
                 </div>
               </div>
@@ -450,6 +517,21 @@ export default function AppShell({
         </div>
       </nav>
 
+      {/* Backdrop làm mờ nền app khi mở hộp thông báo */}
+      {showNotifBox &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            onClick={() => {
+              setShowNotifBox(false);
+              setOpenSwipedNotifId(null);
+            }}
+            className="fixed inset-0 z-40 bg-slate-900/35 backdrop-blur-sm"
+            aria-hidden="true"
+          />,
+          document.body
+        )}
+
       <NotificationDetailModal
         notification={detailNotif}
         onClose={() => setDetailNotif(null)}
@@ -473,6 +555,23 @@ export default function AppShell({
             if (willBeEmpty) {
               setShowNotifBox(false);
             }
+          }
+        }}
+      />
+
+      <ConfirmModal
+        open={confirmDeleteAll}
+        title="Xóa toàn bộ thông báo"
+        message={`Bạn có chắc muốn xóa toàn bộ ${notifications.length} thông báo hiện có?`}
+        onCancel={() => setConfirmDeleteAll(false)}
+        onConfirm={async () => {
+          setConfirmDeleteAll(false);
+          setProcessingBulk(true);
+          try {
+            await onDeleteAllNotifications();
+            setShowNotifBox(false);
+          } finally {
+            setProcessingBulk(false);
           }
         }}
       />

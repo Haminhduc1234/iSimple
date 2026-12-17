@@ -15,6 +15,7 @@ import {
   setDoc,
   updateDoc,
   where,
+  writeBatch,
 } from "firebase/firestore";
 import { deleteToken, getToken, onMessage } from "firebase/messaging";
 import { db, getFirebaseMessaging, isFirebaseConfigured } from "@/lib/firebase";
@@ -1066,6 +1067,60 @@ export function useAppData() {
     [user, isDemoMode, notifications]
   );
 
+  const markAllNotificationsRead = useCallback(async () => {
+    if (!user) return;
+    const unread = notifications.filter((n) => !n.readBy.includes(user.uid));
+    if (unread.length === 0) return;
+
+    if (isDemoMode || !isFirebaseConfigured || !db) {
+      setNotifications((prev) => {
+        const next = prev.map((n) =>
+          n.readBy.includes(user.uid) ? n : { ...n, readBy: [...n.readBy, user.uid] }
+        );
+        localStorage.setItem(LS_NOTIFS, JSON.stringify(next));
+        return next;
+      });
+      return;
+    }
+
+    for (let i = 0; i < unread.length; i += 450) {
+      const chunk = unread.slice(i, i + 450);
+      const batch = writeBatch(db);
+      chunk.forEach((n) => {
+        batch.update(doc(db!, "notifications", n.id), {
+          readBy: arrayUnion(user.uid),
+        });
+      });
+      await batch.commit();
+    }
+  }, [user, isDemoMode, notifications]);
+
+  const deleteAllNotifications = useCallback(async () => {
+    if (!user || notifications.length === 0) return;
+
+    if (isDemoMode || !isFirebaseConfigured || !db) {
+      setNotifications([]);
+      localStorage.setItem(LS_NOTIFS, JSON.stringify([]));
+      return;
+    }
+
+    for (let i = 0; i < notifications.length; i += 450) {
+      const chunk = notifications.slice(i, i + 450);
+      const batch = writeBatch(db);
+      chunk.forEach((n) => {
+        const isShared =
+          n.targetUserId === "all" || n.targetUserId.startsWith("family:");
+        const ref = doc(db!, "notifications", n.id);
+        if (isShared) {
+          batch.update(ref, { deletedBy: arrayUnion(user.uid) });
+        } else {
+          batch.delete(ref);
+        }
+      });
+      await batch.commit();
+    }
+  }, [user, isDemoMode, notifications]);
+
   const showToast = useCallback(
     (title: string, body: string, variant: "info" | "success" | "error" = "info") => {
       triggerToast({ title, body, variant }, 4500);
@@ -1745,7 +1800,9 @@ export function useAppData() {
     deleteCalendarEvent,
     sendNotification,
     markNotificationRead,
+    markAllNotificationsRead,
     deleteNotification,
+    deleteAllNotifications,
     enableWebPush,
     disableWebPush,
     createManagedUser,

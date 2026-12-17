@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { AppNotification, NotificationPriority } from "@/types";
+import ColoredAmountText from "@/components/ColoredAmountText";
 import Modal from "@/components/Modal";
 
 interface NotificationDetailModalProps {
@@ -79,30 +80,14 @@ export default function NotificationDetailModal({
       bodyClassName="space-y-4"
     >
       {activeNotif && (
-        <>
-          <div className="space-y-2.5">
-            <h4 className="text-base sm:text-lg font-bold text-slate-900 leading-snug">
-              {activeNotif.title}
-            </h4>
-            <p className="text-sm text-slate-700 whitespace-pre-wrap leading-relaxed bg-slate-50 rounded-2xl p-3.5 border border-slate-200/70">
-              {activeNotif.body}
-            </p>
-          </div>
-
-          <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-            <span>
-              Người gửi: <strong className="text-slate-800">{activeNotif.senderName}</strong>
-            </span>
-            <span>
-              Gửi tới:{" "}
-              <strong className="text-slate-800">
-                {activeNotif.targetUserId === "all"
-                  ? "Tất cả"
-                  : activeNotif.targetUserName || "Cá nhân"}
-              </strong>
-            </span>
-          </div>
-        </>
+        <div className="space-y-2.5">
+          <h4 className="text-base sm:text-lg font-bold text-slate-900 leading-snug">
+            <ColoredAmountText text={activeNotif.title} />
+          </h4>
+          <p className="text-sm text-slate-700 whitespace-pre-wrap leading-relaxed bg-slate-50 rounded-2xl p-3.5 border border-slate-200/70">
+            {activeNotif.body}
+          </p>
+        </div>
       )}
     </Modal>
   );

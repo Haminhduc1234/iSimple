@@ -659,8 +659,9 @@ export default function ExpenseTrackerView({
               value={amount}
               onChange={handleAmountChange}
               placeholder="VD: 50.000"
-              className={`app-input !pr-14 text-lg font-bold ${isExpenseOverBudget ? "!border-rose-400 !ring-rose-200" : ""
-                }`}
+              className={`app-input !pr-14 text-lg font-bold ${
+                type === "expense" ? "!text-rose-600" : "!text-emerald-600"
+              } ${isExpenseOverBudget ? "!border-rose-400 !ring-rose-200" : ""}`}
             />
             <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
               VNĐ
