@@ -19,11 +19,9 @@ import { UserProfile, UserRole } from "@/types";
 interface AuthContextType {
   user: UserProfile | null;
   loading: boolean;
-  isDemoMode: boolean;
   signInWithGoogle: () => Promise<void>;
   signInWithEmail: (email: string, password: string) => Promise<void>;
   registerWithEmail: (email: string, password: string, name: string) => Promise<void>;
-  enterDemoMode: (name?: string) => void;
   getIdToken: () => Promise<string | null>;
   signOut: () => Promise<void>;
 }
@@ -31,16 +29,13 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType>({
   user: null,
   loading: true,
-  isDemoMode: false,
   signInWithGoogle: async () => {},
   signInWithEmail: async () => {},
   registerWithEmail: async () => {},
-  enterDemoMode: () => {},
   getIdToken: async () => null,
   signOut: async () => {},
 });
 
-const DEMO_USER_KEY = "isimple_demo_user";
 const USER_CACHE_KEY = "isimple_user_cache";
 
 function isSuperAdminEmail(email?: string | null): boolean {
@@ -91,39 +86,11 @@ function isSameUserProfile(a: UserProfile | null, b: UserProfile | null): boolea
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
-  const [isDemoMode, setIsDemoMode] = useState(!isFirebaseConfigured);
   const unsubUserDocRef = useRef<(() => void) | undefined>(undefined);
   const isSigningOutRef = useRef(false);
 
   useEffect(() => {
     if (!isFirebaseConfigured || !auth) {
-      setIsDemoMode(true);
-      const saved = typeof window !== "undefined" ? localStorage.getItem(DEMO_USER_KEY) : null;
-      if (saved) {
-        try {
-          setUser(JSON.parse(saved));
-        } catch {
-          setUser({
-            uid: "demo-user-01",
-            email: "demo@isimple.app",
-            displayName: "Super Admin Demo",
-            role: "super_admin",
-            updatedAt: Date.now(),
-          });
-        }
-      } else {
-        const defaultDemo: UserProfile = {
-          uid: "demo-user-01",
-          email: "demo@isimple.app",
-          displayName: "Super Admin Demo",
-          role: "super_admin",
-          updatedAt: Date.now(),
-        };
-        setUser(defaultDemo);
-        if (typeof window !== "undefined") {
-          localStorage.setItem(DEMO_USER_KEY, JSON.stringify(defaultDemo));
-        }
-      }
       setLoading(false);
       return;
     }
@@ -164,7 +131,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           resolvedRole = cached.role;
         }
 
-        setIsDemoMode(false);
         if (hasCache || !db) {
           const initialProfile = mapFirebaseUser(
             fbUser,
@@ -284,21 +250,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(mapFirebaseUser(cred.user));
   };
 
-  const enterDemoMode = (name = "Super Admin Demo") => {
-    const demoUser: UserProfile = {
-      uid: "demo-user-01",
-      email: "demo@isimple.app",
-      displayName: name,
-      role: "super_admin",
-      updatedAt: Date.now(),
-    };
-    setIsDemoMode(true);
-    setUser(demoUser);
-    if (typeof window !== "undefined") {
-      localStorage.setItem(DEMO_USER_KEY, JSON.stringify(demoUser));
-    }
-  };
-
   const getIdToken = async (): Promise<string | null> => {
     if (!auth?.currentUser) return null;
     return auth.currentUser.getIdToken();
@@ -307,13 +258,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signOut = async () => {
     if (typeof window !== "undefined") {
       localStorage.removeItem(USER_CACHE_KEY);
-    }
-    if (isDemoMode) {
-      if (typeof window !== "undefined") {
-        localStorage.removeItem(DEMO_USER_KEY);
-      }
-      setUser(null);
-      return;
     }
 
     // Ngắt listener hồ sơ user ngay lập tức để tránh trigger reload UI khi đang đăng xuất
@@ -374,11 +318,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       value={{
         user,
         loading,
-        isDemoMode,
         signInWithGoogle,
         signInWithEmail,
         registerWithEmail,
-        enterDemoMode,
         getIdToken,
         signOut,
       }}

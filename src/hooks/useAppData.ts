@@ -21,7 +21,7 @@ import {
 } from "firebase/firestore";
 import { deleteToken, getToken, onMessage } from "firebase/messaging";
 import { db, getFirebaseMessaging, isFirebaseConfigured } from "@/lib/firebase";
-import { formatVND, toISODateString } from "@/lib/format";
+import { formatVND } from "@/lib/format";
 import { useAuth } from "@/context/AuthContext";
 import {
   AppNotification,
@@ -38,86 +38,11 @@ import {
   WorkLog,
 } from "@/types";
 
-const LS_TX = "isimple_demo_transactions";
-const LS_EVENTS = "isimple_demo_events";
-const LS_NOTIFS = "isimple_demo_notifications";
-const LS_WORKLOGS = "isimple_demo_worklogs";
-const LS_SAVINGS = "isimple_demo_savings";
-const LS_FUNDS = "isimple_demo_funds";
-
-function getInitialDemoTransactions(uid: string): Transaction[] {
-  const today = toISODateString(new Date());
-  return [
-    {
-      id: "tx-1",
-      userId: uid,
-      type: "income",
-      amount: 15000000,
-      category: "Lương",
-      note: "Lương tháng này",
-      date: today,
-      createdAt: Date.now() - 86400000 * 2,
-    },
-    {
-      id: "tx-2",
-      userId: uid,
-      type: "expense",
-      amount: 65000,
-      category: "Ăn uống",
-      note: "Cơm trưa & cà phê",
-      date: today,
-      createdAt: Date.now() - 3600000 * 5,
-    },
-    {
-      id: "tx-3",
-      userId: uid,
-      type: "expense",
-      amount: 320000,
-      category: "Mua sắm",
-      note: "Đồ dùng gia đình",
-      date: today,
-      createdAt: Date.now() - 3600000 * 2,
-    },
-  ];
-}
-
-function getInitialDemoNotifications(uid: string): AppNotification[] {
-  return [
-    {
-      id: "notif-1",
-      title: "Chào mừng đến với iSimple!",
-      body: "Bạn có thể xem lịch âm dương, ghi chép thu chi hàng ngày và bắn thông báo tới các thành viên.",
-      senderId: "system",
-      senderName: "Hệ thống iSimple",
-      targetUserId: "all",
-      targetUserName: "Tất cả người dùng",
-      priority: "important",
-      readBy: [],
-      createdAt: Date.now() - 1800000,
-      pushSent: false,
-    },
-    {
-      id: "notif-2",
-      title: "Nhắc nhở ghi chép thu chi",
-      body: "Đừng quên cập nhật các khoản chi tiêu hôm nay để theo dõi ngân sách hiệu quả nhé.",
-      senderId: uid,
-      senderName: "Trợ lý tài chính",
-      targetUserId: uid,
-      priority: "normal",
-      readBy: [],
-      createdAt: Date.now() - 600000,
-      pushSent: false,
-    },
-  ];
-}
-
 export function useAppData() {
-  const { user, isDemoMode, getIdToken } = useAuth();
+  const { user, getIdToken } = useAuth();
   const userUid = user?.uid;
   const userFamilyId = user?.familyId;
   const userRole = user?.role;
-  const userRef = useRef(user);
-  userRef.current = user;
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
@@ -202,7 +127,7 @@ export function useAppData() {
     }
   }, []);
 
-  // Lắng nghe dữ liệu Firestore hoặc Demo localStorage
+  // Lắng nghe dữ liệu Firestore
   useEffect(() => {
     if (!userUid) {
       setTransactions([]);
@@ -217,56 +142,7 @@ export function useAppData() {
       return;
     }
 
-    if (isDemoMode || !isFirebaseConfigured || !db) {
-      const savedTx = localStorage.getItem(LS_TX);
-      const savedEvents = localStorage.getItem(LS_EVENTS);
-      const savedNotifs = localStorage.getItem(LS_NOTIFS);
-
-      if (savedTx) {
-        setTransactions(JSON.parse(savedTx));
-      } else {
-        const initTx = getInitialDemoTransactions(userUid);
-        localStorage.setItem(LS_TX, JSON.stringify(initTx));
-        setTransactions(initTx);
-      }
-
-      if (savedEvents) {
-        setEvents(JSON.parse(savedEvents));
-      } else {
-        const initEv: CalendarEvent[] = [
-          {
-            id: "ev-1",
-            userId: userUid,
-            title: "Thanh toán hóa đơn điện nước",
-            date: toISODateString(new Date()),
-            note: "Nhắc nhở định kỳ hàng tháng",
-            createdAt: Date.now(),
-          },
-        ];
-        localStorage.setItem(LS_EVENTS, JSON.stringify(initEv));
-        setEvents(initEv);
-      }
-
-      if (savedNotifs) {
-        setNotifications(JSON.parse(savedNotifs));
-      } else {
-        const initNotifs = getInitialDemoNotifications(userUid);
-        localStorage.setItem(LS_NOTIFS, JSON.stringify(initNotifs));
-        setNotifications(initNotifs);
-      }
-
-      const savedWorkLogs = localStorage.getItem(LS_WORKLOGS);
-      if (savedWorkLogs) {
-        setWorkLogs(JSON.parse(savedWorkLogs));
-      }
-      const savedSavings = localStorage.getItem(LS_SAVINGS);
-      if (savedSavings) {
-        setSavingsAccounts(JSON.parse(savedSavings));
-      }
-      const savedFunds = localStorage.getItem(LS_FUNDS);
-      if (savedFunds) {
-        setMoneyFunds(JSON.parse(savedFunds));
-      }
+    if (!isFirebaseConfigured || !db) {
       setLoadingStates({
         transactions: false,
         events: false,
@@ -277,25 +153,6 @@ export function useAppData() {
         savings: false,
         funds: false,
       });
-
-      const currentDemoUser = userRef.current;
-      setUsersList([
-        ...(currentDemoUser ? [currentDemoUser] : []),
-        {
-          uid: "demo-user-02",
-          email: "minh.nguyen@isimple.app",
-          displayName: "Nguyễn Minh",
-          role: "member",
-          updatedAt: Date.now(),
-        },
-        {
-          uid: "demo-user-03",
-          email: "lan.tran@isimple.app",
-          displayName: "Trần Lan",
-          role: "member",
-          updatedAt: Date.now(),
-        },
-      ]);
       return;
     }
 
@@ -581,11 +438,11 @@ export function useAppData() {
       unsubFunds();
       if (unsubFamilyWorkLogs) unsubFamilyWorkLogs();
     };
-  }, [userUid, userFamilyId, userRole, isDemoMode]);
+  }, [userUid, userFamilyId, userRole]);
 
   // Lắng nghe Foreground FCM Messages
   useEffect(() => {
-    if (isDemoMode || !isFirebaseConfigured) return;
+    if (!isFirebaseConfigured) return;
     let unsubMsg: (() => void) | undefined;
 
     getFirebaseMessaging().then((messaging) => {
@@ -640,7 +497,7 @@ export function useAppData() {
     return () => {
       if (unsubMsg) unsubMsg();
     };
-  }, [isDemoMode, triggerToast]);
+  }, [triggerToast]);
 
   const sendNotification = useCallback(
     async (payload: {
@@ -655,39 +512,39 @@ export function useAppData() {
       refId?: string;
       eventDate?: string;
     }) => {
-      if (!user) return { ok: false, message: "Chưa đăng nhập" };
+      if (!user || !isFirebaseConfigured || !db) {
+        return { ok: false, message: "Chưa đăng nhập hoặc chưa kết nối Firebase" };
+      }
 
       let pushResult = "Đã lưu thông báo In-App";
       let pushSent = false;
 
-      if (!isDemoMode && isFirebaseConfigured) {
-        try {
-          const token = await getIdToken();
-          const res = await fetch("/api/notifications/send", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            },
-            body: JSON.stringify({
-              title: payload.title,
-              body: payload.body,
-              targetUserId: payload.targetUserId,
-              familyId: payload.familyId || "",
-              excludeToken: payload.excludeSelfDevice ? currentFcmToken || undefined : undefined,
-              notifType: payload.notifType || "notification",
-              refId: payload.refId || "",
-              eventDate: payload.eventDate || "",
-              senderName: user.displayName,
-              priority: payload.priority,
-            }),
-          });
-          const json = await res.json();
-          if (json.message) pushResult = json.message;
-          pushSent = Boolean(json.pushSent);
-        } catch {
-          pushResult = "Đã lưu In-App (lỗi kết nối API Push)";
-        }
+      try {
+        const token = await getIdToken();
+        const res = await fetch("/api/notifications/send", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({
+            title: payload.title,
+            body: payload.body,
+            targetUserId: payload.targetUserId,
+            familyId: payload.familyId || "",
+            excludeToken: payload.excludeSelfDevice ? currentFcmToken || undefined : undefined,
+            notifType: payload.notifType || "notification",
+            refId: payload.refId || "",
+            eventDate: payload.eventDate || "",
+            senderName: user.displayName,
+            priority: payload.priority,
+          }),
+        });
+        const json = await res.json();
+        if (json.message) pushResult = json.message;
+        pushSent = Boolean(json.pushSent);
+      } catch {
+        pushResult = "Đã lưu In-App (lỗi kết nối API Push)";
       }
 
       const notifDoc: Omit<AppNotification, "id"> = {
@@ -705,33 +562,15 @@ export function useAppData() {
         pushResult,
       };
 
-      if (isDemoMode || !isFirebaseConfigured || !db) {
-        const created: AppNotification = { id: `notif-${Date.now()}`, ...notifDoc };
-        setNotifications((prev) => {
-          const next = [created, ...prev];
-          localStorage.setItem(LS_NOTIFS, JSON.stringify(next));
-          return next;
-        });
-
-        if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
-          new Notification(payload.title, { body: payload.body, icon: "/icon-192.png" });
-        }
-
-        if (!payload.excludeSelfDevice) {
-          triggerToast({ title: payload.title, body: payload.body }, 4500);
-        }
-        return { ok: true, message: pushResult };
-      }
-
       await addDoc(collection(db, "notifications"), notifDoc);
       return { ok: true, message: pushResult };
     },
-    [user, isDemoMode, currentFcmToken, getIdToken, triggerToast]
+    [user, currentFcmToken, getIdToken]
   );
 
   const addTransaction = useCallback(
     async (data: Omit<Transaction, "id" | "userId" | "createdAt">) => {
-      if (!user) return;
+      if (!user || !isFirebaseConfigured || !db) return;
       const newTx: Omit<Transaction, "id"> = {
         ...data,
         userId: user.uid,
@@ -740,19 +579,8 @@ export function useAppData() {
         createdAt: Date.now(),
       };
 
-      let txId = "";
-      if (isDemoMode || !isFirebaseConfigured || !db) {
-        const created: Transaction = { id: `tx-${Date.now()}`, ...newTx };
-        txId = created.id;
-        setTransactions((prev) => {
-          const next = [created, ...prev];
-          localStorage.setItem(LS_TX, JSON.stringify(next));
-          return next;
-        });
-      } else {
-        const docRef = await addDoc(collection(db, "transactions"), newTx);
-        txId = docRef.id;
-      }
+      const docRef = await addDoc(collection(db, "transactions"), newTx);
+      const txId = docRef.id;
 
       // Chỉ bắn thông báo cho các thành viên cùng Gia đình (nếu chưa có gia đình thì không bắn cho người ngoài)
       if (user.familyId) {
@@ -771,7 +599,7 @@ export function useAppData() {
         }).catch((err) => console.error("Lỗi gửi thông báo nền:", err));
       }
     },
-    [user, isDemoMode, sendNotification]
+    [user, sendNotification]
   );
 
   const adjustFundByDelta = useCallback(
@@ -804,20 +632,13 @@ export function useAppData() {
         updatedAt: now,
       };
 
-      if (isDemoMode || !isFirebaseConfigured || !db) {
-        setMoneyFunds((prev) => {
-          const next = prev.map((f) => (f.id === fundId ? { ...f, ...patch } : f));
-          localStorage.setItem(LS_FUNDS, JSON.stringify(next));
-          return next;
-        });
-        return;
-      }
+      if (!isFirebaseConfigured || !db) return;
 
       await updateDoc(doc(db, "money_funds", fundId), patch).catch((err) =>
         console.error("Lỗi đồng bộ số dư quỹ:", err)
       );
     },
-    [user, isDemoMode, moneyFunds]
+    [user, moneyFunds]
   );
 
   const updateTransaction = useCallback(
@@ -843,28 +664,14 @@ export function useAppData() {
         updatedAt: Date.now(),
       };
 
-      if (isDemoMode || !isFirebaseConfigured || !db) {
-        setTransactions((prev) => {
-          const next = prev.map((item) => {
-            if (item.id !== id) return item;
-            const updated: Transaction = { ...item, ...patchBase } as Transaction;
-            if (data.fundId === "" || nextType === "income") {
-              delete updated.fundId;
-              delete updated.fundName;
-            }
-            return updated;
-          });
-          localStorage.setItem(LS_TX, JSON.stringify(next));
-          return next;
-        });
-      } else {
-        const firestorePatch = { ...patchBase };
-        if (data.fundId === "" || nextType === "income") {
-          firestorePatch.fundId = deleteField();
-          firestorePatch.fundName = deleteField();
-        }
-        await updateDoc(doc(db, "transactions", id), firestorePatch);
+      if (!isFirebaseConfigured || !db) return;
+
+      const firestorePatch = { ...patchBase };
+      if (data.fundId === "" || nextType === "income") {
+        firestorePatch.fundId = deleteField();
+        firestorePatch.fundName = deleteField();
       }
+      await updateDoc(doc(db, "transactions", id), firestorePatch);
 
       // Đồng bộ lại số dư Quỹ nếu giao dịch có liên kết quỹ
       if (oldTx) {
@@ -902,22 +709,15 @@ export function useAppData() {
         }
       }
     },
-    [user, isDemoMode, transactions, adjustFundByDelta]
+    [user, transactions, adjustFundByDelta]
   );
 
   const deleteTransaction = useCallback(
     async (id: string) => {
+      if (!isFirebaseConfigured || !db) return;
       const targetTx = transactions.find((t) => t.id === id);
 
-      if (isDemoMode || !isFirebaseConfigured || !db) {
-        setTransactions((prev) => {
-          const next = prev.filter((item) => item.id !== id);
-          localStorage.setItem(LS_TX, JSON.stringify(next));
-          return next;
-        });
-      } else {
-        await deleteDoc(doc(db, "transactions", id));
-      }
+      await deleteDoc(doc(db, "transactions", id));
 
       if (targetTx && targetTx.type === "expense" && targetTx.fundId) {
         await adjustFundByDelta(
@@ -928,52 +728,46 @@ export function useAppData() {
         );
       }
     },
-    [isDemoMode, transactions, adjustFundByDelta]
+    [transactions, adjustFundByDelta]
   );
 
   const addCalendarEvent = useCallback(
-    async (data: Omit<CalendarEvent, "id" | "userId" | "createdAt">) => {
-      if (!user) return;
+    async (
+      data: Omit<CalendarEvent, "id" | "userId" | "createdAt"> & {
+        notificationPriority?: NotificationPriority;
+      }
+    ) => {
+      if (!user || !isFirebaseConfigured || !db) return;
+      const { notificationPriority = "important", ...eventData } = data;
       const newEv: Omit<CalendarEvent, "id"> = {
-        ...data,
+        ...eventData,
         userId: user.uid,
         createdByName: user.displayName,
         ...(user.familyId ? { familyId: user.familyId } : {}),
         createdAt: Date.now(),
       };
 
-      let eventId = "";
-      if (isDemoMode || !isFirebaseConfigured || !db) {
-        const created: CalendarEvent = { id: `ev-${Date.now()}`, ...newEv };
-        eventId = created.id;
-        setEvents((prev) => {
-          const next = [created, ...prev];
-          localStorage.setItem(LS_EVENTS, JSON.stringify(next));
-          return next;
-        });
-      } else {
-        const docRef = await addDoc(collection(db, "calendar_events"), newEv);
-        eventId = docRef.id;
-      }
+      const docRef = await addDoc(collection(db, "calendar_events"), newEv);
+      const eventId = docRef.id;
 
       // Chỉ bắn thông báo sự kiện cho các thành viên cùng Gia đình
       if (user.familyId) {
-        const displayDate = data.date.split("-").reverse().join("/");
+        const displayDate = eventData.date.split("-").reverse().join("/");
         void sendNotification({
-          title: `Sự kiện mới: ${data.title}`,
-          body: `${user.displayName} vừa thêm sự kiện ngày ${displayDate}${data.note ? ` - ${data.note}` : ""}`,
+          title: `Sự kiện mới: ${eventData.title}`,
+          body: `${user.displayName} vừa thêm sự kiện ngày ${displayDate}${eventData.note ? ` - ${eventData.note}` : ""}`,
           targetUserId: `family:${user.familyId}`,
           targetUserName: user.familyName || "Gia đình",
           familyId: user.familyId,
-          priority: "important",
+          priority: notificationPriority,
           excludeSelfDevice: true,
           notifType: "calendar_event",
           refId: eventId,
-          eventDate: data.date,
+          eventDate: eventData.date,
         }).catch((err) => console.error("Lỗi gửi thông báo nền:", err));
       }
     },
-    [user, isDemoMode, sendNotification]
+    [user, sendNotification]
   );
 
   const updateCalendarEvent = useCallback(
@@ -986,31 +780,13 @@ export function useAppData() {
         >
       >
     ) => {
-      if (!user) return;
+      if (!user || !isFirebaseConfigured || !db) return;
       const patch = {
         ...data,
         updatedBy: user.uid,
         updatedByName: user.displayName,
         updatedAt: Date.now(),
       };
-      if (isDemoMode || !isFirebaseConfigured || !db) {
-        setEvents((prev) => {
-          const next = prev.map((item) => {
-            if (item.id !== id) return item;
-            const updated: CalendarEvent = { ...item, ...patch };
-            if (data.isSolarRecurring === false) delete updated.isSolarRecurring;
-            if (data.isLunarRecurring === false) {
-              delete updated.isLunarRecurring;
-              delete updated.lunarDay;
-              delete updated.lunarMonth;
-            }
-            return updated;
-          });
-          localStorage.setItem(LS_EVENTS, JSON.stringify(next));
-          return next;
-        });
-        return;
-      }
       const firestorePatch: Record<string, unknown> = { ...patch };
       if (data.isSolarRecurring === false) firestorePatch.isSolarRecurring = deleteField();
       if (data.isLunarRecurring === false) {
@@ -1020,45 +796,26 @@ export function useAppData() {
       }
       await updateDoc(doc(db, "calendar_events", id), firestorePatch);
     },
-    [user, isDemoMode]
+    [user]
   );
 
   const deleteCalendarEvent = useCallback(
     async (id: string) => {
-      if (isDemoMode || !isFirebaseConfigured || !db) {
-        setEvents((prev) => {
-          const next = prev.filter((item) => item.id !== id);
-          localStorage.setItem(LS_EVENTS, JSON.stringify(next));
-          return next;
-        });
-        return;
-      }
+      if (!isFirebaseConfigured || !db) return;
       await deleteDoc(doc(db, "calendar_events", id));
     },
-    [isDemoMode]
+    []
   );
 
   const markNotificationRead = useCallback(
     async (id: string) => {
-      if (!user) return;
-      if (isDemoMode || !isFirebaseConfigured || !db) {
-        setNotifications((prev) => {
-          const next = prev.map((n) =>
-            n.id === id && !n.readBy.includes(user.uid)
-              ? { ...n, readBy: [...n.readBy, user.uid] }
-              : n
-          );
-          localStorage.setItem(LS_NOTIFS, JSON.stringify(next));
-          return next;
-        });
-        return;
-      }
+      if (!user || !isFirebaseConfigured || !db) return;
 
       await updateDoc(doc(db, "notifications", id), {
         readBy: arrayUnion(user.uid),
       });
     },
-    [user, isDemoMode]
+    [user]
   );
 
   const checkAllRecipientsDeleted = useCallback(
@@ -1117,21 +874,12 @@ export function useAppData() {
 
   const deleteNotification = useCallback(
     async (id: string) => {
-      if (!user) return;
+      if (!user || !isFirebaseConfigured || !db) return;
       const target = notifications.find((n) => n.id === id);
       const isShared = target
         ? target.targetUserId === "all" || target.targetUserId.startsWith("family:")
         : false;
       const isAdminOrSuper = user.role === "admin" || user.role === "super_admin";
-
-      if (isDemoMode || !isFirebaseConfigured || !db) {
-        setNotifications((prev) => {
-          const next = prev.filter((n) => n.id !== id);
-          localStorage.setItem(LS_NOTIFS, JSON.stringify(next));
-          return next;
-        });
-        return;
-      }
 
       let shouldDeleteDoc = isAdminOrSuper || !isShared;
       if (!shouldDeleteDoc && target) {
@@ -1158,24 +906,13 @@ export function useAppData() {
         );
       }
     },
-    [user, isDemoMode, notifications, checkAllRecipientsDeleted]
+    [user, notifications, checkAllRecipientsDeleted]
   );
 
   const markAllNotificationsRead = useCallback(async () => {
-    if (!user) return;
+    if (!user || !isFirebaseConfigured || !db) return;
     const unread = notifications.filter((n) => !n.readBy.includes(user.uid));
     if (unread.length === 0) return;
-
-    if (isDemoMode || !isFirebaseConfigured || !db) {
-      setNotifications((prev) => {
-        const next = prev.map((n) =>
-          n.readBy.includes(user.uid) ? n : { ...n, readBy: [...n.readBy, user.uid] }
-        );
-        localStorage.setItem(LS_NOTIFS, JSON.stringify(next));
-        return next;
-      });
-      return;
-    }
 
     for (let i = 0; i < unread.length; i += 450) {
       const chunk = unread.slice(i, i + 450);
@@ -1187,17 +924,11 @@ export function useAppData() {
       });
       await batch.commit();
     }
-  }, [user, isDemoMode, notifications]);
+  }, [user, notifications]);
 
   const deleteAllNotifications = useCallback(async () => {
-    if (!user || notifications.length === 0) return;
+    if (!user || !isFirebaseConfigured || !db || notifications.length === 0) return;
     const isAdminOrSuper = user.role === "admin" || user.role === "super_admin";
-
-    if (isDemoMode || !isFirebaseConfigured || !db) {
-      setNotifications([]);
-      localStorage.setItem(LS_NOTIFS, JSON.stringify([]));
-      return;
-    }
 
     const famCache = new Map<string, string[]>();
     const allUsersCache: { value: string[] | null } = { value: null };
@@ -1223,7 +954,7 @@ export function useAppData() {
       });
       await batch.commit();
     }
-  }, [user, isDemoMode, notifications, checkAllRecipientsDeleted]);
+  }, [user, notifications, checkAllRecipientsDeleted]);
 
   const showToast = useCallback(
     (title: string, body: string, variant: "info" | "success" | "error" = "info") => {
@@ -1256,11 +987,10 @@ export function useAppData() {
       localStorage.removeItem("isimple_push_disabled");
     }
 
-    if (isDemoMode || !isFirebaseConfigured || !db || !userUid) {
-      setPushStatus("enabled");
-      const msg = "Đã bật thông báo trên thiết bị này.";
-      if (!silent) showToast("Thông báo", msg);
-      return { ok: true, message: msg };
+    if (!isFirebaseConfigured || !db || !userUid) {
+      const msg = "Chưa kết nối Firebase hoặc chưa đăng nhập.";
+      if (!silent) showToast("Không thể bật thông báo", msg, "error");
+      return { ok: false, message: msg };
     }
 
     try {
@@ -1321,7 +1051,7 @@ export function useAppData() {
       if (!silent) showToast("Lỗi bật thông báo", msg);
       return { ok: false, message: msg };
     }
-  }, [userUid, isDemoMode, showToast]);
+  }, [userUid, showToast]);
 
   const disableWebPush = useCallback(async () => {
     if (typeof window !== "undefined") {
@@ -1330,7 +1060,7 @@ export function useAppData() {
     }
     setPushStatus("idle");
 
-    if (isDemoMode || !isFirebaseConfigured || !db || !user) {
+    if (!isFirebaseConfigured || !db || !user) {
       const msg = "Đã tắt nhận thông báo trên thiết bị này.";
       showToast("Thông báo", msg);
       return { ok: true, message: msg };
@@ -1368,7 +1098,7 @@ export function useAppData() {
       showToast("Thông báo", msg);
       return { ok: true, message: msg };
     }
-  }, [user, isDemoMode, currentFcmToken, showToast]);
+  }, [user, currentFcmToken, showToast]);
 
   const callAdminApi = useCallback(
     async (
@@ -1424,73 +1154,32 @@ export function useAppData() {
 
   const createFamily = useCallback(
     async (payload: { name: string; memberIds: string[] }) => {
-      if (isDemoMode || !isFirebaseConfigured) {
-        const fam: Family = {
-          id: `fam-${Date.now()}`,
-          name: payload.name.trim(),
-          memberIds: payload.memberIds,
-          createdBy: user?.uid || "demo",
-          createdByName: user?.displayName || "Super Admin",
-          createdAt: Date.now(),
-          updatedAt: Date.now(),
-        };
-        setFamilies((prev) => [fam, ...prev]);
-        setUsersList((prev) =>
-          prev.map((u) =>
-            payload.memberIds.includes(u.uid)
-              ? { ...u, familyId: fam.id, familyName: fam.name }
-              : u
-          )
-        );
-        return { ok: true, message: "Đã tạo gia đình (Chế độ Demo)." };
+      if (!isFirebaseConfigured) {
+        return { ok: false, message: "Chưa kết nối Firebase." };
       }
       return callAdminApi("/api/admin/families", "POST", payload);
     },
-    [isDemoMode, user, callAdminApi]
+    [callAdminApi]
   );
 
   const updateFamily = useCallback(
     async (payload: { id: string; name: string; memberIds: string[] }) => {
-      if (isDemoMode || !isFirebaseConfigured) {
-        setFamilies((prev) =>
-          prev.map((f) =>
-            f.id === payload.id
-              ? { ...f, name: payload.name.trim(), memberIds: payload.memberIds, updatedAt: Date.now() }
-              : f
-          )
-        );
-        setUsersList((prev) =>
-          prev.map((u) => {
-            if (payload.memberIds.includes(u.uid)) {
-              return { ...u, familyId: payload.id, familyName: payload.name.trim() };
-            }
-            if (u.familyId === payload.id) {
-              return { ...u, familyId: undefined, familyName: undefined };
-            }
-            return u;
-          })
-        );
-        return { ok: true, message: "Đã cập nhật gia đình (Chế độ Demo)." };
+      if (!isFirebaseConfigured) {
+        return { ok: false, message: "Chưa kết nối Firebase." };
       }
       return callAdminApi("/api/admin/families", "PATCH", payload);
     },
-    [isDemoMode, callAdminApi]
+    [callAdminApi]
   );
 
   const deleteFamily = useCallback(
     async (id: string) => {
-      if (isDemoMode || !isFirebaseConfigured) {
-        setFamilies((prev) => prev.filter((f) => f.id !== id));
-        setUsersList((prev) =>
-          prev.map((u) =>
-            u.familyId === id ? { ...u, familyId: undefined, familyName: undefined } : u
-          )
-        );
-        return { ok: true, message: "Đã xóa gia đình (Chế độ Demo)." };
+      if (!isFirebaseConfigured) {
+        return { ok: false, message: "Chưa kết nối Firebase." };
       }
       return callAdminApi("/api/admin/families", "DELETE", { id });
     },
-    [isDemoMode, callAdminApi]
+    [callAdminApi]
   );
 
   const createManagedUser = useCallback(
@@ -1500,21 +1189,13 @@ export function useAppData() {
       password: string;
       role: UserRole;
     }): Promise<{ ok: boolean; message: string }> => {
-      if (isDemoMode || !isFirebaseConfigured) {
-        const newUser: UserProfile = {
-          uid: `demo-user-${Date.now()}`,
-          displayName: payload.displayName.trim(),
-          email: payload.email.trim(),
-          role: payload.role,
-          updatedAt: Date.now(),
-        };
-        setUsersList((prev) => [newUser, ...prev]);
-        return { ok: true, message: "Đã tạo người dùng mới (Chế độ Demo)." };
+      if (!isFirebaseConfigured) {
+        return { ok: false, message: "Chưa kết nối Firebase." };
       }
 
       return callAdminUsersApi("POST", payload);
     },
-    [isDemoMode, callAdminUsersApi]
+    [callAdminUsersApi]
   );
 
   const updateManagedUser = useCallback(
@@ -1525,38 +1206,24 @@ export function useAppData() {
       password?: string;
       role: UserRole;
     }): Promise<{ ok: boolean; message: string }> => {
-      if (isDemoMode || !isFirebaseConfigured) {
-        setUsersList((prev) =>
-          prev.map((u) =>
-            u.uid === payload.uid
-              ? {
-                  ...u,
-                  displayName: payload.displayName.trim(),
-                  email: payload.email?.trim() || u.email,
-                  role: payload.role,
-                  updatedAt: Date.now(),
-                }
-              : u
-          )
-        );
-        return { ok: true, message: "Đã cập nhật người dùng (Chế độ Demo)." };
+      if (!isFirebaseConfigured) {
+        return { ok: false, message: "Chưa kết nối Firebase." };
       }
 
       return callAdminUsersApi("PATCH", payload);
     },
-    [isDemoMode, callAdminUsersApi]
+    [callAdminUsersApi]
   );
 
   const deleteManagedUser = useCallback(
     async (uid: string): Promise<{ ok: boolean; message: string }> => {
-      if (isDemoMode || !isFirebaseConfigured) {
-        setUsersList((prev) => prev.filter((u) => u.uid !== uid));
-        return { ok: true, message: "Đã xóa người dùng (Chế độ Demo)." };
+      if (!isFirebaseConfigured) {
+        return { ok: false, message: "Chưa kết nối Firebase." };
       }
 
       return callAdminUsersApi("DELETE", { uid });
     },
-    [isDemoMode, callAdminUsersApi]
+    [callAdminUsersApi]
   );
 
   // Đồng bộ FCM token 1 lần khi mở app nếu đã bật sẵn
@@ -1565,46 +1232,18 @@ export function useAppData() {
       pushStatus === "enabled" &&
       !currentFcmToken &&
       userUid &&
-      !isDemoMode &&
       isFirebaseConfigured
     ) {
       enableWebPush(true).catch(() => {});
     }
-  }, [pushStatus, currentFcmToken, userUid, isDemoMode, enableWebPush]);
+  }, [pushStatus, currentFcmToken, userUid, enableWebPush]);
 
   const saveWorkLog = useCallback(
     async (payload: { date: string; isDayOff: boolean; otHours: number }) => {
-      if (!user) return;
+      if (!user || !isFirebaseConfigured || !db) return;
       const scopeKey = user.familyId || user.uid;
       const docId = `${scopeKey}_${payload.date}`;
       const cleanHours = Math.max(0, Number(payload.otHours) || 0);
-
-      if (isDemoMode || !isFirebaseConfigured || !db) {
-        setWorkLogs((prev) => {
-          const filtered = prev.filter((w) => w.date !== payload.date);
-          const next =
-            !payload.isDayOff && cleanHours <= 0
-              ? filtered
-              : [
-                  ...filtered,
-                  {
-                    id: docId,
-                    userId: user.uid,
-                    ...(user.familyId ? { familyId: user.familyId } : {}),
-                    createdByName: user.displayName,
-                    updatedBy: user.uid,
-                    updatedByName: user.displayName,
-                    date: payload.date,
-                    isDayOff: payload.isDayOff,
-                    otHours: cleanHours,
-                    updatedAt: Date.now(),
-                  },
-                ];
-          localStorage.setItem(LS_WORKLOGS, JSON.stringify(next));
-          return next;
-        });
-        return;
-      }
 
       if (!payload.isDayOff && cleanHours <= 0) {
         await deleteDoc(doc(db, "work_logs", docId)).catch(() => {});
@@ -1628,14 +1267,16 @@ export function useAppData() {
         { merge: true }
       );
     },
-    [user, isDemoMode]
+    [user]
   );
 
   const addSavingsAccount = useCallback(
     async (
       data: Omit<SavingsAccount, "id" | "userId" | "createdAt" | "createdByName">
     ) => {
-      if (!user) return { ok: false, message: "Chưa đăng nhập" };
+      if (!user || !isFirebaseConfigured || !db) {
+        return { ok: false, message: "Chưa đăng nhập hoặc chưa kết nối Firebase" };
+      }
       const resolvedFamilyId =
         data.familyId !== undefined ? data.familyId || undefined : user.familyId;
       const cleanItem: Omit<SavingsAccount, "id"> = {
@@ -1649,16 +1290,6 @@ export function useAppData() {
         createdAt: Date.now(),
       };
 
-      if (isDemoMode || !isFirebaseConfigured || !db) {
-        const created: SavingsAccount = { id: `sav-${Date.now()}`, ...cleanItem };
-        setSavingsAccounts((prev) => {
-          const next = [created, ...prev];
-          localStorage.setItem(LS_SAVINGS, JSON.stringify(next));
-          return next;
-        });
-        return { ok: true, message: "Đã tạo tài khoản tiết kiệm." };
-      }
-
       try {
         await addDoc(collection(db, "savings_accounts"), cleanItem);
         return { ok: true, message: "Đã lưu tài khoản tiết kiệm vào database." };
@@ -1667,7 +1298,7 @@ export function useAppData() {
         return { ok: false, message: "Không thể lưu vào database. Kiểm tra quyền Firestore." };
       }
     },
-    [user, isDemoMode]
+    [user]
   );
 
   const updateSavingsAccount = useCallback(
@@ -1675,7 +1306,9 @@ export function useAppData() {
       id: string,
       data: Partial<Pick<SavingsAccount, "name" | "principal" | "annualRate" | "startDate" | "familyId">>
     ) => {
-      if (!user) return { ok: false, message: "Chưa đăng nhập" };
+      if (!user || !isFirebaseConfigured || !db) {
+        return { ok: false, message: "Chưa đăng nhập hoặc chưa kết nối Firebase" };
+      }
       const basePatch = {
         ...(data.name !== undefined ? { name: data.name.trim() || "Tài khoản tiết kiệm" } : {}),
         ...(data.principal !== undefined ? { principal: Math.max(0, Math.round(data.principal)) } : {}),
@@ -1683,26 +1316,6 @@ export function useAppData() {
         ...(data.startDate !== undefined ? { startDate: data.startDate } : {}),
         updatedAt: Date.now(),
       };
-
-      if (isDemoMode || !isFirebaseConfigured || !db) {
-        setSavingsAccounts((prev) => {
-          const next = prev.map((item) => {
-            if (item.id !== id) return item;
-            const updated: SavingsAccount = { ...item, ...basePatch };
-            if (data.familyId !== undefined) {
-              if (data.familyId) {
-                updated.familyId = data.familyId;
-              } else {
-                delete updated.familyId;
-              }
-            }
-            return updated;
-          });
-          localStorage.setItem(LS_SAVINGS, JSON.stringify(next));
-          return next;
-        });
-        return { ok: true, message: "Đã cập nhật tài khoản tiết kiệm." };
-      }
 
       try {
         const firestorePatch = {
@@ -1718,18 +1331,13 @@ export function useAppData() {
         return { ok: false, message: "Không thể cập nhật database. Kiểm tra quyền Firestore." };
       }
     },
-    [user, isDemoMode]
+    [user]
   );
 
   const deleteSavingsAccount = useCallback(
     async (id: string) => {
-      if (isDemoMode || !isFirebaseConfigured || !db) {
-        setSavingsAccounts((prev) => {
-          const next = prev.filter((item) => item.id !== id);
-          localStorage.setItem(LS_SAVINGS, JSON.stringify(next));
-          return next;
-        });
-        return { ok: true, message: "Đã xóa tài khoản tiết kiệm." };
+      if (!isFirebaseConfigured || !db) {
+        return { ok: false, message: "Chưa kết nối Firebase." };
       }
 
       try {
@@ -1740,13 +1348,13 @@ export function useAppData() {
         return { ok: false, message: "Không thể xóa khỏi database. Kiểm tra quyền Firestore." };
       }
     },
-    [isDemoMode]
+    []
   );
 
   // CRUD Quỹ (hũ tiền)
   const addMoneyFund = useCallback(
     async (data: { name: string; amount: number; note?: string }) => {
-      if (!user) return;
+      if (!user || !isFirebaseConfigured || !db) return;
       const now = Date.now();
       const initialAmount = Math.max(0, Math.round(data.amount || 0));
       const initialHistory: FundHistoryItem[] = [
@@ -1771,16 +1379,6 @@ export function useAppData() {
         createdAt: now,
       };
 
-      if (isDemoMode || !isFirebaseConfigured || !db) {
-        const created: MoneyFund = { id: `fund-${now}`, ...cleanItem };
-        setMoneyFunds((prev) => {
-          const next = [created, ...prev];
-          localStorage.setItem(LS_FUNDS, JSON.stringify(next));
-          return next;
-        });
-        return;
-      }
-
       try {
         await addDoc(collection(db, "money_funds"), cleanItem);
       } catch (err) {
@@ -1788,7 +1386,7 @@ export function useAppData() {
         showToast("Không thể tạo quỹ", "Kiểm tra kết nối hoặc quyền Firestore.", "error");
       }
     },
-    [user, isDemoMode, showToast]
+    [user, showToast]
   );
 
   const updateMoneyFund = useCallback(
@@ -1803,7 +1401,7 @@ export function useAppData() {
         };
       }
     ) => {
-      if (!user) return;
+      if (!user || !isFirebaseConfigured || !db) return;
       const now = Date.now();
       const existingFund = moneyFunds.find((f) => f.id === id);
       const nextHistory = data.historyEntry
@@ -1831,15 +1429,6 @@ export function useAppData() {
         updatedAt: now,
       };
 
-      if (isDemoMode || !isFirebaseConfigured || !db) {
-        setMoneyFunds((prev) => {
-          const next = prev.map((item) => (item.id === id ? { ...item, ...patch } : item));
-          localStorage.setItem(LS_FUNDS, JSON.stringify(next));
-          return next;
-        });
-        return;
-      }
-
       try {
         await updateDoc(doc(db, "money_funds", id), patch);
       } catch (err) {
@@ -1847,19 +1436,12 @@ export function useAppData() {
         showToast("Không thể cập nhật quỹ", "Kiểm tra kết nối hoặc quyền Firestore.", "error");
       }
     },
-    [user, isDemoMode, moneyFunds, showToast]
+    [user, moneyFunds, showToast]
   );
 
   const deleteMoneyFund = useCallback(
     async (id: string) => {
-      if (isDemoMode || !isFirebaseConfigured || !db) {
-        setMoneyFunds((prev) => {
-          const next = prev.filter((item) => item.id !== id);
-          localStorage.setItem(LS_FUNDS, JSON.stringify(next));
-          return next;
-        });
-        return;
-      }
+      if (!isFirebaseConfigured || !db) return;
 
       try {
         await deleteDoc(doc(db, "money_funds", id));
@@ -1868,7 +1450,7 @@ export function useAppData() {
         showToast("Không thể xóa quỹ", "Kiểm tra kết nối hoặc quyền Firestore.", "error");
       }
     },
-    [isDemoMode, showToast]
+    [showToast]
   );
 
   const unreadCount = user

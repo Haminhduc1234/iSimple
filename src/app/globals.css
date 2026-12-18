@@ -122,9 +122,57 @@
   .animate-screen,
   .animate-screen-right,
   .animate-screen-left,
-  .animate-popover {
+  .animate-popover,
+  .animate-chart-line,
+  .animate-chart-area,
+  .animate-chart-dot {
     animation: none;
   }
+}
+
+@keyframes chart-line-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes chart-area-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes chart-dot-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.35);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-chart-line {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: chart-line-draw 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-chart-area {
+  animation: chart-area-fade 0.65s ease-out 0.18s both;
+}
+
+.animate-chart-dot {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: chart-dot-pop 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes shimmer {

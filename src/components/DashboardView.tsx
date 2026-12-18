@@ -295,99 +295,11 @@ export default function DashboardView({
           </div>
         </div>
 
-        {/* Cột phải trên desktop: Tiết kiệm & Lãi tích lũy */}
-        <div className="lg:col-span-2 space-y-3 sm:space-y-5">
-          {/* Tổng quan Tiết kiệm: Lãi hôm nay & Tổng lãi các tài khoản thuộc gia đình */}
-          {(loadingSavings || familySavingsAccounts.length > 0) && (
-            <div
-              onClick={() => {
-                if (user?.role === "admin" || user?.role === "super_admin") {
-                  onNavigate("settings");
-                }
-              }}
-              className={`relative overflow-hidden app-card bg-gradient-to-r from-emerald-50/55 via-white to-amber-50/50 p-3.5 sm:p-5 ${user?.role === "admin" || user?.role === "super_admin"
-                ? "cursor-pointer active:scale-[0.99] transition-transform"
-                : ""
-                }`}
-            >
-              <div className="pointer-events-none absolute -right-8 -top-8 w-28 h-28 rounded-full bg-amber-400/15" />
-              <div className="pointer-events-none absolute -left-8 -bottom-8 w-28 h-28 rounded-full bg-emerald-400/15" />
-
-              <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 mb-3">
-                <h3 className="font-bold text-slate-900 text-sm sm:text-base flex items-center gap-2">
-                  <i className="fi fi-rr-coins text-emerald-600" />
-                  <span>Tiết kiệm</span>
-                </h3>
-                {(user?.role === "admin" || user?.role === "super_admin") && (
-                  <span className="w-8 h-8 rounded-full text-emerald-700 flex items-center justify-center shrink-0">
-                    <i className="fi fi-rr-angle-small-right text-lg" />
-                  </span>
-                )}
-              </div>
-
-              {loadingSavings ? (
-                <LoadingState compact variant="cards" label="Đang tải tài khoản tiết kiệm..." />
-              ) : (
-                <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="relative overflow-hidden p-4 rounded-2xl bg-gradient-to-br from-amber-100/90 via-amber-50 to-orange-100/80 shadow-xs flex items-center justify-between gap-3">
-                    <div className="pointer-events-none absolute -right-4 -bottom-4 w-20 h-20 rounded-full bg-amber-400/20" />
-                    <div className="pointer-events-none absolute left-1/2 -top-4 w-10 h-10 rounded-xl rotate-45 bg-orange-400/15" />
-                    <div className="relative z-10">
-                      <p className="text-xs font-semibold text-amber-800">Lãi hôm nay</p>
-                      <p className="text-lg sm:text-xl font-extrabold text-amber-900 mt-0.5">
-                        +{formatVND(savingsSummary.dailyInterest)}
-                      </p>
-                    </div>
-                    <div className="relative z-10 w-10 h-10 rounded-2xl bg-white/75 text-amber-700 flex items-center justify-center shrink-0 shadow-xs">
-                      <i className="fi fi-rr-calendar-day text-lg" />
-                    </div>
-                  </div>
-
-                  <div className="relative overflow-hidden p-4 rounded-2xl bg-gradient-to-br from-emerald-100/90 via-emerald-50 to-teal-100/80 shadow-xs flex items-center justify-between gap-3">
-                    <div className="pointer-events-none absolute -right-5 -top-5 w-20 h-20 rounded-full bg-emerald-400/20" />
-                    <div className="pointer-events-none absolute left-1/3 -bottom-4 w-12 h-12 rounded-2xl rotate-12 bg-teal-400/15" />
-                    <div className="relative z-10 min-w-0">
-                      <p className="text-xs font-semibold text-emerald-800">Tổng lãi</p>
-                      <div className="flex items-center gap-2 mt-0.5">
-                        <MaskedAmount
-                          value={`+${formatVND(savingsSummary.interest)}`}
-                          visible={showTotalInterest}
-                          className="text-lg sm:text-xl font-extrabold text-emerald-800"
-                        />
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setShowTotalInterest((prev) => !prev);
-                          }}
-                          title={showTotalInterest ? "Ẩn" : "Xem"}
-                          aria-label="Ẩn hoặc hiện tổng lãi tất cả tài khoản"
-                          className="w-7 h-7 rounded-xl bg-white/75 hover:bg-white text-emerald-700 flex items-center justify-center shrink-0 transition-colors"
-                        >
-                          <i
-                            className={`fi ${showTotalInterest ? "fi-rr-eye-crossed" : "fi-rr-eye"
-                              } text-xs`}
-                          />
-                        </button>
-                      </div>
-                    </div>
-                    <div className="relative z-10 w-10 h-10 rounded-2xl bg-white/75 text-emerald-700 flex items-center justify-center shrink-0 shadow-xs">
-                      <i className="fi fi-rr-chart-line-up text-lg" />
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
-        </div>
-      </div>
-
-      {/* Biểu đồ đường Thu / Chi theo tháng với nền mờ dần từ trên xuống */}
-      <div
-        onClick={() => onNavigate("expenses")}
-        className="relative overflow-hidden cursor-pointer app-card bg-gradient-to-br from-white via-white to-emerald-50/50 p-3.5 sm:p-5"
-      >
+        {/* Cột phải trên desktop: Biểu đồ đường Thu / Chi theo tháng */}
+        <div
+          onClick={() => onNavigate("expenses")}
+          className="lg:col-span-2 relative overflow-hidden cursor-pointer app-card bg-gradient-to-br from-white via-white to-emerald-50/50 p-3.5 sm:p-5"
+        >
         <div className="pointer-events-none absolute -left-10 -top-10 w-36 h-36 rounded-full bg-teal-400/15" />
         <div className="pointer-events-none absolute right-12 -bottom-10 w-32 h-32 rounded-full bg-rose-400/10" />
         <div className="pointer-events-none absolute right-5 top-4 w-8 h-8 rounded-xl rotate-45 border border-emerald-300/40 bg-emerald-200/20" />
@@ -469,72 +381,96 @@ export default function DashboardView({
                 );
               })}
 
-              {/* Vùng nền mờ dần từ trên xuống */}
-              {showIncome && <path d={incomeAreaPath} fill="url(#incomeAreaGrad)" />}
-              {showExpense && <path d={expenseAreaPath} fill="url(#expenseAreaGrad)" />}
+              <g key={txChartFilter}>
+                {/* Vùng nền mờ dần từ trên xuống */}
+                {showIncome && (
+                  <path
+                    d={incomeAreaPath}
+                    fill="url(#incomeAreaGrad)"
+                    className="animate-chart-area"
+                  />
+                )}
+                {showExpense && (
+                  <path
+                    d={expenseAreaPath}
+                    fill="url(#expenseAreaGrad)"
+                    className="animate-chart-area"
+                  />
+                )}
 
-              {/* Đường biểu đồ mượt */}
-              {showIncome && (
-                <path
-                  d={incomeLinePath}
-                  fill="none"
-                  stroke="#059669"
-                  strokeWidth="2.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              )}
-              {showExpense && (
-                <path
-                  d={expenseLinePath}
-                  fill="none"
-                  stroke="#e11d48"
-                  strokeWidth="2.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              )}
+                {/* Đường biểu đồ mượt */}
+                {showIncome && (
+                  <path
+                    d={incomeLinePath}
+                    pathLength={1}
+                    fill="none"
+                    stroke="#059669"
+                    strokeWidth="2.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="animate-chart-line"
+                  />
+                )}
+                {showExpense && (
+                  <path
+                    d={expenseLinePath}
+                    pathLength={1}
+                    fill="none"
+                    stroke="#e11d48"
+                    strokeWidth="2.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="animate-chart-line"
+                    style={{ animationDelay: showIncome ? "120ms" : "0ms" }}
+                  />
+                )}
 
-              {/* Điểm dữ liệu & nhãn ngày (7 ngày gần nhất) */}
-              {chartData.days.map((d, idx) => {
-                const cx = getX(idx);
-                return (
-                  <g key={d.date}>
-                    {showIncome && (
-                      <circle
-                        cx={cx}
-                        cy={getY(d.income)}
-                        r="4.2"
-                        fill="#059669"
-                        stroke="#fff"
-                        strokeWidth="1.8"
-                      />
-                    )}
+                {/* Điểm dữ liệu & nhãn ngày (7 ngày gần nhất) */}
+                {chartData.days.map((d, idx) => {
+                  const cx = getX(idx);
+                  const dotDelay = `${140 + idx * 65}ms`;
+                  return (
+                    <g key={d.date}>
+                      {showIncome && (
+                        <circle
+                          cx={cx}
+                          cy={getY(d.income)}
+                          r="4.2"
+                          fill="#059669"
+                          stroke="#fff"
+                          strokeWidth="1.8"
+                          className="animate-chart-dot"
+                          style={{ animationDelay: dotDelay }}
+                        />
+                      )}
 
-                    {showExpense && (
-                      <circle
-                        cx={cx}
-                        cy={getY(d.expense)}
-                        r="4.2"
-                        fill="#e11d48"
-                        stroke="#fff"
-                        strokeWidth="1.8"
-                      />
-                    )}
+                      {showExpense && (
+                        <circle
+                          cx={cx}
+                          cy={getY(d.expense)}
+                          r="4.2"
+                          fill="#e11d48"
+                          stroke="#fff"
+                          strokeWidth="1.8"
+                          className="animate-chart-dot"
+                          style={{ animationDelay: dotDelay }}
+                        />
+                      )}
 
-                    <text
-                      x={cx}
-                      y={svgHeight - 6}
-                      textAnchor="middle"
-                      fontSize="11"
-                      fontWeight="600"
-                      fill="#64748b"
-                    >
-                      {d.label}
-                    </text>
-                  </g>
-                );
-              })}
+                      <text
+                        x={cx}
+                        y={svgHeight - 6}
+                        textAnchor="middle"
+                        fontSize="11"
+                        fontWeight="600"
+                        fill="#64748b"
+                      >
+                        {d.label}
+                      </text>
+                    </g>
+                  );
+                })}
+              </g>
             </svg>
           )}
         </div>
@@ -646,9 +582,93 @@ export default function DashboardView({
             </div>
           </div>
         )}
+        </div>
       </div>
 
-      {/* Biểu đồ OT tháng hiện tại (đặt dưới Biểu đồ Thu / Chi) */}
+      {/* Tổng quan Tiết kiệm: Lãi hôm nay & Tổng lãi các tài khoản thuộc gia đình */}
+      {(loadingSavings || familySavingsAccounts.length > 0) && (
+        <div
+          onClick={() => {
+            if (user?.role === "admin" || user?.role === "super_admin") {
+              onNavigate("settings");
+            }
+          }}
+          className={`relative overflow-hidden app-card bg-gradient-to-r from-emerald-50/55 via-white to-amber-50/50 p-3.5 sm:p-5 ${user?.role === "admin" || user?.role === "super_admin"
+            ? "cursor-pointer active:scale-[0.99] transition-transform"
+            : ""
+            }`}
+        >
+          <div className="pointer-events-none absolute -right-8 -top-8 w-28 h-28 rounded-full bg-amber-400/15" />
+          <div className="pointer-events-none absolute -left-8 -bottom-8 w-28 h-28 rounded-full bg-emerald-400/15" />
+
+          <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 mb-3">
+            <h3 className="font-bold text-slate-900 text-sm sm:text-base flex items-center gap-2">
+              <i className="fi fi-rr-coins text-emerald-600" />
+              <span>Tiết kiệm</span>
+            </h3>
+            {(user?.role === "admin" || user?.role === "super_admin") && (
+              <span className="w-8 h-8 rounded-full text-emerald-700 flex items-center justify-center shrink-0">
+                <i className="fi fi-rr-angle-small-right text-lg" />
+              </span>
+            )}
+          </div>
+
+          {loadingSavings ? (
+            <LoadingState compact variant="cards" label="Đang tải tài khoản tiết kiệm..." />
+          ) : (
+            <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="relative overflow-hidden p-4 rounded-2xl bg-gradient-to-br from-amber-100/90 via-amber-50 to-orange-100/80 shadow-xs flex items-center justify-between gap-3">
+                <div className="pointer-events-none absolute -right-4 -bottom-4 w-20 h-20 rounded-full bg-amber-400/20" />
+                <div className="pointer-events-none absolute left-1/2 -top-4 w-10 h-10 rounded-xl rotate-45 bg-orange-400/15" />
+                <div className="relative z-10">
+                  <p className="text-xs font-semibold text-amber-800">Lãi hôm nay</p>
+                  <p className="text-lg sm:text-xl font-extrabold text-amber-900 mt-0.5">
+                    +{formatVND(savingsSummary.dailyInterest)}
+                  </p>
+                </div>
+                <div className="relative z-10 w-10 h-10 rounded-2xl bg-white/75 text-amber-700 flex items-center justify-center shrink-0 shadow-xs">
+                  <i className="fi fi-rr-calendar-day text-lg" />
+                </div>
+              </div>
+
+              <div className="relative overflow-hidden p-4 rounded-2xl bg-gradient-to-br from-emerald-100/90 via-emerald-50 to-teal-100/80 shadow-xs flex items-center justify-between gap-3">
+                <div className="pointer-events-none absolute -right-5 -top-5 w-20 h-20 rounded-full bg-emerald-400/20" />
+                <div className="pointer-events-none absolute left-1/3 -bottom-4 w-12 h-12 rounded-2xl rotate-12 bg-teal-400/15" />
+                <div className="relative z-10 min-w-0">
+                  <p className="text-xs font-semibold text-emerald-800">Tổng lãi</p>
+                  <div className="flex items-center gap-2 mt-0.5">
+                    <MaskedAmount
+                      value={`+${formatVND(savingsSummary.interest)}`}
+                      visible={showTotalInterest}
+                      className="text-lg sm:text-xl font-extrabold text-emerald-800"
+                    />
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setShowTotalInterest((prev) => !prev);
+                      }}
+                      title={showTotalInterest ? "Ẩn" : "Xem"}
+                      aria-label="Ẩn hoặc hiện tổng lãi tất cả tài khoản"
+                      className="w-7 h-7 rounded-xl bg-white/75 hover:bg-white text-emerald-700 flex items-center justify-center shrink-0 transition-colors"
+                    >
+                      <i
+                        className={`fi ${showTotalInterest ? "fi-rr-eye-crossed" : "fi-rr-eye"
+                          } text-xs`}
+                      />
+                    </button>
+                  </div>
+                </div>
+                <div className="relative z-10 w-10 h-10 rounded-2xl bg-white/75 text-emerald-700 flex items-center justify-center shrink-0 shadow-xs">
+                  <i className="fi fi-rr-chart-line-up text-lg" />
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Biểu đồ OT tháng hiện tại (đặt dưới Tiết kiệm) */}
       <div
         onClick={() => onNavigate("calendar")}
         className="relative overflow-hidden cursor-pointer app-card bg-gradient-to-tr from-emerald-50/45 via-white to-teal-50/45 p-3.5 sm:p-5"

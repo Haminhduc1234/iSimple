@@ -61,7 +61,7 @@ export default function AppShell({
   onDeleteAllNotifications,
   children,
 }: AppShellProps) {
-  const { user, isDemoMode, signOut } = useAuth();
+  const { user, signOut } = useAuth();
   const isAdminOrSuper = user?.role === "admin" || user?.role === "super_admin";
 
   const [showNotifBox, setShowNotifBox] = useState(false);
@@ -78,7 +78,7 @@ export default function AppShell({
 
   // Đóng popover thông báo & profile menu khi click ra ngoài
   useEffect(() => {
-    const handleClickOutside = (e: MouseEvent | TouchEvent) => {
+    const handleClickOutside = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null;
       if (target?.closest?.('[data-confirm-modal="true"]')) {
         return;
@@ -99,12 +99,10 @@ export default function AppShell({
         setOpenSwipedNotifId(null);
       }
     };
-    document.addEventListener("mousedown", handleClickOutside);
-    document.addEventListener("touchstart", handleClickOutside);
+    document.addEventListener("click", handleClickOutside);
     document.addEventListener("keydown", handleEsc);
     return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-      document.removeEventListener("touchstart", handleClickOutside);
+      document.removeEventListener("click", handleClickOutside);
       document.removeEventListener("keydown", handleEsc);
     };
   }, []);
@@ -158,17 +156,17 @@ export default function AppShell({
         {/* Trạng thái Firebase ở đáy Sidebar */}
         <div className="p-4 border-t border-slate-100">
           <div
-            className={`px-3 py-2.5 rounded-2xl text-xs flex items-center gap-2 ${isFirebaseConfigured && !isDemoMode
+            className={`px-3 py-2.5 rounded-2xl text-xs flex items-center gap-2 ${isFirebaseConfigured
               ? "bg-emerald-50 text-emerald-700"
               : "bg-amber-50 text-amber-700"
               }`}
           >
             <i
-              className={`fi ${isFirebaseConfigured && !isDemoMode ? "fi-sr-cloud-check" : "fi-rr-info"
+              className={`fi ${isFirebaseConfigured ? "fi-sr-cloud-check" : "fi-rr-info"
                 } text-sm`}
             />
             <span className="truncate font-semibold">
-              {isFirebaseConfigured && !isDemoMode ? "Đã kết nối Firebase" : "Chế độ Demo"}
+              {isFirebaseConfigured ? "Đã kết nối Firebase" : "Chưa kết nối Firebase"}
             </span>
           </div>
         </div>
@@ -178,18 +176,12 @@ export default function AppShell({
       <div className="flex-1 md:pl-64 lg:pl-72 flex flex-col min-h-screen pb-20 md:pb-0">
         {/* Top Bar (Desktop + Mobile): Chuông Thông Báo cạnh Avatar User */}
         <header
-          className={`sticky top-0 ${
-            showNotifBox || showProfileMenu ? "z-50" : "z-20"
-          } bg-white/95 backdrop-blur-md border-b border-slate-200 px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between`}
+          className={`sticky top-0 ${showNotifBox || showProfileMenu ? "z-50" : "z-20"
+            } bg-white/95 backdrop-blur-md border-b border-slate-200 px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between`}
         >
           <div className="flex items-center gap-2.5 md:hidden">
             <AppLogo size="sm" />
             <span className="font-bold text-slate-900 text-base">iSimple</span>
-            {isDemoMode && (
-              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
-                Demo
-              </span>
-            )}
           </div>
 
           <div className="hidden md:block text-sm font-semibold text-slate-600">
@@ -389,7 +381,7 @@ export default function AppShell({
                                 }
                               }}
                               deleteAriaLabel="Xóa thông báo ngay"
-                              contentClassName={`px-3 py-2 cursor-pointer transition-colors flex items-center gap-2.5 ${isRead
+                              contentClassName={`px-3 py-2 cursor-pointer transition-colors flex  gap-2.5 ${isRead
                                 ? "bg-white hover:bg-slate-50"
                                 : "bg-brand-50/40 hover:bg-brand-50/70"
                                 }`}
@@ -522,7 +514,8 @@ export default function AppShell({
         typeof document !== "undefined" &&
         createPortal(
           <div
-            onClick={() => {
+            onClick={(e) => {
+              e.stopPropagation();
               setShowNotifBox(false);
               setOpenSwipedNotifId(null);
             }}
