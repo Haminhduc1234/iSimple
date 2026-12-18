@@ -265,6 +265,18 @@ export function convertLunar2Solar(
   return jdToDate(monthStart + lunarDay - 1);
 }
 
+export function getHolidayName(
+  dd: number,
+  mm: number,
+  lunarDay: number,
+  lunarMonth: number,
+  isLeap: boolean
+): { solarHoliday?: string; lunarHoliday?: string } {
+  const solarHoliday = SOLAR_HOLIDAYS[`${dd}-${mm}`];
+  const lunarHoliday = !isLeap ? LUNAR_HOLIDAYS[`${lunarDay}-${lunarMonth}`] : undefined;
+  return { solarHoliday, lunarHoliday };
+}
+
 export function getLunarDateInfo(dd: number, mm: number, yy: number): LunarDateInfo {
   const [lunarDay, lunarMonth, lunarYear, isLeap] = convertSolar2Lunar(dd, mm, yy);
   const jd = jdFromDate(dd, mm, yy);
@@ -287,8 +299,7 @@ export function getLunarDateInfo(dd: number, mm: number, yy: number): LunarDateI
   const hoangDaoChiList = HOANG_DAO_DAYS_BY_MONTH[lunarMonth] || [];
   const isHoangDaoDay = hoangDaoChiList.includes(chiDayIndex);
 
-  const solarHoliday = SOLAR_HOLIDAYS[`${dd}-${mm}`];
-  const lunarHoliday = !isLeap ? LUNAR_HOLIDAYS[`${lunarDay}-${lunarMonth}`] : undefined;
+  const { solarHoliday, lunarHoliday } = getHolidayName(dd, mm, lunarDay, lunarMonth, isLeap);
 
   return {
     lunarDay,

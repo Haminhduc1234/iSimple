@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { convertSolar2Lunar, doesEventOccurOnDate, getLunarDateInfo, getWeekdayNameVi } from "@/lib/lunar";
+import { convertSolar2Lunar, doesEventOccurOnDate, getHolidayName, getLunarDateInfo, getWeekdayNameVi } from "@/lib/lunar";
 import { formatVND, toISODateString } from "@/lib/format";
 import { CalendarEvent, WorkLog } from "@/types";
 import ActionMenu from "@/components/ActionMenu";
@@ -488,6 +488,14 @@ export default function LunarCalendarView({
             const hasEvent = events.some((e) =>
               doesEventOccurOnDate(e, iso, { lunarDay: ld, lunarMonth: lm, isLeap })
             );
+            const { solarHoliday, lunarHoliday } = getHolidayName(
+              date.getDate(),
+              date.getMonth() + 1,
+              ld,
+              lm,
+              isLeap
+            );
+            const holidayName = lunarHoliday || solarHoliday;
             const log = workLogsMap[iso];
             const isLunarSpecial = ld === 1 || ld === 15;
             const isSunday = date.getDay() === 0;
@@ -551,11 +559,27 @@ export default function LunarCalendarView({
                   {ld === 1 ? `${ld}/${lm}` : ld}
                 </span>
 
-                {hasEvent && (
-                  <span
-                    className={`w-2 h-2 rounded-full absolute top-1.5 right-1.5 ${isSelected ? "bg-amber-300" : "bg-brand-500"
-                      }`}
-                  />
+                {(holidayName || hasEvent) && (
+                  <div className="absolute top-1 right-1 flex flex-col items-center gap-0.5">
+                    {holidayName && (
+                      <i
+                        title={holidayName}
+                        aria-label={holidayName}
+                        className={`fi fi-sr-star text-[9px] sm:text-[10px] leading-none ${isSelected
+                          ? "text-amber-300"
+                          : inCurrentMonth
+                            ? "text-amber-500"
+                            : "text-amber-300"
+                          }`}
+                      />
+                    )}
+                    {hasEvent && (
+                      <span
+                        className={`w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full ${isSelected ? "bg-amber-300" : "bg-brand-500"
+                          }`}
+                      />
+                    )}
+                  </div>
                 )}
               </button>
             );
