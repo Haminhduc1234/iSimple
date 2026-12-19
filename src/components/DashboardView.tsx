@@ -265,7 +265,7 @@ export default function DashboardView({
                 {getWeekdayNameVi(today)}
               </span>
               {user?.familyName && (
-                <span className="px-3 py-1 rounded-full bg-amber-300/25 border border-amber-200/40 text-amber-100 text-xs font-semibold flex items-center gap-1.5">
+                <span className="px-3 py-1 rounded-full bg-white/20 backdrop-blur-xs text-xs font-semibold flex items-center gap-1.5">
                   <i className="fi fi-rr-home text-[11px]" />
                   <span>{user.familyName}</span>
                 </span>
@@ -300,288 +300,284 @@ export default function DashboardView({
           onClick={() => onNavigate("expenses")}
           className="lg:col-span-2 relative overflow-hidden cursor-pointer app-card bg-gradient-to-br from-white via-white to-emerald-50/50 p-3.5 sm:p-5"
         >
-        <div className="pointer-events-none absolute -left-10 -top-10 w-36 h-36 rounded-full bg-teal-400/15" />
-        <div className="pointer-events-none absolute right-12 -bottom-10 w-32 h-32 rounded-full bg-rose-400/10" />
-        <div className="pointer-events-none absolute right-5 top-4 w-8 h-8 rounded-xl rotate-45 border border-emerald-300/40 bg-emerald-200/20" />
+          <div className="pointer-events-none absolute -left-10 -top-10 w-36 h-36 rounded-full bg-teal-400/15" />
+          <div className="pointer-events-none absolute right-12 -bottom-10 w-32 h-32 rounded-full bg-rose-400/10" />
+          <div className="pointer-events-none absolute right-5 top-12 w-8 h-8 rounded-xl rotate-45 border border-emerald-300/40 bg-emerald-200/20" />
 
-        <div className="relative z-10 flex items-center justify-between gap-2 mb-3">
-          <h3 className="font-bold text-slate-900 text-sm sm:text-base flex items-center gap-2 shrink-0">
-            <i className="fi fi-rr-chart-histogram text-brand-600" />
-            <span>Thu / Chi</span>
-          </h3>
+          <div className="relative z-10 flex items-center justify-between gap-2 mb-3">
+            <h3 className="font-bold text-slate-900 text-sm sm:text-base flex items-center gap-2 shrink-0">
+              <i className="fi fi-rr-chart-histogram text-brand-600" />
+              <span>Thu / Chi</span>
+            </h3>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {/* Nút chọn hiển thị Thu / Chi */}
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="flex items-center gap-1 bg-slate-100/90 p-1 rounded-xl text-xs font-semibold"
-            >
-              {(
-                [
-                  { id: "both", label: "Tất cả" },
-                  { id: "income", label: "Thu" },
-                  { id: "expense", label: "Chi" },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setTxChartFilter(opt.id)}
-                  className={`px-2.5 py-1 rounded-lg transition-all ${txChartFilter === opt.id
-                    ? opt.id === "income"
-                      ? "bg-emerald-600 text-white shadow-xs"
-                      : opt.id === "expense"
-                        ? "bg-rose-600 text-white shadow-xs"
-                        : "bg-white text-slate-900 shadow-xs"
-                    : "text-slate-500 hover:text-slate-800"
-                    }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              {/* Nút chọn hiển thị Thu / Chi */}
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="flex items-center gap-1 bg-slate-100/90 p-1 rounded-xl text-xs font-semibold"
+              >
+                {(
+                  [
+                    { id: "both", label: "Tất cả" },
+                    { id: "income", label: "Thu" },
+                    { id: "expense", label: "Chi" },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setTxChartFilter(opt.id)}
+                    className={`px-2.5 py-1 rounded-lg transition-all ${txChartFilter === opt.id
+                      ? opt.id === "income"
+                        ? "bg-emerald-600 text-white shadow-xs"
+                        : opt.id === "expense"
+                          ? "bg-rose-600 text-white shadow-xs"
+                          : "bg-white text-slate-900 shadow-xs"
+                      : "text-slate-500 hover:text-slate-800"
+                      }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              <span className="w-8 h-8 rounded-full text-brand-700 flex items-center justify-center shrink-0">
+                <i className="fi fi-rr-angle-small-right text-lg" />
+              </span>
             </div>
-
-            <span className="w-8 h-8 rounded-full text-brand-700 flex items-center justify-center shrink-0">
-              <i className="fi fi-rr-angle-small-right text-lg" />
-            </span>
           </div>
-        </div>
 
-        {/* Biểu đồ xu hướng Thu / Chi (chỉ hiển thị đường tăng trưởng, không hiển thị tiền) */}
-        <div className="w-full overflow-hidden">
-          {loadingTx ? (
-            <LoadingState compact variant="chart" label="Đang tải biểu đồ thu chi..." />
-          ) : (
-            <svg viewBox={`0 0 ${svgWidth} ${svgHeight}`} className="w-full h-auto block">
-              <defs>
-                <linearGradient id="incomeAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#10b981" stopOpacity="0.35" />
-                  <stop offset="100%" stopColor="#10b981" stopOpacity="0" />
-                </linearGradient>
-                <linearGradient id="expenseAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#f43f5e" stopOpacity="0.32" />
-                  <stop offset="100%" stopColor="#f43f5e" stopOpacity="0" />
-                </linearGradient>
-              </defs>
+          {/* Biểu đồ xu hướng Thu / Chi (chỉ hiển thị đường tăng trưởng, không hiển thị tiền) */}
+          <div className="w-full overflow-hidden">
+            {loadingTx ? (
+              <LoadingState compact variant="chart" label="Đang tải biểu đồ thu chi..." />
+            ) : (
+              <svg viewBox={`0 0 ${svgWidth} ${svgHeight}`} className="w-full h-auto block">
+                <defs>
+                  <linearGradient id="incomeAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#10b981" stopOpacity="0.35" />
+                    <stop offset="100%" stopColor="#10b981" stopOpacity="0" />
+                  </linearGradient>
+                  <linearGradient id="expenseAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#f43f5e" stopOpacity="0.32" />
+                    <stop offset="100%" stopColor="#f43f5e" stopOpacity="0" />
+                  </linearGradient>
+                </defs>
 
-              {/* Đường lưới ngang */}
-              {[0, 0.25, 0.5, 0.75, 1].map((ratio) => {
-                const y = padTop + plotHeight * ratio;
-                return (
-                  <line
-                    key={ratio}
-                    x1={padLeft}
-                    y1={y}
-                    x2={svgWidth - padRight}
-                    y2={y}
-                    stroke="#e2e8f0"
-                    strokeDasharray="4 4"
-                    strokeWidth="1"
-                  />
-                );
-              })}
-
-              <g key={txChartFilter}>
-                {/* Vùng nền mờ dần từ trên xuống */}
-                {showIncome && (
-                  <path
-                    d={incomeAreaPath}
-                    fill="url(#incomeAreaGrad)"
-                    className="animate-chart-area"
-                  />
-                )}
-                {showExpense && (
-                  <path
-                    d={expenseAreaPath}
-                    fill="url(#expenseAreaGrad)"
-                    className="animate-chart-area"
-                  />
-                )}
-
-                {/* Đường biểu đồ mượt */}
-                {showIncome && (
-                  <path
-                    d={incomeLinePath}
-                    pathLength={1}
-                    fill="none"
-                    stroke="#059669"
-                    strokeWidth="2.8"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    className="animate-chart-line"
-                  />
-                )}
-                {showExpense && (
-                  <path
-                    d={expenseLinePath}
-                    pathLength={1}
-                    fill="none"
-                    stroke="#e11d48"
-                    strokeWidth="2.8"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    className="animate-chart-line"
-                    style={{ animationDelay: showIncome ? "120ms" : "0ms" }}
-                  />
-                )}
-
-                {/* Điểm dữ liệu & nhãn ngày (7 ngày gần nhất) */}
-                {chartData.days.map((d, idx) => {
-                  const cx = getX(idx);
-                  const dotDelay = `${140 + idx * 65}ms`;
+                {/* Đường lưới ngang */}
+                {[0, 0.25, 0.5, 0.75, 1].map((ratio) => {
+                  const y = padTop + plotHeight * ratio;
                   return (
-                    <g key={d.date}>
-                      {showIncome && (
-                        <circle
-                          cx={cx}
-                          cy={getY(d.income)}
-                          r="4.2"
-                          fill="#059669"
-                          stroke="#fff"
-                          strokeWidth="1.8"
-                          className="animate-chart-dot"
-                          style={{ animationDelay: dotDelay }}
-                        />
-                      )}
-
-                      {showExpense && (
-                        <circle
-                          cx={cx}
-                          cy={getY(d.expense)}
-                          r="4.2"
-                          fill="#e11d48"
-                          stroke="#fff"
-                          strokeWidth="1.8"
-                          className="animate-chart-dot"
-                          style={{ animationDelay: dotDelay }}
-                        />
-                      )}
-
-                      <text
-                        x={cx}
-                        y={svgHeight - 6}
-                        textAnchor="middle"
-                        fontSize="11"
-                        fontWeight="600"
-                        fill="#64748b"
-                      >
-                        {d.label}
-                      </text>
-                    </g>
+                    <line
+                      key={ratio}
+                      x1={padLeft}
+                      y1={y}
+                      x2={svgWidth - padRight}
+                      y2={y}
+                      stroke="#e2e8f0"
+                      strokeDasharray="4 4"
+                      strokeWidth="1"
+                    />
                   );
                 })}
-              </g>
-            </svg>
-          )}
-        </div>
 
-        {/* 1 Card gộp Tổng thu, Tổng chi & Số dư (ẩn sau nút mắt) */}
-        {!loadingTx && (
-          <div className="relative z-10 overflow-hidden rounded-2xl bg-gradient-to-r from-emerald-50/90 via-sky-50/80 to-rose-50/85 p-3 sm:p-4 mt-3.5 shadow-xs">
-            <div className="pointer-events-none absolute -right-5 -top-5 w-20 h-20 rounded-full bg-rose-400/15" />
-            <div className="pointer-events-none absolute -left-5 -bottom-5 w-20 h-20 rounded-full bg-emerald-400/15" />
-            <div className="pointer-events-none absolute left-1/2 -top-3 w-10 h-10 rounded-xl rotate-12 bg-brand-400/10" />
-
-            <div className="relative z-10 grid grid-cols-1 lg:grid-cols-3 divide-y lg:divide-y-0 lg:divide-x divide-slate-200/70">
-              {/* Tổng thu */}
-              <div className="pb-2 lg:pb-0 lg:pr-3 flex items-center justify-between gap-2 min-w-0">
-                <p className="text-xs font-semibold text-emerald-800 flex items-center gap-1.5 shrink-0">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                  <span>Tổng thu</span>
-                </p>
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <MaskedAmount
-                    value={`+${formatVND(txSummary.income)}`}
-                    visible={visibleTxFields.income}
-                    className="text-sm sm:text-base font-extrabold text-emerald-800"
-                  />
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      toggleTxField("income");
-                    }}
-                    title={visibleTxFields.income ? "Ẩn" : "Xem"}
-                    aria-label="Ẩn hoặc hiện tổng thu"
-                    className="w-6 h-6 rounded-lg bg-white/80 hover:bg-white text-emerald-700 flex items-center justify-center shrink-0 transition-colors"
-                  >
-                    <i
-                      className={`fi ${
-                        visibleTxFields.income ? "fi-rr-eye-crossed" : "fi-rr-eye"
-                      } text-xs`}
+                <g key={txChartFilter}>
+                  {/* Vùng nền mờ dần từ trên xuống */}
+                  {showIncome && (
+                    <path
+                      d={incomeAreaPath}
+                      fill="url(#incomeAreaGrad)"
+                      className="animate-chart-area"
                     />
-                  </button>
+                  )}
+                  {showExpense && (
+                    <path
+                      d={expenseAreaPath}
+                      fill="url(#expenseAreaGrad)"
+                      className="animate-chart-area"
+                    />
+                  )}
+
+                  {/* Đường biểu đồ mượt */}
+                  {showIncome && (
+                    <path
+                      d={incomeLinePath}
+                      pathLength={1}
+                      fill="none"
+                      stroke="#059669"
+                      strokeWidth="2.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="animate-chart-line"
+                    />
+                  )}
+                  {showExpense && (
+                    <path
+                      d={expenseLinePath}
+                      pathLength={1}
+                      fill="none"
+                      stroke="#e11d48"
+                      strokeWidth="2.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="animate-chart-line"
+                      style={{ animationDelay: showIncome ? "120ms" : "0ms" }}
+                    />
+                  )}
+
+                  {/* Điểm dữ liệu & nhãn ngày (7 ngày gần nhất) */}
+                  {chartData.days.map((d, idx) => {
+                    const cx = getX(idx);
+                    const dotDelay = `${140 + idx * 65}ms`;
+                    return (
+                      <g key={d.date}>
+                        {showIncome && (
+                          <circle
+                            cx={cx}
+                            cy={getY(d.income)}
+                            r="4.2"
+                            fill="#059669"
+                            stroke="#fff"
+                            strokeWidth="1.8"
+                            className="animate-chart-dot"
+                            style={{ animationDelay: dotDelay }}
+                          />
+                        )}
+
+                        {showExpense && (
+                          <circle
+                            cx={cx}
+                            cy={getY(d.expense)}
+                            r="4.2"
+                            fill="#e11d48"
+                            stroke="#fff"
+                            strokeWidth="1.8"
+                            className="animate-chart-dot"
+                            style={{ animationDelay: dotDelay }}
+                          />
+                        )}
+
+                        <text
+                          x={cx}
+                          y={svgHeight - 6}
+                          textAnchor="middle"
+                          fontSize="11"
+                          fontWeight="600"
+                          fill="#64748b"
+                        >
+                          {d.label}
+                        </text>
+                      </g>
+                    );
+                  })}
+                </g>
+              </svg>
+            )}
+          </div>
+
+          {/* 1 Card gộp Tổng thu, Tổng chi & Số dư (ẩn sau nút mắt) */}
+          {!loadingTx && (
+            <div className="relative z-10 overflow-hidden rounded-2xl bg-gradient-to-r from-emerald-50/90 via-sky-50/80 to-rose-50/85 p-3 sm:p-4 mt-3.5 shadow-xs">
+              <div className="pointer-events-none absolute -right-5 -top-5 w-20 h-20 rounded-full bg-rose-400/15" />
+              <div className="pointer-events-none absolute -left-5 -bottom-5 w-20 h-20 rounded-full bg-emerald-400/15" />
+              <div className="pointer-events-none absolute left-1/2 -top-3 w-10 h-10 rounded-xl rotate-12 bg-brand-400/10" />
+
+              <div className="relative z-10 grid grid-cols-1 lg:grid-cols-3 divide-y lg:divide-y-0 lg:divide-x divide-slate-200/70">
+                {/* Tổng thu */}
+                <div className="pb-2 lg:pb-0 lg:pr-3 flex items-center justify-between gap-2 min-w-0">
+                  <p className="text-xs font-semibold text-emerald-800 flex items-center gap-1.5 shrink-0">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                    <span>Tổng thu</span>
+                  </p>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <MaskedAmount
+                      value={`+${formatVND(txSummary.income)}`}
+                      visible={visibleTxFields.income}
+                      className="text-sm sm:text-base font-extrabold text-emerald-800"
+                    />
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleTxField("income");
+                      }}
+                      title={visibleTxFields.income ? "Ẩn" : "Xem"}
+                      aria-label="Ẩn hoặc hiện tổng thu"
+                      className="w-6 h-6 rounded-lg bg-white/80 hover:bg-white text-emerald-700 flex items-center justify-center shrink-0 transition-colors"
+                    >
+                      <i
+                        className={`fi ${visibleTxFields.income ? "fi-rr-eye-crossed" : "fi-rr-eye"
+                          } text-xs`}
+                      />
+                    </button>
+                  </div>
                 </div>
-              </div>
 
-              {/* Tổng chi */}
-              <div className="py-2 lg:py-0 lg:px-3 flex items-center justify-between gap-2 min-w-0">
-                <p className="text-xs font-semibold text-rose-800 flex items-center gap-1.5 shrink-0">
-                  <span className="w-2 h-2 rounded-full bg-rose-500" />
-                  <span>Tổng chi</span>
-                </p>
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <MaskedAmount
-                    value={`-${formatVND(txSummary.expense)}`}
-                    visible={visibleTxFields.expense}
-                    className="text-sm sm:text-base font-extrabold text-rose-800"
-                  />
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      toggleTxField("expense");
-                    }}
-                    title={visibleTxFields.expense ? "Ẩn" : "Xem"}
-                    aria-label="Ẩn hoặc hiện tổng chi"
-                    className="w-6 h-6 rounded-lg bg-white/80 hover:bg-white text-rose-700 flex items-center justify-center shrink-0 transition-colors"
-                  >
-                    <i
-                      className={`fi ${
-                        visibleTxFields.expense ? "fi-rr-eye-crossed" : "fi-rr-eye"
-                      } text-xs`}
+                {/* Tổng chi */}
+                <div className="py-2 lg:py-0 lg:px-3 flex items-center justify-between gap-2 min-w-0">
+                  <p className="text-xs font-semibold text-rose-800 flex items-center gap-1.5 shrink-0">
+                    <span className="w-2 h-2 rounded-full bg-rose-500" />
+                    <span>Tổng chi</span>
+                  </p>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <MaskedAmount
+                      value={`-${formatVND(txSummary.expense)}`}
+                      visible={visibleTxFields.expense}
+                      className="text-sm sm:text-base font-extrabold text-rose-800"
                     />
-                  </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleTxField("expense");
+                      }}
+                      title={visibleTxFields.expense ? "Ẩn" : "Xem"}
+                      aria-label="Ẩn hoặc hiện tổng chi"
+                      className="w-6 h-6 rounded-lg bg-white/80 hover:bg-white text-rose-700 flex items-center justify-center shrink-0 transition-colors"
+                    >
+                      <i
+                        className={`fi ${visibleTxFields.expense ? "fi-rr-eye-crossed" : "fi-rr-eye"
+                          } text-xs`}
+                      />
+                    </button>
+                  </div>
                 </div>
-              </div>
 
-              {/* Số dư */}
-              <div className="pt-2 lg:pt-0 lg:pl-3 flex items-center justify-between gap-2 min-w-0">
-                <p className="text-xs font-semibold text-brand-800 flex items-center gap-1.5 shrink-0">
-                  <span className="w-2 h-2 rounded-full bg-brand-600" />
-                  <span>Số dư</span>
-                </p>
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <MaskedAmount
-                    value={`${txSummary.balance >= 0 ? "" : "-"}${formatVND(
-                      Math.abs(txSummary.balance)
-                    )}`}
-                    visible={visibleTxFields.balance}
-                    className={`text-sm sm:text-base font-extrabold ${
-                      txSummary.balance >= 0 ? "text-brand-800" : "text-rose-700"
-                    }`}
-                  />
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      toggleTxField("balance");
-                    }}
-                    title={visibleTxFields.balance ? "Ẩn" : "Xem"}
-                    aria-label="Ẩn hoặc hiện số dư"
-                    className="w-6 h-6 rounded-lg bg-white/80 hover:bg-white text-brand-700 flex items-center justify-center shrink-0 transition-colors"
-                  >
-                    <i
-                      className={`fi ${
-                        visibleTxFields.balance ? "fi-rr-eye-crossed" : "fi-rr-eye"
-                      } text-xs`}
+                {/* Số dư */}
+                <div className="pt-2 lg:pt-0 lg:pl-3 flex items-center justify-between gap-2 min-w-0">
+                  <p className="text-xs font-semibold text-brand-800 flex items-center gap-1.5 shrink-0">
+                    <span className="w-2 h-2 rounded-full bg-brand-600" />
+                    <span>Số dư</span>
+                  </p>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <MaskedAmount
+                      value={`${txSummary.balance >= 0 ? "" : "-"}${formatVND(
+                        Math.abs(txSummary.balance)
+                      )}`}
+                      visible={visibleTxFields.balance}
+                      className={`text-sm sm:text-base font-extrabold ${txSummary.balance >= 0 ? "text-brand-800" : "text-rose-700"
+                        }`}
                     />
-                  </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleTxField("balance");
+                      }}
+                      title={visibleTxFields.balance ? "Ẩn" : "Xem"}
+                      aria-label="Ẩn hoặc hiện số dư"
+                      className="w-6 h-6 rounded-lg bg-white/80 hover:bg-white text-brand-700 flex items-center justify-center shrink-0 transition-colors"
+                    >
+                      <i
+                        className={`fi ${visibleTxFields.balance ? "fi-rr-eye-crossed" : "fi-rr-eye"
+                          } text-xs`}
+                      />
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
-        )}
+          )}
         </div>
       </div>
 
@@ -772,11 +768,10 @@ export default function DashboardView({
                 >
                   <span className="w-6 h-6 rounded-lg bg-brand-100/80 text-brand-600 flex items-center justify-center shrink-0">
                     <i
-                      className={`fi ${
-                        ev.isLunarRecurring || ev.isSolarRecurring
+                      className={`fi ${ev.isLunarRecurring || ev.isSolarRecurring
                           ? "fi-rr-refresh"
                           : "fi-sr-calendar-star"
-                      } text-xs`}
+                        } text-xs`}
                     />
                   </span>
                   <p className="text-xs sm:text-sm text-slate-900 truncate flex-1">
@@ -816,11 +811,10 @@ export default function DashboardView({
                   >
                     <span className="w-6 h-6 rounded-lg bg-amber-100/80 text-amber-700 flex items-center justify-center shrink-0">
                       <i
-                        className={`fi ${
-                          ev.isLunarRecurring || ev.isSolarRecurring
+                        className={`fi ${ev.isLunarRecurring || ev.isSolarRecurring
                             ? "fi-rr-refresh"
                             : "fi-rr-calendar-clock"
-                        } text-xs`}
+                          } text-xs`}
                       />
                     </span>
                     <span className="px-1.5 py-0.5 rounded-md bg-amber-50 border border-amber-200/70 text-amber-800 text-[11px] font-bold shrink-0 tabular-nums">

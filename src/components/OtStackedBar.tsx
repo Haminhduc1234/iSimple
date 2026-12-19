@@ -47,7 +47,7 @@ export function OtChartLegend({ className = "" }: { className?: string }) {
       </span>
       <span className="flex items-center gap-1 text-violet-700">
         <span className="w-2.5 h-2.5 rounded-full bg-violet-500" />
-        Bonus (+0.5h)
+        Bonus
       </span>
     </div>
   );

@@ -81,6 +81,9 @@ export default function LunarCalendarView({
   const [showSalaryModal, setShowSalaryModal] = useState(false);
   const otScrollRef = useRef<HTMLDivElement | null>(null);
   const todayOtBarRef = useRef<HTMLButtonElement | null>(null);
+  const [monthSlideDir, setMonthSlideDir] = useState<"left" | "right" | null>(null);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const swipedMonthRef = useRef(false);
   const [showSalary, setShowSalary] = useState(false);
   const [salaryInput, setSalaryInput] = useState("");
   const baseSalary = useMemo(
@@ -251,6 +254,7 @@ export default function LunarCalendarView({
   }, [loadingWorkLogs, viewYear, viewMonth, todayISO]);
 
   const handlePrevMonth = () => {
+    setMonthSlideDir("left");
     if (viewMonth === 0) {
       setViewMonth(11);
       setViewYear((y) => y - 1);
@@ -260,6 +264,7 @@ export default function LunarCalendarView({
   };
 
   const handleNextMonth = () => {
+    setMonthSlideDir("right");
     if (viewMonth === 11) {
       setViewMonth(0);
       setViewYear((y) => y + 1);
@@ -268,7 +273,40 @@ export default function LunarCalendarView({
     }
   };
 
+  const handleCalendarTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 1) return;
+    swipedMonthRef.current = false;
+    touchStartRef.current = {
+      x: e.touches[0].clientX,
+      y: e.touches[0].clientY,
+    };
+  };
+
+  const handleCalendarTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    const start = touchStartRef.current;
+    touchStartRef.current = null;
+    if (!start || e.changedTouches.length !== 1) return;
+    const dx = e.changedTouches[0].clientX - start.x;
+    const dy = e.changedTouches[0].clientY - start.y;
+    if (Math.abs(dx) >= 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      swipedMonthRef.current = true;
+      if (dx < 0) {
+        handleNextMonth();
+      } else {
+        handlePrevMonth();
+      }
+    }
+  };
+
+  const handleCalendarTouchCancel = () => {
+    touchStartRef.current = null;
+  };
+
   const handleSelectDay = (date: Date) => {
+    if (swipedMonthRef.current) {
+      swipedMonthRef.current = false;
+      return;
+    }
     const iso = toISODateString(date);
     const existingLog = workLogsMap[iso];
     setSelectedDate(date);
@@ -433,7 +471,12 @@ export default function LunarCalendarView({
   return (
     <div className="space-y-3 sm:space-y-5">
       {/* Bảng lịch tháng */}
-      <div className="relative overflow-hidden app-card bg-gradient-to-tr from-sky-50/45 via-white to-violet-50/45 p-4 sm:p-6">
+      <div
+        onTouchStart={handleCalendarTouchStart}
+        onTouchEnd={handleCalendarTouchEnd}
+        onTouchCancel={handleCalendarTouchCancel}
+        className="relative overflow-hidden touch-pan-y app-card bg-gradient-to-tr from-sky-50/45 via-white to-violet-50/45 p-4 sm:p-6"
+      >
         <div className="pointer-events-none absolute -left-12 -top-12 w-44 h-44 rounded-full bg-sky-400/10" />
         <div className="pointer-events-none absolute -right-10 -bottom-10 w-36 h-36 rounded-full bg-violet-400/10" />
         <div className="pointer-events-none absolute right-14 top-5 w-10 h-10 rounded-2xl rotate-12 border border-brand-200/40 bg-brand-100/25" />
@@ -453,6 +496,11 @@ export default function LunarCalendarView({
               <button
                 type="button"
                 onClick={() => {
+                  const targetKey = today.getFullYear() * 12 + today.getMonth();
+                  const currentKey = viewYear * 12 + viewMonth;
+                  if (targetKey !== currentKey) {
+                    setMonthSlideDir(targetKey > currentKey ? "right" : "left");
+                  }
                   setViewYear(today.getFullYear());
                   setViewMonth(today.getMonth());
                 }}
@@ -483,11 +531,21 @@ export default function LunarCalendarView({
           ))}
         </div>
 
-        <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
+        <div
+          key={`${viewYear}-${viewMonth}`}
+          className={`grid grid-cols-7 gap-1.5 sm:gap-2 ${
+            monthSlideDir === "right"
+              ? "animate-screen-right"
+              : monthSlideDir === "left"
+                ? "animate-screen-left"
+                : ""
+          }`}
+        >
           {calendarCells.map(({ date, inCurrentMonth }) => {
             const iso = toISODateString(date);
             const isToday = iso === todayISO;
             const isSelected = iso === selectedISO && showEventModal;
+            const isHighlighted = isSelected || isToday;
             const [ld, lm, , isLeap] = convertSolar2Lunar(
               date.getDate(),
               date.getMonth() + 1,
@@ -513,18 +571,20 @@ export default function LunarCalendarView({
                 key={iso}
                 onClick={() => handleSelectDay(date)}
                 className={`relative min-h-[62px] sm:min-h-[82px] p-1 sm:p-2 rounded-2xl flex flex-col items-center justify-between border transition-all active:scale-95 ${isSelected
-                  ? "bg-brand-600 text-white border-brand-600 shadow-sm"
+                  ? "bg-brand-600 text-white border-brand-600 shadow-md ring-2 ring-brand-300 ring-offset-1"
                   : isToday
-                    ? "bg-brand-50 text-brand-700 border-brand-300"
-                    : log?.isDayOff && inCurrentMonth
-                      ? "bg-amber-50/80 hover:bg-amber-100/70 border-amber-200 text-slate-900"
-                      : inCurrentMonth
-                        ? "bg-white hover:bg-slate-50 border-slate-100 text-slate-900"
-                        : "bg-slate-50/50 border-transparent text-slate-300"
+                    ? "bg-gradient-to-br from-brand-600 to-indigo-600 text-white border-brand-600 shadow-md shadow-brand-500/30 ring-2 ring-brand-300/80 ring-offset-1"
+                    : hasEvent && inCurrentMonth
+                      ? "bg-red-50/80 hover:bg-red-100/70 border-red-200 text-slate-900"
+                      : (log?.isDayOff || holidayName) && inCurrentMonth
+                        ? "bg-amber-50/80 hover:bg-amber-100/70 border-amber-200 text-slate-900"
+                        : inCurrentMonth
+                          ? "bg-white hover:bg-slate-50 border-slate-100 text-slate-900"
+                          : "bg-slate-50/50 border-transparent text-slate-300"
                   }`}
               >
                 <span
-                  className={`text-sm sm:text-base font-bold ${!isSelected && isSunday && inCurrentMonth ? "text-lunar-600" : ""
+                  className={`text-sm sm:text-base font-bold ${isToday ? "font-extrabold" : ""} ${!isHighlighted && isSunday && inCurrentMonth ? "text-lunar-600" : ""
                     }`}
                 >
                   {date.getDate()}
@@ -537,7 +597,7 @@ export default function LunarCalendarView({
                       <i
                         title={holidayName}
                         aria-label={holidayName}
-                        className={`fi fi-sr-star text-[9px] sm:text-[10px] leading-none shrink-0 ${isSelected
+                        className={`fi fi-sr-star text-[9px] sm:text-[10px] leading-none shrink-0 ${isHighlighted
                           ? "text-amber-300"
                           : inCurrentMonth
                             ? "text-amber-500"
@@ -547,13 +607,13 @@ export default function LunarCalendarView({
                     )}
                     {hasEvent && (
                       <span
-                        className={`w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full shrink-0 ${isSelected ? "bg-amber-300" : "bg-red-500"
+                        className={`w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full shrink-0 bg-red-500 ${isHighlighted ? "ring-1 ring-white/90" : ""
                           }`}
                       />
                     )}
                     {inCurrentMonth && log?.isDayOff && (
                       <span
-                        className={`text-[9px] px-1 rounded font-bold ${isSelected ? "bg-white/25 text-white" : "bg-amber-200/80 text-amber-900"
+                        className={`text-[9px] px-1 rounded font-bold ${isHighlighted ? "bg-white/25 text-white" : "bg-amber-200/80 text-amber-900"
                           }`}
                       >
                         Nghỉ
@@ -561,7 +621,7 @@ export default function LunarCalendarView({
                     )}
                     {inCurrentMonth && log?.otHours > 0 && (
                       <span
-                        className={`text-[9px] px-1 rounded font-bold ${isSelected
+                        className={`text-[9px] px-1 rounded font-bold ${isHighlighted
                           ? "bg-emerald-400/30 text-white"
                           : "bg-emerald-100 text-emerald-700"
                           }`}
@@ -573,7 +633,7 @@ export default function LunarCalendarView({
                 ) : null}
 
                 <span
-                  className={`text-[10px] sm:text-xs font-medium ${isSelected
+                  className={`text-[10px] sm:text-xs font-medium ${isHighlighted
                     ? "text-white/90"
                     : isLunarSpecial && inCurrentMonth
                       ? "text-lunar-600 font-semibold"
