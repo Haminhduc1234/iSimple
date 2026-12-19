@@ -5,6 +5,7 @@ interface SendNotificationBody {
   title: string;
   body: string;
   targetUserId: string; // "all" hoặc uid
+  targetUserIds?: string[]; // danh sách nhiều uid khi gửi cho một vài người
   familyId?: string;
   tokens?: string[];
   excludeToken?: string;
@@ -22,6 +23,7 @@ export async function POST(request: NextRequest) {
       title,
       body,
       targetUserId,
+      targetUserIds,
       familyId = "",
       tokens,
       excludeToken,
@@ -58,8 +60,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    let senderUid = "";
     try {
-      await admin.auth().verifyIdToken(idToken);
+      const decoded = await admin.auth().verifyIdToken(idToken);
+      senderUid = decoded.uid || "";
     } catch {
       return NextResponse.json(
         { ok: false, error: "Token xác thực không hợp lệ hoặc đã hết hạn." },
@@ -87,16 +91,30 @@ export async function POST(request: NextRequest) {
     };
 
     if (collectedTokens.size === 0) {
-      if (targetUserId.startsWith("family:")) {
+      if (Array.isArray(targetUserIds) && targetUserIds.length > 0) {
+        const uniqueIds = Array.from(
+          new Set(targetUserIds.filter((uid) => Boolean(uid) && uid !== senderUid))
+        );
+        const docs = await Promise.all(
+          uniqueIds.map((uid) => db.collection("users").doc(uid).get())
+        );
+        for (const userDoc of docs) {
+          addDocTokens(userDoc.data());
+        }
+      } else if (targetUserId.startsWith("family:")) {
         const famId = targetUserId.slice("family:".length);
         const snap = await db.collection("users").where("familyId", "==", famId).get();
-        snap.forEach((doc) => addDocTokens(doc.data()));
+        snap.forEach((doc) => {
+          if (doc.id !== senderUid) addDocTokens(doc.data());
+        });
       } else if (targetUserId === "all") {
         const snap = familyId
           ? await db.collection("users").where("familyId", "==", familyId).get()
           : await db.collection("users").get();
-        snap.forEach((doc) => addDocTokens(doc.data()));
-      } else {
+        snap.forEach((doc) => {
+          if (doc.id !== senderUid) addDocTokens(doc.data());
+        });
+      } else if (targetUserId !== senderUid) {
         const userDoc = await db.collection("users").doc(targetUserId).get();
         addDocTokens(userDoc.data());
       }
@@ -142,6 +160,7 @@ export async function POST(request: NextRequest) {
         notifType,
         refId: refId || "",
         eventDate: eventDate || "",
+        senderId: senderUid,
         senderName: senderName || "",
         priority: priority || "normal",
       },

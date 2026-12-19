@@ -180,6 +180,7 @@ export default function HomePage() {
     addMoneyFund,
     updateMoneyFund,
     deleteMoneyFund,
+    reorderMoneyFunds,
   } = useAppData();
 
   // Fallback nếu giao dịch tham chiếu từ thông báo không còn tồn tại sau khi tải xong
@@ -361,6 +362,7 @@ export default function HomePage() {
           onAddFund={addMoneyFund}
           onUpdateFund={updateMoneyFund}
           onDeleteFund={deleteMoneyFund}
+          onReorderFunds={reorderMoneyFunds}
           onNotify={showToast}
         />
       )}

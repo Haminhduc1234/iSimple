@@ -19,6 +19,7 @@ interface NotificationsViewProps {
     body: string;
     targetUserId: string;
     targetUserName?: string;
+    targetUsers?: { uid: string; displayName: string }[];
     priority: NotificationPriority;
   }) => Promise<{ ok: boolean; message: string }>;
   onMarkRead: (id: string) => Promise<void>;
@@ -49,7 +50,8 @@ export default function NotificationsView({
   const isAdminOrSuper = user?.role === "super_admin" || user?.role === "admin";
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
-  const [targetUserId, setTargetUserId] = useState("all");
+  const [sendToAll, setSendToAll] = useState(true);
+  const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
   const [priority, setPriority] = useState<NotificationPriority>("normal");
   const [sending, setSending] = useState(false);
   const [confirmDeleteNotif, setConfirmDeleteNotif] = useState<AppNotification | null>(null);
@@ -59,6 +61,8 @@ export default function NotificationsView({
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
   const [detailNotif, setDetailNotif] = useState<AppNotification | null>(null);
   const [openSwipedNotifId, setOpenSwipedNotifId] = useState<string | null>(null);
+
+  const recipientUsers = usersList.filter((u) => u.uid !== user?.uid);
 
   const unreadCount = user
     ? notifications.filter((n) => !n.readBy.includes(user.uid)).length
@@ -79,27 +83,63 @@ export default function NotificationsView({
     return () => observer.disconnect();
   }, [visibleCount, notifications.length]);
 
+  const toggleRecipient = (uid: string) => {
+    setSelectedUserIds((prev) =>
+      prev.includes(uid) ? prev.filter((id) => id !== uid) : [...prev, uid]
+    );
+  };
+
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim() || !body.trim()) return;
+    if (!sendToAll && selectedUserIds.length === 0) {
+      onNotify?.("Chưa chọn người nhận", "Vui lòng chọn ít nhất 1 người nhận.", "error");
+      return;
+    }
     setSending(true);
     try {
-      const targetUser = usersList.find((u) => u.uid === targetUserId);
-      const res = await onSendNotification({
-        title,
-        body,
-        targetUserId,
-        targetUserName:
-          targetUserId === "all" ? "Tất cả người dùng" : targetUser?.displayName || "Người dùng",
-        priority,
-      });
+      const selectedUsers = sendToAll
+        ? []
+        : recipientUsers
+          .filter((u) => selectedUserIds.includes(u.uid))
+          .map((u) => ({ uid: u.uid, displayName: u.displayName || u.email || "Người dùng" }));
+
+      const res = await onSendNotification(
+        sendToAll
+          ? {
+            title,
+            body,
+            targetUserId: "all",
+            targetUserName: "Tất cả người dùng",
+            priority,
+          }
+          : selectedUsers.length === 1
+            ? {
+              title,
+              body,
+              targetUserId: selectedUsers[0].uid,
+              targetUserName: selectedUsers[0].displayName,
+              priority,
+            }
+            : {
+              title,
+              body,
+              targetUserId: selectedUsers[0].uid,
+              targetUserName: `${selectedUsers.length} người nhận`,
+              targetUsers: selectedUsers,
+              priority,
+            }
+      );
       onNotify?.(
         res.ok ? "Đã gửi thông báo" : "Lỗi gửi thông báo",
         res.message,
         res.ok ? "success" : "error"
       );
-      setTitle("");
-      setBody("");
+      if (res.ok) {
+        setTitle("");
+        setBody("");
+        if (!sendToAll) setSelectedUserIds([]);
+      }
     } finally {
       setSending(false);
     }
@@ -122,19 +162,93 @@ export default function NotificationsView({
             </h3>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1.5">Người nhận</label>
-              <select
-                value={targetUserId}
-                onChange={(e) => setTargetUserId(e.target.value)}
-                className="app-select"
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-xs font-semibold text-slate-600">Người nhận</label>
+                {!sendToAll && recipientUsers.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSelectedUserIds((prev) =>
+                        prev.length === recipientUsers.length ? [] : recipientUsers.map((u) => u.uid)
+                      )
+                    }
+                    className="text-[11px] font-semibold text-brand-600 hover:text-brand-700"
+                  >
+                    {selectedUserIds.length === recipientUsers.length ? "Bỏ chọn hết" : "Chọn tất cả"}
+                  </button>
+                )}
+              </div>
+
+              <div
+                role="radiogroup"
+                aria-label="Chế độ chọn người nhận"
+                className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-slate-100/90 border border-slate-200/70"
               >
-                <option value="all">Tất cả ({usersList.length})</option>
-                {usersList.map((u) => (
-                  <option key={u.uid} value={u.uid}>
-                    {u.displayName} ({u.email})
-                  </option>
-                ))}
-              </select>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={sendToAll}
+                  onClick={() => setSendToAll(true)}
+                  className={`min-h-[38px] py-1.5 px-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${sendToAll
+                    ? "bg-white text-brand-700 shadow-sm ring-1 ring-brand-200/80"
+                    : "text-slate-500 hover:text-slate-800"
+                    }`}
+                >
+                  <i className={`fi fi-rr-users text-xs ${sendToAll ? "text-brand-600" : "text-slate-400"}`} />
+                  <span>Tất cả ({recipientUsers.length})</span>
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={!sendToAll}
+                  onClick={() => setSendToAll(false)}
+                  className={`min-h-[38px] py-1.5 px-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${!sendToAll
+                    ? "bg-white text-brand-700 shadow-sm ring-1 ring-brand-200/80"
+                    : "text-slate-500 hover:text-slate-800"
+                    }`}
+                >
+                  <i className={`fi fi-rr-user-check text-xs ${!sendToAll ? "text-brand-600" : "text-slate-400"}`} />
+                  <span>
+                    Chọn người{selectedUserIds.length > 0 ? ` (${selectedUserIds.length})` : ""}
+                  </span>
+                </button>
+              </div>
+
+              {!sendToAll && (
+                <div className="mt-2 max-h-48 overflow-y-auto rounded-2xl border border-slate-200 bg-white/90 p-1.5 space-y-1">
+                  {recipientUsers.length === 0 ? (
+                    <p className="text-xs text-slate-400 text-center py-3">Không có người dùng khác để gửi.</p>
+                  ) : (
+                    recipientUsers.map((u) => {
+                      const checked = selectedUserIds.includes(u.uid);
+                      return (
+                        <button
+                          key={u.uid}
+                          type="button"
+                          onClick={() => toggleRecipient(u.uid)}
+                          className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left transition-colors ${checked
+                            ? "bg-brand-50 text-brand-900"
+                            : "hover:bg-slate-50 text-slate-700"
+                            }`}
+                        >
+                          <span
+                            className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 transition-colors ${checked
+                              ? "bg-brand-600 border-brand-600 text-white"
+                              : "border-slate-300 bg-white"
+                              }`}
+                          >
+                            {checked && <i className="fi fi-rr-check text-[10px] leading-none" />}
+                          </span>
+                          <div className="min-w-0 flex gap-2 items-center">
+                            <p className="text-xs font-semibold truncate">{u.displayName}</p>
+                            <p className="text-[11px] text-slate-400 truncate">{u.email}</p>
+                          </div>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              )}
             </div>
 
             <div>
@@ -146,8 +260,8 @@ export default function NotificationsView({
                     type="button"
                     onClick={() => setPriority(p)}
                     className={`min-h-[44px] py-2 px-2 rounded-2xl border text-xs font-semibold transition-all ${priority === p
-                        ? "border-brand-600 bg-brand-50 text-brand-700"
-                        : "border-slate-200 bg-slate-50 text-slate-600"
+                      ? "border-brand-600 bg-brand-50 text-brand-700"
+                      : "border-slate-200 bg-slate-50 text-slate-600"
                       }`}
                   >
                     {PRIORITY_BADGE[p].label}
@@ -182,11 +296,17 @@ export default function NotificationsView({
 
             <button
               type="submit"
-              disabled={sending}
+              disabled={sending || (!sendToAll && selectedUserIds.length === 0)}
               className="app-btn-primary"
             >
               <i className="fi fi-rr-paper-plane text-sm" />
-              <span>{sending ? "Đang gửi..." : "Gửi thông báo"}</span>
+              <span>
+                {sending
+                  ? "Đang gửi..."
+                  : !sendToAll && selectedUserIds.length > 0
+                    ? `Gửi tới ${selectedUserIds.length} người`
+                    : "Gửi thông báo"}
+              </span>
             </button>
           </form>
         )}
@@ -315,6 +435,8 @@ export default function NotificationsView({
       <NotificationDetailModal
         notification={detailNotif}
         onClose={() => setDetailNotif(null)}
+        showRecipients={isAdminOrSuper}
+        usersList={usersList}
       />
 
       <ConfirmModal

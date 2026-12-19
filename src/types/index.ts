@@ -84,6 +84,8 @@ export interface MoneyFund {
   name: string;
   amount: number;
   note?: string;
+  order?: number;
+  colorIndex?: number;
   history?: FundHistoryItem[];
   createdAt: number;
   updatedAt?: number;

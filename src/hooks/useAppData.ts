@@ -215,6 +215,7 @@ export function useAppData() {
       const list = Array.from(merged.values())
         .filter((n) => !n.deletedBy?.includes(userUid))
         .filter((n) => !n.familyId || n.familyId === userFamilyId)
+        .filter((n) => n.senderId !== userUid)
         .sort((a, b) => b.createdAt - a.createdAt);
       setNotifications(list);
     };
@@ -414,7 +415,12 @@ export function useAppData() {
       (snap) => {
         const list = snap.docs
           .map((d) => ({ id: d.id, ...d.data() } as MoneyFund))
-          .sort((a, b) => b.createdAt - a.createdAt);
+          .sort((a, b) => {
+            const ao = typeof a.order === "number" ? a.order : Number.MAX_SAFE_INTEGER;
+            const bo = typeof b.order === "number" ? b.order : Number.MAX_SAFE_INTEGER;
+            if (ao !== bo) return ao - bo;
+            return b.createdAt - a.createdAt;
+          });
         setMoneyFunds(list);
         setLoadingStates((s) => ({ ...s, funds: false }));
       },
@@ -448,6 +454,9 @@ export function useAppData() {
     getFirebaseMessaging().then((messaging) => {
       if (!messaging) return;
       unsubMsg = onMessage(messaging, (payload) => {
+        if (payload.data?.senderId && userUid && payload.data.senderId === userUid) {
+          return;
+        }
         const title = payload.notification?.title || payload.data?.title || "Thông báo mới";
         const body = payload.notification?.body || payload.data?.body || "";
         const rawType = payload.data?.notifType;
@@ -497,7 +506,7 @@ export function useAppData() {
     return () => {
       if (unsubMsg) unsubMsg();
     };
-  }, [triggerToast]);
+  }, [triggerToast, userUid]);
 
   const sendNotification = useCallback(
     async (payload: {
@@ -505,6 +514,7 @@ export function useAppData() {
       body: string;
       targetUserId: string;
       targetUserName?: string;
+      targetUsers?: { uid: string; displayName: string }[];
       familyId?: string;
       priority: NotificationPriority;
       excludeSelfDevice?: boolean;
@@ -514,6 +524,19 @@ export function useAppData() {
     }) => {
       if (!user || !isFirebaseConfigured || !db) {
         return { ok: false, message: "Chưa đăng nhập hoặc chưa kết nối Firebase" };
+      }
+
+      const recipients =
+        Array.isArray(payload.targetUsers) && payload.targetUsers.length > 0
+          ? payload.targetUsers.filter((u) => u.uid !== user.uid)
+          : null;
+
+      if (payload.targetUsers && (!recipients || recipients.length === 0)) {
+        return { ok: false, message: "Không gửi thông báo cho chính mình." };
+      }
+
+      if (!recipients && payload.targetUserId === user.uid) {
+        return { ok: false, message: "Không gửi thông báo cho chính mình." };
       }
 
       let pushResult = "Đã lưu thông báo In-App";
@@ -531,6 +554,7 @@ export function useAppData() {
             title: payload.title,
             body: payload.body,
             targetUserId: payload.targetUserId,
+            ...(recipients ? { targetUserIds: recipients.map((u) => u.uid) } : {}),
             familyId: payload.familyId || "",
             excludeToken: payload.excludeSelfDevice ? currentFcmToken || undefined : undefined,
             notifType: payload.notifType || "notification",
@@ -547,6 +571,31 @@ export function useAppData() {
         pushResult = "Đã lưu In-App (lỗi kết nối API Push)";
       }
 
+      const now = Date.now();
+      if (recipients && recipients.length > 0) {
+        const batch = writeBatch(db);
+        for (const recipient of recipients) {
+          const notifRef = doc(collection(db, "notifications"));
+          const notifDoc: Omit<AppNotification, "id"> = {
+            title: payload.title.trim(),
+            body: payload.body.trim(),
+            senderId: user.uid,
+            senderName: user.displayName,
+            targetUserId: recipient.uid,
+            targetUserName: recipient.displayName || "Người dùng",
+            ...(payload.familyId ? { familyId: payload.familyId } : {}),
+            priority: payload.priority,
+            readBy: [user.uid],
+            createdAt: now,
+            pushSent,
+            pushResult,
+          };
+          batch.set(notifRef, notifDoc);
+        }
+        await batch.commit();
+        return { ok: true, message: pushResult };
+      }
+
       const notifDoc: Omit<AppNotification, "id"> = {
         title: payload.title.trim(),
         body: payload.body.trim(),
@@ -557,7 +606,7 @@ export function useAppData() {
         ...(payload.familyId ? { familyId: payload.familyId } : {}),
         priority: payload.priority,
         readBy: [user.uid],
-        createdAt: Date.now(),
+        createdAt: now,
         pushSent,
         pushResult,
       };
@@ -864,8 +913,13 @@ export function useAppData() {
           : await getAllUserIds();
       }
 
+      // Loại bỏ senderId vì người gửi không nhận và không hiển thị thông báo của chính mình
+      if (n.senderId) {
+        recipientIds = recipientIds.filter((uid) => uid !== n.senderId);
+      }
+
       return (
-        recipientIds.length > 0 &&
+        recipientIds.length === 0 ||
         recipientIds.every((uid) => nextDeletedBy.has(uid))
       );
     },
@@ -1368,10 +1422,26 @@ export function useAppData() {
           createdAt: now,
         },
       ];
+      const minOrder = moneyFunds.reduce(
+        (min, f) => (typeof f.order === "number" ? Math.min(min, f.order) : min),
+        0
+      );
+      const THEME_COUNT = 5;
+      const colorCounts = new Array<number>(THEME_COUNT).fill(0);
+      moneyFunds.forEach((f, idx) => {
+        const ci =
+          typeof f.colorIndex === "number"
+            ? ((f.colorIndex % THEME_COUNT) + THEME_COUNT) % THEME_COUNT
+            : idx % THEME_COUNT;
+        colorCounts[ci] += 1;
+      });
+      const colorIndex = colorCounts.indexOf(Math.min(...colorCounts));
       const cleanItem = {
         name: data.name.trim() || "Quỹ chung",
         amount: initialAmount,
         note: data.note?.trim() || "",
+        order: minOrder - 1,
+        colorIndex,
         history: initialHistory,
         userId: user.uid,
         createdByName: user.displayName,
@@ -1386,7 +1456,7 @@ export function useAppData() {
         showToast("Không thể tạo quỹ", "Kiểm tra kết nối hoặc quyền Firestore.", "error");
       }
     },
-    [user, showToast]
+    [user, moneyFunds, showToast]
   );
 
   const updateMoneyFund = useCallback(
@@ -1453,6 +1523,36 @@ export function useAppData() {
     [showToast]
   );
 
+  const reorderMoneyFunds = useCallback(
+    async (orderedIds: string[]) => {
+      if (!isFirebaseConfigured || !db || orderedIds.length === 0) return;
+
+      const orderMap = new Map(orderedIds.map((id, idx) => [id, idx]));
+      setMoneyFunds((prev) =>
+        [...prev]
+          .map((f) => (orderMap.has(f.id) ? { ...f, order: orderMap.get(f.id)! } : f))
+          .sort((a, b) => {
+            const ao = typeof a.order === "number" ? a.order : Number.MAX_SAFE_INTEGER;
+            const bo = typeof b.order === "number" ? b.order : Number.MAX_SAFE_INTEGER;
+            if (ao !== bo) return ao - bo;
+            return b.createdAt - a.createdAt;
+          })
+      );
+
+      try {
+        const batch = writeBatch(db);
+        orderedIds.forEach((id, idx) => {
+          batch.update(doc(db!, "money_funds", id), { order: idx });
+        });
+        await batch.commit();
+      } catch (err) {
+        console.error("Lỗi lưu thứ tự quỹ:", err);
+        showToast("Không thể lưu thứ tự quỹ", "Kiểm tra kết nối hoặc quyền Firestore.", "error");
+      }
+    },
+    [showToast]
+  );
+
   const unreadCount = user
     ? notifications.filter(
         (n) =>
@@ -1504,5 +1604,6 @@ export function useAppData() {
     addMoneyFund,
     updateMoneyFund,
     deleteMoneyFund,
+    reorderMoneyFunds,
   };
 }

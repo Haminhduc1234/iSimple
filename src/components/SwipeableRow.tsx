@@ -12,6 +12,7 @@ interface SwipeableRowProps {
   deleteAriaLabel?: string;
   containerClassName?: string;
   contentClassName?: string;
+  disabled?: boolean;
   children: React.ReactNode;
 }
 
@@ -26,6 +27,7 @@ export default function SwipeableRow({
   deleteAriaLabel = "Xóa ngay",
   containerClassName = "",
   contentClassName = "",
+  disabled = false,
   children,
 }: SwipeableRowProps) {
   const [dragOffset, setDragOffset] = useState<number | null>(null);
@@ -42,7 +44,7 @@ export default function SwipeableRow({
     dragOffset !== null ? dragOffset : isOpen ? -DELETE_ACTION_WIDTH : 0;
 
   const beginDrag = (clientX: number, clientY: number) => {
-    if (deleting) return;
+    if (deleting || disabled) return;
     startXRef.current = clientX;
     startYRef.current = clientY;
     baseOffsetRef.current = isOpen ? -DELETE_ACTION_WIDTH : 0;
@@ -51,7 +53,7 @@ export default function SwipeableRow({
   };
 
   const moveDrag = (clientX: number, clientY: number) => {
-    if (deleting) return;
+    if (deleting || disabled) return;
     const dx = clientX - startXRef.current;
     const dy = clientY - startYRef.current;
 
@@ -130,12 +132,12 @@ export default function SwipeableRow({
         onTouchEnd={endDrag}
         onTouchCancel={endDrag}
         onMouseDown={(e) => {
-          if (e.button !== 0) return;
+          if (disabled || e.button !== 0) return;
           isMouseDownRef.current = true;
           beginDrag(e.clientX, e.clientY);
         }}
         onMouseMove={(e) => {
-          if (!isMouseDownRef.current) return;
+          if (disabled || !isMouseDownRef.current) return;
           moveDrag(e.clientX, e.clientY);
         }}
         onMouseUp={() => {
@@ -155,7 +157,7 @@ export default function SwipeableRow({
               ? "none"
               : "transform 200ms cubic-bezier(0.22, 1, 0.36, 1)",
         }}
-        className={`relative z-10 touch-pan-y ${contentClassName} ${
+        className={`relative z-10 ${disabled ? "touch-none" : "touch-pan-y"} ${contentClassName} ${
           currentOffset < -1 ? "!rounded-r-none" : ""
         }`}
       >

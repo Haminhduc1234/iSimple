@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { formatVND, toISODateString } from "@/lib/format";
 import { FundHistoryAction, MoneyFund, Transaction, TransactionType } from "@/types";
 import ActionMenu from "@/components/ActionMenu";
@@ -38,6 +39,7 @@ interface ExpenseTrackerViewProps {
     }
   ) => Promise<void>;
   onDeleteFund?: (id: string) => Promise<void>;
+  onReorderFunds?: (orderedIds: string[]) => Promise<void>;
   onNotify?: (title: string, body: string, variant?: "info" | "success" | "error") => void;
 }
 
@@ -122,6 +124,17 @@ const FUND_THEMES = [
   },
 ];
 
+function getFundThemeIndex(fund: MoneyFund): number {
+  if (typeof fund.colorIndex === "number" && Number.isFinite(fund.colorIndex)) {
+    return ((fund.colorIndex % FUND_THEMES.length) + FUND_THEMES.length) % FUND_THEMES.length;
+  }
+  let hash = 0;
+  for (let i = 0; i < fund.id.length; i++) {
+    hash = (hash * 31 + fund.id.charCodeAt(i)) | 0;
+  }
+  return Math.abs(hash) % FUND_THEMES.length;
+}
+
 export default function ExpenseTrackerView({
   transactions,
   moneyFunds = [],
@@ -135,6 +148,7 @@ export default function ExpenseTrackerView({
   onAddFund,
   onUpdateFund,
   onDeleteFund,
+  onReorderFunds,
   onNotify,
 }: ExpenseTrackerViewProps) {
   const today = new Date();
@@ -170,6 +184,267 @@ export default function ExpenseTrackerView({
   const [openSwipedFundId, setOpenSwipedFundId] = useState<string | null>(null);
   const [historyFundId, setHistoryFundId] = useState<string | null>(null);
   const [selectedFundId, setSelectedFundId] = useState<string>("");
+  const [draggingFundId, setDraggingFundId] = useState<string | null>(null);
+  const [dragOrderIds, setDragOrderIds] = useState<string[] | null>(null);
+  const [dragGhost, setDragGhost] = useState<{
+    left: number;
+    width: number;
+    height: number;
+    offsetY: number;
+    clientY: number;
+  } | null>(null);
+  const fundsListRef = useRef<HTMLDivElement | null>(null);
+  const holdTimerRef = useRef<number | null>(null);
+  const moneyFundsRef = useRef<MoneyFund[]>(moneyFunds);
+  moneyFundsRef.current = moneyFunds;
+  const onReorderFundsRef = useRef(onReorderFunds);
+  onReorderFundsRef.current = onReorderFunds;
+  const dragStateRef = useRef<{
+    active: boolean;
+    pointerType: string;
+    fundId: string;
+    pointerId: number;
+    startX: number;
+    startY: number;
+    offsetY: number;
+    left: number;
+    width: number;
+    height: number;
+    orderIds: string[];
+    originalIds: string[];
+    lastClientY: number;
+  } | null>(null);
+  const autoScrollRafRef = useRef<number | null>(null);
+
+  const orderedFunds = useMemo(() => {
+    if (!dragOrderIds) return moneyFunds;
+    const map = new Map(moneyFunds.map((f) => [f.id, f]));
+    return dragOrderIds.map((id) => map.get(id)).filter((f): f is MoneyFund => Boolean(f));
+  }, [moneyFunds, dragOrderIds]);
+
+  const draggingFund = useMemo(
+    () => (draggingFundId ? moneyFunds.find((f) => f.id === draggingFundId) || null : null),
+    [draggingFundId, moneyFunds]
+  );
+
+  const clearFundHoldTimer = () => {
+    if (holdTimerRef.current !== null) {
+      window.clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+  };
+
+  const stopFundAutoScroll = () => {
+    if (autoScrollRafRef.current !== null) {
+      window.cancelAnimationFrame(autoScrollRafRef.current);
+      autoScrollRafRef.current = null;
+    }
+  };
+
+  const updateFundDropPosition = (clientY: number) => {
+    const state = dragStateRef.current;
+    const container = fundsListRef.current;
+    if (!state || !state.active || !container) return;
+
+    const currentIds = state.orderIds;
+    const fromIdx = currentIds.indexOf(state.fundId);
+    if (fromIdx === -1) return;
+
+    const rowEls = Array.from(container.querySelectorAll<HTMLElement>("[data-fund-id]"));
+    const rects = new Map<string, DOMRect>();
+    for (const el of rowEls) {
+      const id = el.dataset.fundId;
+      if (id) rects.set(id, el.getBoundingClientRect());
+    }
+
+    let toIdx = fromIdx;
+    for (let i = 0; i < currentIds.length; i++) {
+      const id = currentIds[i];
+      if (id === state.fundId) continue;
+      const rect = rects.get(id);
+      if (!rect) continue;
+      const midY = rect.top + rect.height / 2;
+      if (i < fromIdx && clientY < midY) {
+        toIdx = i;
+        break;
+      }
+      if (i > fromIdx && clientY > midY) {
+        toIdx = i;
+      }
+    }
+
+    if (toIdx !== fromIdx) {
+      const next = [...currentIds];
+      next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, state.fundId);
+      state.orderIds = next;
+      setDragOrderIds(next);
+    }
+  };
+
+  const runFundAutoScroll = () => {
+    const state = dragStateRef.current;
+    const container = fundsListRef.current;
+    if (!state || !state.active || !container) {
+      autoScrollRafRef.current = null;
+      return;
+    }
+    const rect = container.getBoundingClientRect();
+    const edge = 48;
+    let delta = 0;
+    if (state.lastClientY < rect.top + edge) {
+      delta = -Math.ceil(((rect.top + edge - state.lastClientY) / edge) * 10);
+    } else if (state.lastClientY > rect.bottom - edge) {
+      delta = Math.ceil(((state.lastClientY - (rect.bottom - edge)) / edge) * 10);
+    }
+    if (delta !== 0) {
+      container.scrollTop += delta;
+      updateFundDropPosition(state.lastClientY);
+    }
+    autoScrollRafRef.current = window.requestAnimationFrame(runFundAutoScroll);
+  };
+
+  const finishFundDrag = () => {
+    clearFundHoldTimer();
+    stopFundAutoScroll();
+    const state = dragStateRef.current;
+    dragStateRef.current = null;
+    if (!state || !state.active) return;
+
+    const finalIds = state.orderIds;
+    const originalIds = state.originalIds;
+    setDraggingFundId(null);
+    setDragOrderIds(null);
+    setDragGhost(null);
+
+    if (
+      finalIds.length === originalIds.length &&
+      finalIds.some((id, idx) => id !== originalIds[idx])
+    ) {
+      void onReorderFundsRef.current?.(finalIds);
+    }
+  };
+
+  const activateFundDrag = (state: NonNullable<typeof dragStateRef.current>) => {
+    if (state.active) return;
+    clearFundHoldTimer();
+    state.active = true;
+    if (
+      state.pointerType === "touch" &&
+      typeof navigator !== "undefined" &&
+      typeof navigator.vibrate === "function"
+    ) {
+      navigator.vibrate(15);
+    }
+    setOpenSwipedFundId(null);
+    setDraggingFundId(state.fundId);
+    setDragOrderIds([...state.orderIds]);
+    setDragGhost({
+      left: state.left,
+      width: state.width,
+      height: state.height,
+      offsetY: state.offsetY,
+      clientY: state.lastClientY,
+    });
+    stopFundAutoScroll();
+    autoScrollRafRef.current = window.requestAnimationFrame(runFundAutoScroll);
+  };
+
+  useEffect(() => {
+    const handleWindowPointerMove = (e: PointerEvent) => {
+      const state = dragStateRef.current;
+      if (!state || e.pointerId !== state.pointerId) return;
+
+      if (!state.active) {
+        const dx = e.clientX - state.startX;
+        const dy = e.clientY - state.startY;
+        state.lastClientY = e.clientY;
+        // Trên desktop (chuột): kéo dọc > 5px là kích hoạt kéo thả ngay
+        if (state.pointerType === "mouse" && Math.abs(dy) > 5 && Math.abs(dy) >= Math.abs(dx)) {
+          activateFundDrag(state);
+          updateFundDropPosition(e.clientY);
+          return;
+        }
+        if (Math.hypot(dx, dy) > 10) {
+          clearFundHoldTimer();
+          dragStateRef.current = null;
+        }
+        return;
+      }
+
+      state.lastClientY = e.clientY;
+      setDragGhost((prev) => (prev ? { ...prev, clientY: e.clientY } : null));
+      updateFundDropPosition(e.clientY);
+    };
+
+    const handleWindowTouchMove = (e: TouchEvent) => {
+      if (dragStateRef.current?.active && e.cancelable) {
+        e.preventDefault();
+      }
+    };
+
+    const handleWindowPointerUp = (e: PointerEvent) => {
+      const state = dragStateRef.current;
+      if (!state || e.pointerId !== state.pointerId) return;
+      finishFundDrag();
+    };
+
+    window.addEventListener("pointermove", handleWindowPointerMove);
+    window.addEventListener("pointerup", handleWindowPointerUp);
+    window.addEventListener("pointercancel", handleWindowPointerUp);
+    window.addEventListener("touchmove", handleWindowTouchMove, { passive: false });
+    return () => {
+      clearFundHoldTimer();
+      stopFundAutoScroll();
+      window.removeEventListener("pointermove", handleWindowPointerMove);
+      window.removeEventListener("pointerup", handleWindowPointerUp);
+      window.removeEventListener("pointercancel", handleWindowPointerUp);
+      window.removeEventListener("touchmove", handleWindowTouchMove);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleFundPointerDown = (
+    e: React.PointerEvent<HTMLDivElement>,
+    fundId: string
+  ) => {
+    if (moneyFunds.length < 2 || !onReorderFunds) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    const target = e.target as HTMLElement | null;
+    if (
+      target?.closest(
+        'button, a, input, select, textarea, [role="menu"], [data-action-menu]'
+      )
+    ) {
+      return;
+    }
+
+    const rect = e.currentTarget.getBoundingClientRect();
+    const originalIds = moneyFundsRef.current.map((f) => f.id);
+    const state = {
+      active: false,
+      pointerType: e.pointerType,
+      fundId,
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      offsetY: e.clientY - rect.top,
+      left: rect.left,
+      width: rect.width,
+      height: rect.height,
+      orderIds: [...originalIds],
+      originalIds,
+      lastClientY: e.clientY,
+    };
+    dragStateRef.current = state;
+
+    clearFundHoldTimer();
+    holdTimerRef.current = window.setTimeout(() => {
+      if (dragStateRef.current === state) {
+        activateFundDrag(state);
+      }
+    }, e.pointerType === "mouse" ? 120 : 180);
+  };
 
   const { netBalance } = useMemo(() => {
     let inc = 0;
@@ -1247,7 +1522,7 @@ export default function ExpenseTrackerView({
         mobileSheet
         zIndex={90}
         headerClassName="bg-gradient-to-r from-amber-50/80 via-white to-orange-50/70 !p-3.5 sm:!p-5 !items-center"
-        bodyClassName="bg-slate-50/80 space-y-3.5"
+        bodyClassName="bg-slate-50/80 flex flex-col gap-3.5 !overflow-hidden min-h-0"
         customHeader={
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-500 to-orange-500 text-white shadow-xs flex items-center justify-center shrink-0">
@@ -1278,7 +1553,7 @@ export default function ExpenseTrackerView({
         }
       >
         {/* 3 card hiển thị Dư Thu - Chi, Đã vào quỹ & Khả dụng (không bọc khối ngoài) */}
-        <div className="grid grid-cols-3 gap-2 text-center">
+        <div className="grid grid-cols-3 gap-2 text-center shrink-0">
           <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-indigo-50 via-white to-sky-100/70 border border-indigo-200/80 px-2 py-2.5 shadow-xs">
             <div className="pointer-events-none absolute -right-3 -top-3 w-10 h-10 rounded-full bg-indigo-400/15" />
             <div className="pointer-events-none absolute -left-3 -bottom-3 w-8 h-8 rounded-full border border-sky-300/40" />
@@ -1346,17 +1621,47 @@ export default function ExpenseTrackerView({
             </p>
           </div>
         ) : (
-          <div className="space-y-2.5">
-            {moneyFunds.map((fund, idx) => {
-              const theme = FUND_THEMES[idx % FUND_THEMES.length];
+          <div
+            ref={fundsListRef}
+            className={`flex-1 min-h-0 overflow-y-auto space-y-2.5 pr-1 -mr-1 pb-1 ${
+              draggingFundId ? "select-none" : ""
+            }`}
+          >
+            {orderedFunds.map((fund) => {
+              const theme = FUND_THEMES[getFundThemeIndex(fund)];
+              const isDragging = draggingFundId === fund.id;
               const sharePct =
                 totalFundsAmount > 0
                   ? Math.round((fund.amount / totalFundsAmount) * 100)
                   : 0;
 
               return (
-                <SwipeableRow
+                <div
                   key={fund.id}
+                  data-fund-id={fund.id}
+                  onPointerDown={(e) => handleFundPointerDown(e, fund.id)}
+                  onContextMenu={(e) => {
+                    if (draggingFundId || dragStateRef.current?.active) e.preventDefault();
+                  }}
+                  className={`relative transition-all duration-150 select-none ${
+                    moneyFunds.length > 1 && onReorderFunds
+                      ? draggingFundId
+                        ? "cursor-grabbing"
+                        : "cursor-grab"
+                      : ""
+                  }`}
+                >
+                  {isDragging && (
+                    <div
+                      className="pointer-events-none absolute inset-0 z-10 rounded-2xl border-2 border-dashed border-brand-400 bg-brand-50/55 flex items-center justify-center gap-1.5 text-xs font-semibold text-brand-600"
+                    >
+                      <i className="fi fi-rr-arrow-down text-xs" />
+                      <span>Thả vào vị trí này</span>
+                    </div>
+                  )}
+                  <div className={isDragging ? "opacity-0 pointer-events-none" : ""}>
+                <SwipeableRow
+                  disabled={Boolean(draggingFundId)}
                   isOpen={openSwipedFundId === fund.id}
                   onOpenChange={(open) => setOpenSwipedFundId(open ? fund.id : null)}
                   onImmediateDelete={async () => {
@@ -1365,7 +1670,7 @@ export default function ExpenseTrackerView({
                   }}
                   deleteAriaLabel="Xóa quỹ ngay"
                   containerClassName={`rounded-2xl border border-l-4 ${theme.border} shadow-sm bg-white`}
-                  contentClassName="relative px-3.5 py-2.5 bg-white space-y-2"
+                  contentClassName="relative px-3 py-2.5 bg-white space-y-2"
                 >
                   {/* Nền màu + chi tiết cách điệu nền card (phủ trên nền trắng đục để không lộ nút Xóa bên dưới) */}
                   <div className={`pointer-events-none absolute inset-0 overflow-hidden ${theme.cardBg}`}>
@@ -1466,11 +1771,69 @@ export default function ExpenseTrackerView({
                     />
                   </div>
                 </SwipeableRow>
+                  </div>
+                </div>
               );
             })}
           </div>
         )}
       </Modal>
+
+      {/* Card nổi theo con trỏ / ngón tay khi kéo thả sắp xếp quỹ */}
+      {draggingFund &&
+        dragGhost &&
+        typeof document !== "undefined" &&
+        (() => {
+          const theme = FUND_THEMES[getFundThemeIndex(draggingFund)];
+          const sharePct =
+            totalFundsAmount > 0
+              ? Math.round((draggingFund.amount / totalFundsAmount) * 100)
+              : 0;
+          return createPortal(
+            <div
+              className={`pointer-events-none fixed z-[120] rounded-2xl border border-l-4 ${theme.border} bg-white shadow-2xl ring-2 ring-brand-400/60 overflow-hidden px-3 py-2.5 space-y-2 scale-[1.02]`}
+              style={{
+                top: dragGhost.clientY - dragGhost.offsetY,
+                left: dragGhost.left,
+                width: dragGhost.width,
+              }}
+            >
+              <div className={`pointer-events-none absolute inset-0 overflow-hidden ${theme.cardBg}`}>
+                <div className={`absolute -right-5 -top-5 w-20 h-20 rounded-full ${theme.blob1}`} />
+                <div className={`absolute -left-5 -bottom-5 w-14 h-14 rounded-full ${theme.blob2}`} />
+              </div>
+              <div className="relative z-10 flex items-center gap-2.5 min-w-0">
+                <div
+                  className={`w-9 h-9 rounded-xl bg-gradient-to-tr ${theme.iconBg} text-white shadow-xs flex items-center justify-center shrink-0`}
+                >
+                  <i className="fi fi-rr-sack-dollar text-sm" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <h4 className="font-bold text-slate-900 text-sm truncate">
+                      {draggingFund.name}
+                    </h4>
+                    {totalFundsAmount > 0 && (
+                      <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${theme.badge}`}>
+                        {sharePct}%
+                      </span>
+                    )}
+                  </div>
+                  <p className={`text-xs font-extrabold ${theme.amountText}`}>
+                    {formatVND(draggingFund.amount)}
+                  </p>
+                </div>
+              </div>
+              <div className="relative z-10 w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                <div
+                  className={`h-full rounded-full bg-gradient-to-r ${theme.bar}`}
+                  style={{ width: `${sharePct}%` }}
+                />
+              </div>
+            </div>,
+            document.body
+          );
+        })()}
 
       {/* Popup Lịch sử biến động Quỹ */}
       <Modal
