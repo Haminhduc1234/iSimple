@@ -634,9 +634,8 @@ export function useAppData() {
       // Chỉ bắn thông báo cho các thành viên cùng Gia đình (nếu chưa có gia đình thì không bắn cho người ngoài)
       if (user.familyId) {
         const typeLabel = data.type === "income" ? "Thu mới" : "Chi mới";
-        const sign = data.type === "income" ? "+" : "-";
         void sendNotification({
-          title: `${typeLabel}: ${sign}${formatVND(data.amount)} (${data.category})`,
+          title: `${typeLabel}: ${formatVND(data.amount)} (${data.category})`,
           body: `${user.displayName} vừa tạo ${data.type === "income" ? "khoản thu" : "khoản chi"} ${formatVND(data.amount)}${data.note ? ` - ${data.note}` : ""}`,
           targetUserId: `family:${user.familyId}`,
           targetUserName: user.familyName || "Gia đình",

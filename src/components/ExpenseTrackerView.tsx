@@ -8,7 +8,6 @@ import ActionMenu from "@/components/ActionMenu";
 import ConfirmModal from "@/components/ConfirmModal";
 import DateInput from "@/components/DateInput";
 import LoadingState from "@/components/LoadingState";
-import MaskedAmount from "@/components/MaskedAmount";
 import Modal from "@/components/Modal";
 import SwipeableRow from "@/components/SwipeableRow";
 
@@ -158,17 +157,6 @@ export default function ExpenseTrackerView({
   yesterday.setDate(today.getDate() - 1);
   const yesterdayISO = toISODateString(yesterday);
   const [showHistory, setShowHistory] = useState(false);
-  const [visibleTxFields, setVisibleTxFields] = useState<
-    Record<"income" | "expense" | "balance", boolean>
-  >({
-    income: false,
-    expense: false,
-    balance: false,
-  });
-
-  const toggleTxField = (field: "income" | "expense" | "balance") => {
-    setVisibleTxFields((prev) => ({ ...prev, [field]: !prev[field] }));
-  };
   const [showFilter, setShowFilter] = useState(false);
   const [filterType, setFilterType] = useState<"all" | TransactionType>("all");
   const [filterFromDate, setFilterFromDate] = useState("");
@@ -1192,7 +1180,7 @@ export default function ExpenseTrackerView({
           </div>
         }
       >
-        {/* 1 Card gộp Tổng thu, Tổng chi & Số dư (ẩn sau nút mắt) */}
+        {/* 1 Card gộp Tổng thu, Tổng chi & Số dư */}
         {!loadingTx && (
           <div className="shrink-0 p-3 sm:p-4 pb-2.5 sm:pb-3 bg-white border-b border-slate-100">
             <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-emerald-50/90 via-sky-50/80 to-rose-50/85 p-3 sm:p-4 shadow-xs">
@@ -1207,29 +1195,9 @@ export default function ExpenseTrackerView({
                     <span className="w-2 h-2 rounded-full bg-emerald-500" />
                     <span>Tổng thu</span>
                   </p>
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <MaskedAmount
-                      value={`+${formatVND(filteredSummary.income)}`}
-                      visible={visibleTxFields.income}
-                      fixedDots={8}
-                      className="text-sm sm:text-base font-extrabold text-emerald-800"
-                    />
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleTxField("income");
-                      }}
-                      title={visibleTxFields.income ? "Ẩn" : "Xem"}
-                      aria-label="Ẩn hoặc hiện tổng thu"
-                      className="w-6 h-6 rounded-lg bg-white/80 hover:bg-white text-emerald-700 flex items-center justify-center shrink-0 transition-colors"
-                    >
-                      <i
-                        className={`fi ${visibleTxFields.income ? "fi-rr-eye-crossed" : "fi-rr-eye"
-                          } text-xs`}
-                      />
-                    </button>
-                  </div>
+                  <span className="text-sm sm:text-base font-extrabold text-emerald-800 truncate tabular-nums">
+                    {formatVND(filteredSummary.income)}
+                  </span>
                 </div>
 
                 {/* Tổng chi */}
@@ -1238,29 +1206,9 @@ export default function ExpenseTrackerView({
                     <span className="w-2 h-2 rounded-full bg-rose-500" />
                     <span>Tổng chi</span>
                   </p>
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <MaskedAmount
-                      value={`-${formatVND(filteredSummary.expense)}`}
-                      visible={visibleTxFields.expense}
-                      fixedDots={8}
-                      className="text-sm sm:text-base font-extrabold text-rose-800"
-                    />
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleTxField("expense");
-                      }}
-                      title={visibleTxFields.expense ? "Ẩn" : "Xem"}
-                      aria-label="Ẩn hoặc hiện tổng chi"
-                      className="w-6 h-6 rounded-lg bg-white/80 hover:bg-white text-rose-700 flex items-center justify-center shrink-0 transition-colors"
-                    >
-                      <i
-                        className={`fi ${visibleTxFields.expense ? "fi-rr-eye-crossed" : "fi-rr-eye"
-                          } text-xs`}
-                      />
-                    </button>
-                  </div>
+                  <span className="text-sm sm:text-base font-extrabold text-rose-800 truncate tabular-nums">
+                    {formatVND(filteredSummary.expense)}
+                  </span>
                 </div>
 
                 {/* Số dư */}
@@ -1269,32 +1217,13 @@ export default function ExpenseTrackerView({
                     <span className="w-2 h-2 rounded-full bg-brand-600" />
                     <span>Số dư</span>
                   </p>
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <MaskedAmount
-                      value={`${filteredSummary.balance >= 0 ? "" : "-"}${formatVND(
-                        Math.abs(filteredSummary.balance)
-                      )}`}
-                      visible={visibleTxFields.balance}
-                      fixedDots={8}
-                      className={`text-sm sm:text-base font-extrabold ${filteredSummary.balance >= 0 ? "text-brand-800" : "text-rose-700"
-                        }`}
-                    />
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleTxField("balance");
-                      }}
-                      title={visibleTxFields.balance ? "Ẩn" : "Xem"}
-                      aria-label="Ẩn hoặc hiện số dư"
-                      className="w-6 h-6 rounded-lg bg-white/80 hover:bg-white text-brand-700 flex items-center justify-center shrink-0 transition-colors"
-                    >
-                      <i
-                        className={`fi ${visibleTxFields.balance ? "fi-rr-eye-crossed" : "fi-rr-eye"
-                          } text-xs`}
-                      />
-                    </button>
-                  </div>
+                  <span
+                    className={`text-sm sm:text-base font-extrabold truncate tabular-nums ${filteredSummary.balance >= 0 ? "text-brand-800" : "text-rose-700"
+                      }`}
+                  >
+                    {filteredSummary.balance >= 0 ? "" : "-"}
+                    {formatVND(Math.abs(filteredSummary.balance))}
+                  </span>
                 </div>
               </div>
             </div>
@@ -1368,7 +1297,6 @@ export default function ExpenseTrackerView({
                           className={`text-xs sm:text-sm font-bold ${tx.type === "income" ? "text-emerald-600" : "text-rose-600"
                             }`}
                         >
-                          {tx.type === "income" ? "+" : "-"}
                           {formatVND(tx.amount)}
                         </span>
                         <ActionMenu
@@ -1546,7 +1474,6 @@ export default function ExpenseTrackerView({
                 className={`text-2xl sm:text-3xl font-extrabold mt-1 ${activeDetailTx.type === "income" ? "text-emerald-600" : "text-rose-600"
                   }`}
               >
-                {activeDetailTx.type === "income" ? "+" : "-"}
                 {formatVND(activeDetailTx.amount)}
               </p>
             </div>

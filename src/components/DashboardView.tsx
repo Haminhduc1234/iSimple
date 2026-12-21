@@ -252,8 +252,8 @@ export default function DashboardView({
   const svgHeight = 175;
   const padTop = 18;
   const padBottom = 24;
-  const padLeft = 10;
-  const padRight = 10;
+  const padLeft = 18;
+  const padRight = 18;
   const minAllWidth = padLeft + padRight + Math.max(1, chartData.days.length - 1) * 48;
   const svgWidth = isMonthChart
     ? padLeft + padRight + Math.max(1, chartData.days.length - 1) * 36
@@ -268,6 +268,65 @@ export default function DashboardView({
   const getY = (val: number) =>
     padTop + plotHeight - ((val - chartData.minVal) / valueRange) * plotHeight;
   const zeroLineY = getY(0);
+
+  const formatCompactVND = (val: number): string => {
+    const abs = Math.abs(val);
+    const sign = val < 0 ? "-" : "";
+    if (abs >= 1_000_000_000) {
+      return `${sign}${(abs / 1_000_000_000).toFixed(1).replace(/\.0$/, "")}tỷ`;
+    }
+    if (abs >= 1_000_000) {
+      return `${sign}${(abs / 1_000_000).toFixed(1).replace(/\.0$/, "")}tr`;
+    }
+    if (abs >= 1_000) {
+      return `${sign}${Math.round(abs / 1_000)}k`;
+    }
+    return `${sign}${Math.round(abs)}`;
+  };
+
+  // 3 mốc giá trị trên trục tung bên trái tương ứng 3 đường biểu đồ (Thu / Chi / Chênh lệch)
+  const yAxisMarkers = (() => {
+    const last = chartData.days[chartData.days.length - 1];
+    if (!last) return [];
+    const items = [
+      {
+        id: "income",
+        value: last.income,
+        y: getY(last.income),
+        classes: "bg-emerald-50 text-emerald-700 border-emerald-200/80",
+      },
+      {
+        id: "expense",
+        value: last.expense,
+        y: getY(last.expense),
+        classes: "bg-rose-50 text-rose-700 border-rose-200/80",
+      },
+      {
+        id: "net",
+        value: last.net,
+        y: getY(last.net),
+        classes: "bg-blue-50 text-blue-700 border-blue-200/80",
+      },
+    ].sort((a, b) => a.y - b.y);
+
+    // Chống đè chữ khi 2 giá trị sát hoặc bằng nhau
+    const minGap = 15;
+    const minY = 9;
+    const maxY = baseLineY;
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].y < minY) items[i].y = minY;
+      if (i > 0 && items[i].y - items[i - 1].y < minGap) {
+        items[i].y = items[i - 1].y + minGap;
+      }
+    }
+    for (let i = items.length - 1; i >= 0; i--) {
+      if (items[i].y > maxY) items[i].y = maxY;
+      if (i < items.length - 1 && items[i + 1].y - items[i].y < minGap) {
+        items[i].y = Math.max(minY, items[i + 1].y - minGap);
+      }
+    }
+    return items;
+  })();
 
   const buildSmoothLinePath = (pts: { x: number; y: number }[]) => {
     if (pts.length === 0) return "";
@@ -490,7 +549,23 @@ export default function DashboardView({
           </div>
 
           {/* Biểu đồ xu hướng Thu / Chi (bấm mốc ngày để xem tooltip chi tiết) */}
-          <div ref={txChartOuterRef} className="relative -mx-3.5 sm:-mx-5">
+          <div ref={txChartOuterRef} className="relative">
+            {!loadingTx && yAxisMarkers.length > 0 && (
+              <div
+                className="pointer-events-none select-none absolute left-1 top-0 z-10"
+                style={{ height: `${svgHeight}px` }}
+              >
+                {yAxisMarkers.map((m) => (
+                  <span
+                    key={m.id}
+                    style={{ top: `${m.y}px`, transform: "translateY(-50%)" }}
+                    className={`absolute left-0 px-1 py-0.5 rounded text-[9px] sm:text-[10px] font-bold leading-none whitespace-nowrap border backdrop-blur-[2px] shadow-2xs tabular-nums ${m.classes}`}
+                  >
+                    {formatCompactVND(m.value)}
+                  </span>
+                ))}
+              </div>
+            )}
           <div
             ref={txChartScrollRef}
             onScroll={() => {
@@ -690,13 +765,7 @@ export default function DashboardView({
                         <text
                           x={cx}
                           y={svgHeight - 6}
-                          textAnchor={
-                            idx === 0
-                              ? "start"
-                              : idx === chartData.days.length - 1
-                                ? "end"
-                                : "middle"
-                          }
+                          textAnchor="middle"
                           fontSize="11"
                           fontWeight={isDaySelected || isTodayPoint ? "800" : "600"}
                           fill={isDaySelected || isTodayPoint ? "#4f46e5" : "#64748b"}
@@ -743,7 +812,7 @@ export default function DashboardView({
                     Thu
                   </span>
                   <span className="font-bold text-emerald-700 tabular-nums whitespace-nowrap">
-                    +{formatVND(day.income)}
+                    {formatVND(day.income)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-3">
@@ -752,7 +821,7 @@ export default function DashboardView({
                     Chi
                   </span>
                   <span className="font-bold text-rose-700 tabular-nums whitespace-nowrap">
-                    -{formatVND(day.expense)}
+                    {formatVND(day.expense)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-3 pt-1 border-t border-slate-100">
@@ -761,7 +830,7 @@ export default function DashboardView({
                     Chênh lệch
                   </span>
                   <span className="font-bold text-blue-700 tabular-nums whitespace-nowrap">
-                    {day.net >= 0 ? "+" : "-"}
+                    {day.net < 0 ? "-" : ""}
                     {formatVND(Math.abs(day.net))}
                   </span>
                 </div>
