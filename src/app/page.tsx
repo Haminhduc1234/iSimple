@@ -202,10 +202,18 @@ export default function HomePage() {
 
   if (loading) {
     return (
-      <div className="relative overflow-hidden min-h-[100dvh] flex items-center justify-center bg-slate-100 p-6">
-        {/* Các khối ánh sáng chuyển động nhẹ ở nền */}
+      <div className="relative overflow-hidden min-h-[100dvh] flex items-center justify-center bg-gradient-to-br from-sky-50 via-slate-100 to-indigo-50/80 p-6">
+        {/* Các khối ánh sáng & hình học cách điệu ở nền màn hình loading */}
         <div className="pointer-events-none absolute -top-20 -left-20 w-72 h-72 rounded-full bg-brand-400/20 blur-3xl animate-pulse" />
         <div className="pointer-events-none absolute -bottom-24 -right-20 w-80 h-80 rounded-full bg-indigo-400/20 blur-3xl animate-pulse" />
+        <div className="pointer-events-none absolute top-1/4 -right-10 w-40 h-40 rounded-full bg-emerald-400/12" />
+        <div className="pointer-events-none absolute bottom-1/4 -left-10 w-36 h-36 rounded-full bg-amber-400/12" />
+        <div className="pointer-events-none absolute top-16 left-10 sm:left-24 w-24 h-24 rounded-full border-2 border-brand-300/35" />
+        <div className="pointer-events-none absolute bottom-20 right-10 sm:right-24 w-20 h-20 rounded-full border-2 border-indigo-300/35" />
+        <div className="pointer-events-none absolute top-28 right-8 sm:right-32 w-12 h-12 rounded-2xl rotate-12 bg-brand-200/25 border border-brand-300/30" />
+        <div className="pointer-events-none absolute bottom-28 left-8 sm:left-28 w-10 h-10 rounded-xl -rotate-12 bg-amber-200/25 border border-amber-300/30" />
+        <div className="pointer-events-none absolute top-1/2 left-16 w-3 h-3 rounded-full bg-emerald-400/45" />
+        <div className="pointer-events-none absolute top-20 left-1/2 w-2.5 h-2.5 rounded-full bg-amber-400/50" />
 
         <div className="relative z-10 flex flex-col items-center gap-5">
           {/* Logo nổi bật kèm vòng hào quang xoay */}
