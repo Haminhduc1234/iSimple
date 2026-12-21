@@ -6,17 +6,36 @@ interface MaskedAmountProps {
   value: string;
   visible: boolean;
   className?: string;
+  fixedDots?: number;
 }
 
 /**
- * Hiển thị số tiền hoặc dấu chấm ẩn có kích thước hộp đúng bằng text thật
- * để nút con mắt bên cạnh không bị dịch chuyển khi đóng/mở.
+ * Hiển thị số tiền hoặc dấu chấm ẩn.
+ * Khi truyền `fixedDots`, số dấu chấm sẽ cố định để các ô tiền thẳng hàng và không lộ độ dài số tiền thật.
  */
 export default function MaskedAmount({
   value,
   visible,
   className = "",
+  fixedDots,
 }: MaskedAmountProps) {
+  if (typeof fixedDots === "number") {
+    return (
+      <span className={`inline-flex items-center max-w-full ${className}`}>
+        {visible ? (
+          <span className="truncate">{value}</span>
+        ) : (
+          <span
+            aria-hidden="true"
+            className="whitespace-nowrap tracking-[0.08em] select-none"
+          >
+            {"•".repeat(Math.max(1, fixedDots))}
+          </span>
+        )}
+      </span>
+    );
+  }
+
   const dotCount = Math.max(4, value.replace(/\s/g, "").length);
 
   return (

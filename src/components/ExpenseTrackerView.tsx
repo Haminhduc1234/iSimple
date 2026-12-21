@@ -8,6 +8,7 @@ import ActionMenu from "@/components/ActionMenu";
 import ConfirmModal from "@/components/ConfirmModal";
 import DateInput from "@/components/DateInput";
 import LoadingState from "@/components/LoadingState";
+import MaskedAmount from "@/components/MaskedAmount";
 import Modal from "@/components/Modal";
 import SwipeableRow from "@/components/SwipeableRow";
 
@@ -157,6 +158,17 @@ export default function ExpenseTrackerView({
   yesterday.setDate(today.getDate() - 1);
   const yesterdayISO = toISODateString(yesterday);
   const [showHistory, setShowHistory] = useState(false);
+  const [visibleTxFields, setVisibleTxFields] = useState<
+    Record<"income" | "expense" | "balance", boolean>
+  >({
+    income: false,
+    expense: false,
+    balance: false,
+  });
+
+  const toggleTxField = (field: "income" | "expense" | "balance") => {
+    setVisibleTxFields((prev) => ({ ...prev, [field]: !prev[field] }));
+  };
   const [showFilter, setShowFilter] = useState(false);
   const [filterType, setFilterType] = useState<"all" | TransactionType>("all");
   const [filterFromDate, setFilterFromDate] = useState("");
@@ -787,6 +799,16 @@ export default function ExpenseTrackerView({
       .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
   }, [transactions, filterType, filterFromDate, filterToDate, filterCreator]);
 
+  const filteredSummary = useMemo(() => {
+    let income = 0;
+    let expense = 0;
+    for (const t of filteredTransactions) {
+      if (t.type === "income") income += t.amount;
+      else expense += t.amount;
+    }
+    return { income, expense, balance: income - expense };
+  }, [filteredTransactions]);
+
   const handleExportCsv = () => {
     if (filteredTransactions.length === 0) return;
     const escapeCsv = (val: string) => `"${val.replace(/"/g, '""')}"`;
@@ -1117,7 +1139,7 @@ export default function ExpenseTrackerView({
         size="lg"
         zIndex={90}
         headerClassName="bg-gradient-to-r from-emerald-50/50 via-white to-teal-50/50 !p-3.5 sm:!p-5 !items-center"
-        bodyClassName="!p-0"
+        bodyClassName="!p-0 flex flex-col !overflow-hidden min-h-0"
         customHeader={
           <div className="flex items-center gap-2 min-w-0">
             <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
@@ -1170,6 +1192,116 @@ export default function ExpenseTrackerView({
           </div>
         }
       >
+        {/* 1 Card gộp Tổng thu, Tổng chi & Số dư (ẩn sau nút mắt) */}
+        {!loadingTx && (
+          <div className="shrink-0 p-3 sm:p-4 pb-2.5 sm:pb-3 bg-white border-b border-slate-100">
+            <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-emerald-50/90 via-sky-50/80 to-rose-50/85 p-3 sm:p-4 shadow-xs">
+              <div className="pointer-events-none absolute -right-5 -top-5 w-20 h-20 rounded-full bg-rose-400/15" />
+              <div className="pointer-events-none absolute -left-5 -bottom-5 w-20 h-20 rounded-full bg-emerald-400/15" />
+              <div className="pointer-events-none absolute left-1/2 -top-3 w-10 h-10 rounded-xl rotate-12 bg-brand-400/10" />
+
+              <div className="relative z-10 grid grid-cols-1 lg:grid-cols-3 divide-y lg:divide-y-0 lg:divide-x divide-slate-200/70">
+                {/* Tổng thu */}
+                <div className="pb-2 lg:pb-0 lg:pr-3 flex items-center justify-between gap-2 min-w-0">
+                  <p className="text-xs font-semibold text-emerald-800 flex items-center gap-1.5 shrink-0">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                    <span>Tổng thu</span>
+                  </p>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <MaskedAmount
+                      value={`+${formatVND(filteredSummary.income)}`}
+                      visible={visibleTxFields.income}
+                      fixedDots={8}
+                      className="text-sm sm:text-base font-extrabold text-emerald-800"
+                    />
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleTxField("income");
+                      }}
+                      title={visibleTxFields.income ? "Ẩn" : "Xem"}
+                      aria-label="Ẩn hoặc hiện tổng thu"
+                      className="w-6 h-6 rounded-lg bg-white/80 hover:bg-white text-emerald-700 flex items-center justify-center shrink-0 transition-colors"
+                    >
+                      <i
+                        className={`fi ${visibleTxFields.income ? "fi-rr-eye-crossed" : "fi-rr-eye"
+                          } text-xs`}
+                      />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Tổng chi */}
+                <div className="py-2 lg:py-0 lg:px-3 flex items-center justify-between gap-2 min-w-0">
+                  <p className="text-xs font-semibold text-rose-800 flex items-center gap-1.5 shrink-0">
+                    <span className="w-2 h-2 rounded-full bg-rose-500" />
+                    <span>Tổng chi</span>
+                  </p>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <MaskedAmount
+                      value={`-${formatVND(filteredSummary.expense)}`}
+                      visible={visibleTxFields.expense}
+                      fixedDots={8}
+                      className="text-sm sm:text-base font-extrabold text-rose-800"
+                    />
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleTxField("expense");
+                      }}
+                      title={visibleTxFields.expense ? "Ẩn" : "Xem"}
+                      aria-label="Ẩn hoặc hiện tổng chi"
+                      className="w-6 h-6 rounded-lg bg-white/80 hover:bg-white text-rose-700 flex items-center justify-center shrink-0 transition-colors"
+                    >
+                      <i
+                        className={`fi ${visibleTxFields.expense ? "fi-rr-eye-crossed" : "fi-rr-eye"
+                          } text-xs`}
+                      />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Số dư */}
+                <div className="pt-2 lg:pt-0 lg:pl-3 flex items-center justify-between gap-2 min-w-0">
+                  <p className="text-xs font-semibold text-brand-800 flex items-center gap-1.5 shrink-0">
+                    <span className="w-2 h-2 rounded-full bg-brand-600" />
+                    <span>Số dư</span>
+                  </p>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <MaskedAmount
+                      value={`${filteredSummary.balance >= 0 ? "" : "-"}${formatVND(
+                        Math.abs(filteredSummary.balance)
+                      )}`}
+                      visible={visibleTxFields.balance}
+                      fixedDots={8}
+                      className={`text-sm sm:text-base font-extrabold ${filteredSummary.balance >= 0 ? "text-brand-800" : "text-rose-700"
+                        }`}
+                    />
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleTxField("balance");
+                      }}
+                      title={visibleTxFields.balance ? "Ẩn" : "Xem"}
+                      aria-label="Ẩn hoặc hiện số dư"
+                      className="w-6 h-6 rounded-lg bg-white/80 hover:bg-white text-brand-700 flex items-center justify-center shrink-0 transition-colors"
+                    >
+                      <i
+                        className={`fi ${visibleTxFields.balance ? "fi-rr-eye-crossed" : "fi-rr-eye"
+                          } text-xs`}
+                      />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div className="flex-1 min-h-0 overflow-y-auto">
         {loadingTx ? (
           <div className="p-3.5 sm:p-5">
             <LoadingState label="Đang tải lịch sử giao dịch..." />
@@ -1251,6 +1383,7 @@ export default function ExpenseTrackerView({
             ))}
           </div>
         )}
+        </div>
       </Modal>
 
       {/* Popup Bộ lọc lịch sử giao dịch (nằm đè lên popup lịch sử) */}

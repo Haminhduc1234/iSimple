@@ -8,6 +8,7 @@ import { CalendarEvent, SavingsAccount, Transaction, WorkLog } from "@/types";
 import { AppTab } from "@/components/AppShell";
 import LoadingState from "@/components/LoadingState";
 import MaskedAmount from "@/components/MaskedAmount";
+import Modal from "@/components/Modal";
 import OtStackedBar, { OtChartLegend, formatOtTooltip } from "@/components/OtStackedBar";
 
 interface DashboardViewProps {
@@ -36,21 +37,40 @@ export default function DashboardView({
   const { user } = useAuth();
   const today = new Date();
   const todayISO = toISODateString(today);
-  const [txChartFilter, setTxChartFilter] = useState<"both" | "income" | "expense">("both");
+  const [txChartMode, setTxChartMode] = useState<"all" | "month">("all");
+  const [selectedMonth, setSelectedMonth] = useState<{ year: number; month: number }>(() => ({
+    year: today.getFullYear(),
+    month: today.getMonth(),
+  }));
+  const [showMonthPicker, setShowMonthPicker] = useState(false);
+  const [pickerYear, setPickerYear] = useState<number>(() => today.getFullYear());
+  const [selectedTxDayISO, setSelectedTxDayISO] = useState<string | null>(null);
   const [showTotalInterest, setShowTotalInterest] = useState(false);
   const otScrollRef = useRef<HTMLDivElement | null>(null);
   const todayOtBarRef = useRef<HTMLDivElement | null>(null);
-  const [visibleTxFields, setVisibleTxFields] = useState<
-    Record<"income" | "expense" | "balance", boolean>
-  >({
-    income: false,
-    expense: false,
-    balance: false,
-  });
+  const txChartScrollRef = useRef<HTMLDivElement | null>(null);
+  const txChartOuterRef = useRef<HTMLDivElement | null>(null);
+  const txTooltipRef = useRef<HTMLDivElement | null>(null);
+  const [txTooltipLeft, setTxTooltipLeft] = useState<number>(4);
+  const [txContainerWidth, setTxContainerWidth] = useState<number>(560);
 
-  const toggleTxField = (field: "income" | "expense" | "balance") => {
-    setVisibleTxFields((prev) => ({ ...prev, [field]: !prev[field] }));
-  };
+  useEffect(() => {
+    const el = txChartOuterRef.current;
+    if (!el) return;
+    const updateWidth = () => {
+      if (el.clientWidth > 0) {
+        setTxContainerWidth(Math.round(el.clientWidth));
+      }
+    };
+    updateWidth();
+    if (typeof ResizeObserver !== "undefined") {
+      const ro = new ResizeObserver(updateWidth);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener("resize", updateWidth);
+    return () => window.removeEventListener("resize", updateWidth);
+  }, []);
 
   const [lunarDay, lunarMonth, , isLeap] = convertSolar2Lunar(
     today.getDate(),
@@ -58,35 +78,77 @@ export default function DashboardView({
     today.getFullYear()
   );
 
-  // Dữ liệu biểu đồ đường Thu / Chi theo 7 ngày gần nhất
+  const selectedMonthPrefix = `${selectedMonth.year}-${String(selectedMonth.month + 1).padStart(2, "0")}`;
+
+  // Dữ liệu biểu đồ đường Thu / Chi:
+  // - Chế độ "all": 7 ngày gần nhất
+  // - Chế độ "month": toàn bộ các ngày của tháng đã chọn
   const chartData = useMemo(() => {
-    const days: { date: string; label: string; income: number; expense: number }[] = [];
-    for (let i = 6; i >= 0; i--) {
-      const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i);
-      const iso = toISODateString(d);
-      const label = `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(
-        2,
-        "0"
-      )}`;
-      const dayTx = transactions.filter((t) => t.date === iso);
-      const income = dayTx
-        .filter((t) => t.type === "income")
-        .reduce((s, t) => s + t.amount, 0);
-      const expense = dayTx
-        .filter((t) => t.type === "expense")
-        .reduce((s, t) => s + t.amount, 0);
-      days.push({ date: iso, label, income, expense });
+    const days: { date: string; label: string; income: number; expense: number; net: number }[] = [];
+    if (txChartMode === "month") {
+      const daysInMonth = new Date(selectedMonth.year, selectedMonth.month + 1, 0).getDate();
+      let runningIncome = 0;
+      let runningExpense = 0;
+      for (let day = 1; day <= daysInMonth; day++) {
+        const iso = `${selectedMonthPrefix}-${String(day).padStart(2, "0")}`;
+        const label = String(day).padStart(2, "0");
+        const dayTx = transactions.filter((t) => t.date === iso);
+        const dayIncome = dayTx
+          .filter((t) => t.type === "income")
+          .reduce((s, t) => s + t.amount, 0);
+        const dayExpense = dayTx
+          .filter((t) => t.type === "expense")
+          .reduce((s, t) => s + t.amount, 0);
+        runningIncome += dayIncome;
+        runningExpense += dayExpense;
+        days.push({
+          date: iso,
+          label,
+          income: runningIncome,
+          expense: runningExpense,
+          net: runningIncome - runningExpense,
+        });
+      }
+    } else {
+      const startDate = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 9);
+      const startISO = toISODateString(startDate);
+      let runningIncome = 0;
+      let runningExpense = 0;
+      for (const t of transactions) {
+        if (t.date < startISO) {
+          if (t.type === "income") runningIncome += t.amount;
+          else runningExpense += t.amount;
+        }
+      }
+      for (let i = 9; i >= 0; i--) {
+        const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i);
+        const iso = toISODateString(d);
+        const label = String(d.getDate()).padStart(2, "0");
+        const dayTx = transactions.filter((t) => t.date === iso);
+        const dayIncome = dayTx
+          .filter((t) => t.type === "income")
+          .reduce((s, t) => s + t.amount, 0);
+        const dayExpense = dayTx
+          .filter((t) => t.type === "expense")
+          .reduce((s, t) => s + t.amount, 0);
+        runningIncome += dayIncome;
+        runningExpense += dayExpense;
+        days.push({
+          date: iso,
+          label,
+          income: runningIncome,
+          expense: runningExpense,
+          net: runningIncome - runningExpense,
+        });
+      }
     }
     const maxVal = Math.max(
       100000,
-      ...days.map((d) => {
-        if (txChartFilter === "income") return d.income;
-        if (txChartFilter === "expense") return d.expense;
-        return Math.max(d.income, d.expense);
-      })
+      ...days.map((d) => Math.max(d.income, d.expense, d.net))
     );
-    return { days, maxVal };
-  }, [transactions, todayISO, txChartFilter]); // eslint-disable-line react-hooks/exhaustive-deps
+    const minVal = Math.min(0, ...days.map((d) => d.net));
+    return { days, maxVal, minVal };
+  }, [transactions, todayISO, txChartMode, selectedMonth.year, selectedMonth.month, selectedMonthPrefix]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const todayEvents = useMemo(
     () =>
@@ -115,16 +177,6 @@ export default function DashboardView({
     }
     return list;
   }, [events, todayISO]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const txSummary = useMemo(() => {
-    let income = 0;
-    let expense = 0;
-    for (const t of transactions) {
-      if (t.type === "income") income += t.amount;
-      else expense += t.amount;
-    }
-    return { income, expense, balance: income - expense };
-  }, [transactions]);
 
   const familySavingsAccounts = useMemo(() => {
     if (!user?.familyId) return [];
@@ -195,21 +247,27 @@ export default function DashboardView({
     container.scrollTo({ left: Math.max(0, targetLeft), behavior: "smooth" });
   }, [loadingWorkLogs, todayISO, otChart.days.length]);
 
-  // Tính tọa độ SVG cho biểu đồ đường theo tháng (viewBox 560 x 175)
-  const svgWidth = 560;
+  // Tính tọa độ SVG cho biểu đồ đường
+  const isMonthChart = txChartMode === "month";
   const svgHeight = 175;
   const padTop = 18;
   const padBottom = 24;
-  const padLeft = 24;
-  const padRight = 24;
+  const padLeft = 10;
+  const padRight = 10;
+  const minAllWidth = padLeft + padRight + Math.max(1, chartData.days.length - 1) * 48;
+  const svgWidth = isMonthChart
+    ? padLeft + padRight + Math.max(1, chartData.days.length - 1) * 36
+    : Math.max(minAllWidth, txContainerWidth);
   const plotHeight = svgHeight - padTop - padBottom;
   const plotWidth = svgWidth - padLeft - padRight;
   const baseLineY = padTop + plotHeight;
   const stepX = chartData.days.length > 1 ? plotWidth / (chartData.days.length - 1) : plotWidth;
 
+  const valueRange = Math.max(1, chartData.maxVal - chartData.minVal);
   const getX = (idx: number) => padLeft + idx * stepX;
   const getY = (val: number) =>
-    padTop + plotHeight - (val / chartData.maxVal) * plotHeight;
+    padTop + plotHeight - ((val - chartData.minVal) / valueRange) * plotHeight;
+  const zeroLineY = getY(0);
 
   const buildSmoothLinePath = (pts: { x: number; y: number }[]) => {
     if (pts.length === 0) return "";
@@ -234,14 +292,88 @@ export default function DashboardView({
 
   const incomePts = chartData.days.map((d, idx) => ({ x: getX(idx), y: getY(d.income) }));
   const expensePts = chartData.days.map((d, idx) => ({ x: getX(idx), y: getY(d.expense) }));
+  const netPts = chartData.days.map((d, idx) => ({ x: getX(idx), y: getY(d.net) }));
 
   const incomeLinePath = buildSmoothLinePath(incomePts);
   const incomeAreaPath = buildAreaPath(incomePts);
   const expenseLinePath = buildSmoothLinePath(expensePts);
   const expenseAreaPath = buildAreaPath(expensePts);
+  const netLinePath = buildSmoothLinePath(netPts);
 
-  const showIncome = txChartFilter === "both" || txChartFilter === "income";
-  const showExpense = txChartFilter === "both" || txChartFilter === "expense";
+  const txChartAnimKey =
+    txChartMode === "month"
+      ? `month-${selectedMonthPrefix}`
+      : "all";
+
+  const selectedTxDayInfo = useMemo(() => {
+    if (!selectedTxDayISO) return null;
+    const idx = chartData.days.findIndex((d) => d.date === selectedTxDayISO);
+    if (idx === -1) return null;
+    return { day: chartData.days[idx], idx };
+  }, [selectedTxDayISO, chartData.days]);
+
+  useEffect(() => {
+    setSelectedTxDayISO(null);
+  }, [txChartMode, selectedMonth.year, selectedMonth.month]);
+
+  const updateTxTooltipPosition = () => {
+    if (!selectedTxDayInfo || !txChartOuterRef.current) return;
+    const outerWidth = txChartOuterRef.current.clientWidth;
+    if (outerWidth <= 0) return;
+    const tipWidth = txTooltipRef.current?.offsetWidth || 156;
+    const cx = getX(selectedTxDayInfo.idx);
+    const pointX = cx - (txChartScrollRef.current?.scrollLeft || 0);
+    const pad = 4;
+    const maxLeft = Math.max(pad, outerWidth - tipWidth - pad);
+    const clampedLeft = Math.max(pad, Math.min(maxLeft, pointX - tipWidth / 2));
+    setTxTooltipLeft(clampedLeft);
+  };
+
+  useEffect(() => {
+    if (!selectedTxDayInfo) return;
+    const raf = window.requestAnimationFrame(updateTxTooltipPosition);
+    window.addEventListener("resize", updateTxTooltipPosition);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener("resize", updateTxTooltipPosition);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedTxDayInfo, isMonthChart, svgWidth]);
+
+  // Tự động cuộn biểu đồ Thu / Chi:
+  // - Chế độ "all" (10 ngày gần nhất): cuộn tới cuối (ngày hôm nay) nếu tràn ngang
+  // - Chế độ "month" tháng hiện tại: cuộn tới ngày hôm nay
+  // - Chế độ "month" tháng khác: cuộn tới cuối tháng
+  useEffect(() => {
+    if (loadingTx) return;
+    const rafId = window.requestAnimationFrame(() => {
+      const container = txChartScrollRef.current;
+      if (!container) return;
+      if (txChartMode === "month") {
+        const isCurrentMonth =
+          selectedMonth.year === today.getFullYear() &&
+          selectedMonth.month === today.getMonth();
+        if (isCurrentMonth) {
+          const todayIdx = Math.max(0, today.getDate() - 1);
+          const todayX = padLeft + todayIdx * 36;
+          const targetLeft = Math.max(
+            0,
+            Math.min(
+              container.scrollWidth - container.clientWidth,
+              todayX - container.clientWidth / 2
+            )
+          );
+          container.scrollTo({ left: targetLeft, behavior: "smooth" });
+          return;
+        }
+      }
+      container.scrollTo({
+        left: Math.max(0, container.scrollWidth - container.clientWidth),
+        behavior: "smooth",
+      });
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [loadingTx, txChartMode, selectedMonth.year, selectedMonth.month, todayISO, svgWidth]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="space-y-3 sm:space-y-5">
@@ -297,8 +429,7 @@ export default function DashboardView({
 
         {/* Cột phải trên desktop: Biểu đồ đường Thu / Chi theo tháng */}
         <div
-          onClick={() => onNavigate("expenses")}
-          className="lg:col-span-2 relative overflow-hidden cursor-pointer app-card bg-gradient-to-br from-white via-white to-emerald-50/50 p-3.5 sm:p-5"
+          className="lg:col-span-2 relative overflow-hidden app-card bg-gradient-to-br from-white via-white to-emerald-50/50 p-3.5 sm:p-5"
         >
           <div className="pointer-events-none absolute -left-10 -top-10 w-36 h-36 rounded-full bg-teal-400/15" />
           <div className="pointer-events-none absolute right-12 -bottom-10 w-32 h-32 rounded-full bg-rose-400/10" />
@@ -311,48 +442,74 @@ export default function DashboardView({
             </h3>
 
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-              {/* Nút chọn hiển thị Thu / Chi */}
+              {/* Nút chọn chế độ xem Tất cả / Tháng */}
               <div
                 onClick={(e) => e.stopPropagation()}
                 className="flex items-center gap-1 bg-slate-100/90 p-1 rounded-xl text-xs font-semibold"
               >
-                {(
-                  [
-                    { id: "both", label: "Tất cả" },
-                    { id: "income", label: "Thu" },
-                    { id: "expense", label: "Chi" },
-                  ] as const
-                ).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setTxChartFilter(opt.id)}
-                    className={`px-2.5 py-1 rounded-lg transition-all ${txChartFilter === opt.id
-                      ? opt.id === "income"
-                        ? "bg-emerald-600 text-white shadow-xs"
-                        : opt.id === "expense"
-                          ? "bg-rose-600 text-white shadow-xs"
-                          : "bg-white text-slate-900 shadow-xs"
-                      : "text-slate-500 hover:text-slate-800"
-                      }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
+                <button
+                  type="button"
+                  onClick={() => setTxChartMode("all")}
+                  className={`px-2.5 py-1 rounded-lg transition-all ${txChartMode === "all"
+                    ? "bg-white text-slate-900 shadow-xs"
+                    : "text-slate-500 hover:text-slate-800"
+                    }`}
+                >
+                  Tất cả
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPickerYear(selectedMonth.year);
+                    setShowMonthPicker(true);
+                  }}
+                  className={`px-2.5 py-1 rounded-lg transition-all flex items-center gap-1 ${txChartMode === "month"
+                    ? "bg-brand-600 text-white shadow-xs"
+                    : "text-slate-500 hover:text-slate-800"
+                    }`}
+                >
+                  <i className="fi fi-rr-calendar text-[11px] leading-none" />
+                  <span>
+                    {txChartMode === "month"
+                      ? `T${selectedMonth.month + 1}/${selectedMonth.year}`
+                      : "Tháng"}
+                  </span>
+                </button>
               </div>
 
-              <span className="w-8 h-8 rounded-full text-brand-700 flex items-center justify-center shrink-0">
+              <button
+                type="button"
+                onClick={() => onNavigate("expenses")}
+                aria-label="Đi đến màn hình Thu Chi"
+                title="Xem chi tiết Thu / Chi"
+                className="w-8 h-8 rounded-full text-brand-700 hover:bg-brand-50 active:scale-95 flex items-center justify-center shrink-0 transition-all"
+              >
                 <i className="fi fi-rr-angle-small-right text-lg" />
-              </span>
+              </button>
             </div>
           </div>
 
-          {/* Biểu đồ xu hướng Thu / Chi (chỉ hiển thị đường tăng trưởng, không hiển thị tiền) */}
-          <div className="w-full overflow-hidden">
+          {/* Biểu đồ xu hướng Thu / Chi (bấm mốc ngày để xem tooltip chi tiết) */}
+          <div ref={txChartOuterRef} className="relative -mx-3.5 sm:-mx-5">
+          <div
+            ref={txChartScrollRef}
+            onScroll={() => {
+              if (selectedTxDayInfo) updateTxTooltipPosition();
+            }}
+            onClick={(e) => {
+              e.stopPropagation();
+              setSelectedTxDayISO(null);
+            }}
+            className="w-full overflow-x-auto pb-1.5"
+          >
             {loadingTx ? (
               <LoadingState compact variant="chart" label="Đang tải biểu đồ thu chi..." />
             ) : (
-              <svg viewBox={`0 0 ${svgWidth} ${svgHeight}`} className="w-full h-auto block">
+              <svg
+                viewBox={`0 0 ${svgWidth} ${svgHeight}`}
+                className="block max-w-none"
+                style={{ width: `${svgWidth}px`, height: `${svgHeight}px` }}
+              >
                 <defs>
                   <linearGradient id="incomeAreaGrad" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0%" stopColor="#10b981" stopOpacity="0.35" />
@@ -381,89 +538,168 @@ export default function DashboardView({
                   );
                 })}
 
-                <g key={txChartFilter}>
+                {/* Đường mốc 0 khi có ngày chênh lệch âm */}
+                {chartData.minVal < 0 && (
+                  <line
+                    x1={padLeft}
+                    y1={zeroLineY}
+                    x2={svgWidth - padRight}
+                    y2={zeroLineY}
+                    stroke="#94a3b8"
+                    strokeDasharray="3 3"
+                    strokeWidth="1.2"
+                  />
+                )}
+
+                <g key={txChartAnimKey}>
                   {/* Vùng nền mờ dần từ trên xuống */}
-                  {showIncome && (
-                    <path
-                      d={incomeAreaPath}
-                      fill="url(#incomeAreaGrad)"
-                      className="animate-chart-area"
-                    />
-                  )}
-                  {showExpense && (
-                    <path
-                      d={expenseAreaPath}
-                      fill="url(#expenseAreaGrad)"
-                      className="animate-chart-area"
-                    />
-                  )}
+                  <path
+                    d={incomeAreaPath}
+                    fill="url(#incomeAreaGrad)"
+                    className="animate-chart-area"
+                  />
+                  <path
+                    d={expenseAreaPath}
+                    fill="url(#expenseAreaGrad)"
+                    className="animate-chart-area"
+                  />
 
                   {/* Đường biểu đồ mượt */}
-                  {showIncome && (
-                    <path
-                      d={incomeLinePath}
-                      pathLength={1}
-                      fill="none"
-                      stroke="#059669"
-                      strokeWidth="2.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      className="animate-chart-line"
-                    />
-                  )}
-                  {showExpense && (
-                    <path
-                      d={expenseLinePath}
-                      pathLength={1}
-                      fill="none"
-                      stroke="#e11d48"
-                      strokeWidth="2.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      className="animate-chart-line"
-                      style={{ animationDelay: showIncome ? "120ms" : "0ms" }}
-                    />
-                  )}
+                  <path
+                    d={incomeLinePath}
+                    pathLength={1}
+                    fill="none"
+                    stroke="#059669"
+                    strokeWidth="2.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="animate-chart-line"
+                  />
+                  <path
+                    d={expenseLinePath}
+                    pathLength={1}
+                    fill="none"
+                    stroke="#e11d48"
+                    strokeWidth="2.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="animate-chart-line"
+                    style={{ animationDelay: "120ms" }}
+                  />
+                  <path
+                    d={netLinePath}
+                    pathLength={1}
+                    fill="none"
+                    stroke="#2563eb"
+                    strokeWidth="2.4"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="animate-chart-line"
+                    style={{ animationDelay: "220ms" }}
+                  />
 
-                  {/* Điểm dữ liệu & nhãn ngày (7 ngày gần nhất) */}
+                  {/* Điểm dữ liệu & nhãn ngày (chỉ bấm vào điểm tròn để xem chi tiết Thu / Chi) */}
                   {chartData.days.map((d, idx) => {
                     const cx = getX(idx);
-                    const dotDelay = `${140 + idx * 65}ms`;
+                    const yIncome = getY(d.income);
+                    const yExpense = getY(d.expense);
+                    const yNet = getY(d.net);
+                    const isDaySelected = selectedTxDayISO === d.date;
+                    const isTodayPoint = d.date === todayISO;
+                    const dotDelay = isMonthChart
+                      ? `${120 + Math.min(idx, 20) * 24}ms`
+                      : `${140 + idx * 65}ms`;
+                    const handleToggleDay = (e: React.MouseEvent) => {
+                      e.stopPropagation();
+                      setSelectedTxDayISO((prev) => (prev === d.date ? null : d.date));
+                    };
                     return (
                       <g key={d.date}>
-                        {showIncome && (
-                          <circle
-                            cx={cx}
-                            cy={getY(d.income)}
-                            r="4.2"
-                            fill="#059669"
-                            stroke="#fff"
-                            strokeWidth="1.8"
-                            className="animate-chart-dot"
-                            style={{ animationDelay: dotDelay }}
+                        {isTodayPoint && (() => {
+                          const yTop = Math.min(yIncome, yExpense, yNet);
+                          const yBottom = Math.max(yIncome, yExpense, yNet);
+                          return (
+                            <line
+                              x1={cx}
+                              y1={yTop}
+                              x2={cx}
+                              y2={yBottom}
+                              stroke="#6366f1"
+                              strokeWidth="1.8"
+                              strokeDasharray="3 2"
+                              opacity="0.85"
+                            />
+                          );
+                        })()}
+
+                        {isDaySelected && !isTodayPoint && (
+                          <line
+                            x1={cx}
+                            y1={padTop}
+                            x2={cx}
+                            y2={baseLineY}
+                            stroke="#6366f1"
+                            strokeDasharray="3 3"
+                            strokeWidth="1.5"
+                            opacity="0.7"
                           />
                         )}
 
-                        {showExpense && (
+                        <g onClick={handleToggleDay} className="cursor-pointer">
+                          <circle cx={cx} cy={yIncome} r="10" fill="transparent" />
                           <circle
                             cx={cx}
-                            cy={getY(d.expense)}
-                            r="4.2"
-                            fill="#e11d48"
+                            cy={yIncome}
+                            r={isDaySelected ? "5.2" : "4"}
+                            fill="#059669"
                             stroke="#fff"
-                            strokeWidth="1.8"
+                            strokeWidth={isDaySelected ? "2" : "1.6"}
                             className="animate-chart-dot"
                             style={{ animationDelay: dotDelay }}
                           />
-                        )}
+                        </g>
+
+                        <g onClick={handleToggleDay} className="cursor-pointer">
+                          <circle cx={cx} cy={yExpense} r="10" fill="transparent" />
+                          <circle
+                            cx={cx}
+                            cy={yExpense}
+                            r={isDaySelected ? "5.2" : "4"}
+                            fill="#e11d48"
+                            stroke="#fff"
+                            strokeWidth={isDaySelected ? "2" : "1.6"}
+                            className="animate-chart-dot"
+                            style={{ animationDelay: dotDelay }}
+                          />
+                        </g>
+
+                        <g onClick={handleToggleDay} className="cursor-pointer">
+                          <circle cx={cx} cy={yNet} r="10" fill="transparent" />
+                          <circle
+                            cx={cx}
+                            cy={yNet}
+                            r={isDaySelected ? "5" : "3.6"}
+                            fill="#2563eb"
+                            stroke="#fff"
+                            strokeWidth={isDaySelected ? "2" : "1.5"}
+                            className="animate-chart-dot"
+                            style={{ animationDelay: dotDelay }}
+                          />
+                        </g>
 
                         <text
                           x={cx}
                           y={svgHeight - 6}
-                          textAnchor="middle"
+                          textAnchor={
+                            idx === 0
+                              ? "start"
+                              : idx === chartData.days.length - 1
+                                ? "end"
+                                : "middle"
+                          }
                           fontSize="11"
-                          fontWeight="600"
-                          fill="#64748b"
+                          fontWeight={isDaySelected || isTodayPoint ? "800" : "600"}
+                          fill={isDaySelected || isTodayPoint ? "#4f46e5" : "#64748b"}
                         >
                           {d.label}
                         </text>
@@ -475,109 +711,64 @@ export default function DashboardView({
             )}
           </div>
 
-          {/* 1 Card gộp Tổng thu, Tổng chi & Số dư (ẩn sau nút mắt) */}
-          {!loadingTx && (
-            <div className="relative z-10 overflow-hidden rounded-2xl bg-gradient-to-r from-emerald-50/90 via-sky-50/80 to-rose-50/85 p-3 sm:p-4 mt-3.5 shadow-xs">
-              <div className="pointer-events-none absolute -right-5 -top-5 w-20 h-20 rounded-full bg-rose-400/15" />
-              <div className="pointer-events-none absolute -left-5 -bottom-5 w-20 h-20 rounded-full bg-emerald-400/15" />
-              <div className="pointer-events-none absolute left-1/2 -top-3 w-10 h-10 rounded-xl rotate-12 bg-brand-400/10" />
-
-              <div className="relative z-10 grid grid-cols-1 lg:grid-cols-3 divide-y lg:divide-y-0 lg:divide-x divide-slate-200/70">
-                {/* Tổng thu */}
-                <div className="pb-2 lg:pb-0 lg:pr-3 flex items-center justify-between gap-2 min-w-0">
-                  <p className="text-xs font-semibold text-emerald-800 flex items-center gap-1.5 shrink-0">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                    <span>Tổng thu</span>
-                  </p>
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <MaskedAmount
-                      value={`+${formatVND(txSummary.income)}`}
-                      visible={visibleTxFields.income}
-                      className="text-sm sm:text-base font-extrabold text-emerald-800"
-                    />
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleTxField("income");
-                      }}
-                      title={visibleTxFields.income ? "Ẩn" : "Xem"}
-                      aria-label="Ẩn hoặc hiện tổng thu"
-                      className="w-6 h-6 rounded-lg bg-white/80 hover:bg-white text-emerald-700 flex items-center justify-center shrink-0 transition-colors"
-                    >
-                      <i
-                        className={`fi ${visibleTxFields.income ? "fi-rr-eye-crossed" : "fi-rr-eye"
-                          } text-xs`}
-                      />
-                    </button>
-                  </div>
+          {!loadingTx && selectedTxDayInfo && (() => {
+            const { day } = selectedTxDayInfo;
+            const [y, m, dd] = day.date.split("-");
+            return (
+              <div
+                ref={txTooltipRef}
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  left: `${txTooltipLeft}px`,
+                  top: "6px",
+                }}
+                className="pointer-events-auto absolute z-20 min-w-[146px] max-w-[calc(100%-8px)] rounded-xl bg-white/95 backdrop-blur-md border border-slate-200/90 shadow-lg px-2.5 py-2 text-[11px] space-y-1 animate-popover"
+              >
+                <div className="flex items-center justify-between gap-2 pb-1 border-b border-slate-100">
+                  <span className="font-bold text-slate-800">
+                    {dd}/{m}/{y}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedTxDayISO(null)}
+                    aria-label="Đóng chi tiết ngày"
+                    className="w-4 h-4 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center"
+                  >
+                    <i className="fi fi-rr-cross-small text-xs leading-none" />
+                  </button>
                 </div>
-
-                {/* Tổng chi */}
-                <div className="py-2 lg:py-0 lg:px-3 flex items-center justify-between gap-2 min-w-0">
-                  <p className="text-xs font-semibold text-rose-800 flex items-center gap-1.5 shrink-0">
-                    <span className="w-2 h-2 rounded-full bg-rose-500" />
-                    <span>Tổng chi</span>
-                  </p>
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <MaskedAmount
-                      value={`-${formatVND(txSummary.expense)}`}
-                      visible={visibleTxFields.expense}
-                      className="text-sm sm:text-base font-extrabold text-rose-800"
-                    />
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleTxField("expense");
-                      }}
-                      title={visibleTxFields.expense ? "Ẩn" : "Xem"}
-                      aria-label="Ẩn hoặc hiện tổng chi"
-                      className="w-6 h-6 rounded-lg bg-white/80 hover:bg-white text-rose-700 flex items-center justify-center shrink-0 transition-colors"
-                    >
-                      <i
-                        className={`fi ${visibleTxFields.expense ? "fi-rr-eye-crossed" : "fi-rr-eye"
-                          } text-xs`}
-                      />
-                    </button>
-                  </div>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="flex items-center gap-1 text-emerald-700 font-semibold">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                    Thu
+                  </span>
+                  <span className="font-bold text-emerald-700 tabular-nums whitespace-nowrap">
+                    +{formatVND(day.income)}
+                  </span>
                 </div>
-
-                {/* Số dư */}
-                <div className="pt-2 lg:pt-0 lg:pl-3 flex items-center justify-between gap-2 min-w-0">
-                  <p className="text-xs font-semibold text-brand-800 flex items-center gap-1.5 shrink-0">
-                    <span className="w-2 h-2 rounded-full bg-brand-600" />
-                    <span>Số dư</span>
-                  </p>
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <MaskedAmount
-                      value={`${txSummary.balance >= 0 ? "" : "-"}${formatVND(
-                        Math.abs(txSummary.balance)
-                      )}`}
-                      visible={visibleTxFields.balance}
-                      className={`text-sm sm:text-base font-extrabold ${txSummary.balance >= 0 ? "text-brand-800" : "text-rose-700"
-                        }`}
-                    />
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleTxField("balance");
-                      }}
-                      title={visibleTxFields.balance ? "Ẩn" : "Xem"}
-                      aria-label="Ẩn hoặc hiện số dư"
-                      className="w-6 h-6 rounded-lg bg-white/80 hover:bg-white text-brand-700 flex items-center justify-center shrink-0 transition-colors"
-                    >
-                      <i
-                        className={`fi ${visibleTxFields.balance ? "fi-rr-eye-crossed" : "fi-rr-eye"
-                          } text-xs`}
-                      />
-                    </button>
-                  </div>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="flex items-center gap-1 text-rose-700 font-semibold">
+                    <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                    Chi
+                  </span>
+                  <span className="font-bold text-rose-700 tabular-nums whitespace-nowrap">
+                    -{formatVND(day.expense)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-3 pt-1 border-t border-slate-100">
+                  <span className="flex items-center gap-1 text-blue-700 font-semibold">
+                    <span className="w-1.5 h-1.5 rounded-full bg-blue-600" />
+                    Chênh lệch
+                  </span>
+                  <span className="font-bold text-blue-700 tabular-nums whitespace-nowrap">
+                    {day.net >= 0 ? "+" : "-"}
+                    {formatVND(Math.abs(day.net))}
+                  </span>
                 </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
+          </div>
         </div>
       </div>
 
@@ -843,6 +1034,84 @@ export default function DashboardView({
           )}
         </div>
       </div>
+
+      {/* Popup chọn tháng xem biểu đồ Thu / Chi */}
+      <Modal
+        open={showMonthPicker}
+        onClose={() => setShowMonthPicker(false)}
+        size="sm"
+        zIndex={95}
+        title="Chọn tháng xem Thu / Chi"
+        icon="fi-rr-calendar"
+        iconClassName="text-brand-600"
+        bodyClassName="space-y-4"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setPickerYear((y) => y - 1)}
+            aria-label="Năm trước"
+            className="w-10 h-10 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 active:scale-95 flex items-center justify-center text-slate-700 transition-all"
+          >
+            <i className="fi fi-rr-angle-left text-sm" />
+          </button>
+          <span className="text-base font-bold text-slate-900 tabular-nums">
+            Năm {pickerYear}
+          </span>
+          <button
+            type="button"
+            onClick={() => setPickerYear((y) => y + 1)}
+            aria-label="Năm sau"
+            className="w-10 h-10 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 active:scale-95 flex items-center justify-center text-slate-700 transition-all"
+          >
+            <i className="fi fi-rr-angle-right text-sm" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2">
+          {Array.from({ length: 12 }, (_, m) => {
+            const isSelected =
+              txChartMode === "month" &&
+              pickerYear === selectedMonth.year &&
+              m === selectedMonth.month;
+            const isCurrentMonth =
+              pickerYear === today.getFullYear() && m === today.getMonth();
+            return (
+              <button
+                key={m}
+                type="button"
+                onClick={() => {
+                  setSelectedMonth({ year: pickerYear, month: m });
+                  setTxChartMode("month");
+                  setShowMonthPicker(false);
+                }}
+                className={`min-h-[44px] py-2 px-2 rounded-xl border text-xs sm:text-sm font-semibold transition-all active:scale-95 ${isSelected
+                  ? "bg-brand-600 text-white border-brand-600 shadow-sm"
+                  : isCurrentMonth
+                    ? "bg-brand-50 text-brand-700 border-brand-300 hover:bg-brand-100"
+                    : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                  }`}
+              >
+                Tháng {m + 1}
+              </button>
+            );
+          })}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            setSelectedMonth({ year: today.getFullYear(), month: today.getMonth() });
+            setPickerYear(today.getFullYear());
+            setTxChartMode("month");
+            setShowMonthPicker(false);
+          }}
+          className="w-full min-h-[42px] py-2 rounded-xl border border-brand-200 bg-brand-50/70 hover:bg-brand-100/70 text-brand-700 text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-all"
+        >
+          <i className="fi fi-rr-calendar-day text-sm" />
+          <span>Tháng hiện tại (T{today.getMonth() + 1}/{today.getFullYear()})</span>
+        </button>
+      </Modal>
     </div>
   );
 }
