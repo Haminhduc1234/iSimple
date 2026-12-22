@@ -999,7 +999,7 @@ export default function ExpenseTrackerView({
                   type="button"
                   onClick={() => setCategory(cat.name)}
                   className={`shrink-0 min-h-[34px] px-3 py-1.5 rounded-xl border text-xs sm:text-sm flex items-center justify-center gap-1.5 whitespace-nowrap transition-all active:scale-95 ${selected
-                    ? "border-brand-600 bg-brand-50 text-brand-700 font-bold shadow-xs"
+                    ? "app-theme-chip-active font-bold shadow-xs"
                     : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
                     }`}
                 >
@@ -1019,9 +1019,9 @@ export default function ExpenseTrackerView({
                 <button
                   type="button"
                   onClick={() => setDate(todayISO)}
-                  className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold transition-colors ${date === todayISO
-                    ? "bg-brand-100 text-brand-700"
-                    : "bg-slate-100 text-slate-500 hover:bg-slate-200"
+                  className={`px-2 py-0.5 rounded-lg border text-[11px] font-semibold transition-colors ${date === todayISO
+                    ? "app-theme-chip-active"
+                    : "border-transparent bg-slate-100 text-slate-500 hover:bg-slate-200"
                     }`}
                 >
                   Hôm nay
@@ -1029,9 +1029,9 @@ export default function ExpenseTrackerView({
                 <button
                   type="button"
                   onClick={() => setDate(yesterdayISO)}
-                  className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold transition-colors ${date === yesterdayISO
-                    ? "bg-brand-100 text-brand-700"
-                    : "bg-slate-100 text-slate-500 hover:bg-slate-200"
+                  className={`px-2 py-0.5 rounded-lg border text-[11px] font-semibold transition-colors ${date === yesterdayISO
+                    ? "app-theme-chip-active"
+                    : "border-transparent bg-slate-100 text-slate-500 hover:bg-slate-200"
                     }`}
                 >
                   Hôm qua
@@ -1169,7 +1169,7 @@ export default function ExpenseTrackerView({
               onClick={handleExportExcel}
               title="Xuất Excel (.xlsx)"
               aria-label="Xuất Excel"
-              className="h-9 px-2.5 sm:px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50 transition-all"
+              className="h-9 px-2.5 sm:px-3 rounded-xl app-theme-btn hover:opacity-95 active:scale-95 text-white text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50 transition-all"
             >
               <i className={`fi ${exportingExcel ? "fi-rr-spinner animate-spin" : "fi-rr-download"} text-xs`} />
               <span className="hidden sm:inline">{exportingExcel ? "Đang xuất..." : "Xuất Excel"}</span>

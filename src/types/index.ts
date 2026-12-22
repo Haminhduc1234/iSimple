@@ -122,6 +122,8 @@ export interface AppNotification {
 
 export type UserRole = "super_admin" | "admin" | "member";
 
+export type AppTheme = "default" | "christmas" | "tet";
+
 export interface UserProfile {
   uid: string;
   email: string;

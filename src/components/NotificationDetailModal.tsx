@@ -117,7 +117,7 @@ export default function NotificationDetailModal({
         activeNotif && (
           <div className="flex items-center gap-3 min-w-0">
             <div
-              className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${style.iconBg}`}
+              className={`app-notif-bell w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${style.iconBg}`}
             >
               <i className="fi fi-sr-bell-ring text-lg" />
             </div>

@@ -571,9 +571,9 @@ export default function LunarCalendarView({
                 key={iso}
                 onClick={() => handleSelectDay(date)}
                 className={`relative min-h-[62px] sm:min-h-[82px] p-1 sm:p-2 rounded-2xl flex flex-col items-center justify-between border transition-all active:scale-95 ${isSelected
-                  ? "bg-brand-600 text-white border-brand-600 shadow-md ring-2 ring-brand-300 ring-offset-1"
+                  ? "app-theme-today border-brand-600 shadow-md ring-2 ring-brand-300 ring-offset-1"
                   : isToday
-                    ? "bg-gradient-to-br from-brand-600 to-indigo-600 text-white border-brand-600 shadow-md shadow-brand-500/30 ring-2 ring-brand-300/80 ring-offset-1"
+                    ? "app-theme-today border-brand-600 shadow-md shadow-brand-500/30 ring-2 ring-brand-300/80 ring-offset-1"
                     : hasEvent && inCurrentMonth
                       ? "bg-red-50/80 hover:bg-red-100/70 border-red-200 text-slate-900"
                       : (log?.isDayOff || holidayName) && inCurrentMonth
@@ -669,7 +669,7 @@ export default function LunarCalendarView({
           <button
             type="button"
             onClick={() => setShowSalaryModal(true)}
-            className="min-h-[40px] px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5 shadow-sm transition-all"
+            className="min-h-[40px] px-3.5 py-2 rounded-xl app-theme-btn hover:opacity-95 active:scale-95 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5 shadow-sm transition-all"
           >
             <i className="fi fi-rr-calculator text-xs sm:text-sm" />
             <span>OT</span>
@@ -894,7 +894,7 @@ export default function LunarCalendarView({
             <button
               type="submit"
               disabled={savingWorkLog}
-              className="min-h-[48px] px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-sm font-semibold shrink-0"
+              className="min-h-[48px] px-4 rounded-2xl app-theme-btn hover:opacity-95 active:scale-95 text-white text-sm font-semibold shrink-0 shadow-sm transition-all"
             >
               {savingWorkLog ? "Lưu..." : "Lưu lại"}
             </button>

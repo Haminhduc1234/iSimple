@@ -391,7 +391,7 @@ export default function NotificationsView({
                         }`}
                     >
                       <div
-                        className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${iconColors}`}
+                        className={`app-notif-bell w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${iconColors}`}
                       >
                         <i className="fi fi-sr-bell-ring text-sm" />
                       </div>

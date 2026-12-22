@@ -1,0 +1,139 @@
+"use client";
+
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { AppTheme } from "@/types";
+import { useAuth } from "@/context/AuthContext";
+
+const THEME_CACHE_KEY = "isimple_app_theme";
+const VALID_THEMES: AppTheme[] = ["default", "christmas", "tet"];
+
+const THEME_META_COLORS: Record<AppTheme, string> = {
+  default: "#2563eb",
+  christmas: "#15803d",
+  tet: "#d22630",
+};
+
+interface ThemeContextType {
+  theme: AppTheme;
+  updatingTheme: boolean;
+  setAppTheme: (nextTheme: AppTheme) => Promise<{ ok: boolean; message: string }>;
+}
+
+const ThemeContext = createContext<ThemeContextType>({
+  theme: "default",
+  updatingTheme: false,
+  setAppTheme: async () => ({ ok: false, message: "" }),
+});
+
+function applyThemeToDom(theme: AppTheme) {
+  if (typeof document === "undefined") return;
+  document.documentElement.setAttribute("data-theme", theme);
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) {
+    meta.setAttribute("content", THEME_META_COLORS[theme]);
+  }
+}
+
+export function ThemeProvider({ children }: { children: React.ReactNode }) {
+  const { getIdToken } = useAuth();
+  const [theme, setTheme] = useState<AppTheme>("default");
+  const [updatingTheme, setUpdatingTheme] = useState(false);
+
+  // Đọc cache local ngay khi mount để hạn chế nháy màu
+  useEffect(() => {
+    try {
+      const cached = localStorage.getItem(THEME_CACHE_KEY) as AppTheme | null;
+      if (cached && VALID_THEMES.includes(cached)) {
+        setTheme(cached);
+        applyThemeToDom(cached);
+      } else {
+        applyThemeToDom("default");
+      }
+    } catch {
+      applyThemeToDom("default");
+    }
+
+    // Đồng bộ theme chung từ server
+    let active = true;
+    fetch("/api/theme", { cache: "no-store" })
+      .then((res) => res.json())
+      .then((data: { ok?: boolean; theme?: AppTheme }) => {
+        if (!active || !data.ok || !data.theme || !VALID_THEMES.includes(data.theme)) return;
+        setTheme(data.theme);
+        applyThemeToDom(data.theme);
+        try {
+          localStorage.setItem(THEME_CACHE_KEY, data.theme);
+        } catch {
+          // bỏ qua lỗi storage
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const setAppTheme = useCallback(
+    async (nextTheme: AppTheme) => {
+      if (!VALID_THEMES.includes(nextTheme)) {
+        return { ok: false, message: "Theme không hợp lệ." };
+      }
+      const prevTheme = theme;
+      setTheme(nextTheme);
+      applyThemeToDom(nextTheme);
+      try {
+        localStorage.setItem(THEME_CACHE_KEY, nextTheme);
+      } catch {
+        // bỏ qua lỗi storage
+      }
+
+      setUpdatingTheme(true);
+      try {
+        const token = await getIdToken();
+        const res = await fetch("/api/theme", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({ theme: nextTheme }),
+        });
+        const data = (await res.json()) as { ok?: boolean; message?: string; error?: string };
+        if (!res.ok || !data.ok) {
+          setTheme(prevTheme);
+          applyThemeToDom(prevTheme);
+          try {
+            localStorage.setItem(THEME_CACHE_KEY, prevTheme);
+          } catch {
+            // bỏ qua lỗi storage
+          }
+          return { ok: false, message: data.error || "Không thể đổi giao diện." };
+        }
+        return { ok: true, message: data.message || "Đã đổi phong cách giao diện." };
+      } catch {
+        setTheme(prevTheme);
+        applyThemeToDom(prevTheme);
+        try {
+          localStorage.setItem(THEME_CACHE_KEY, prevTheme);
+        } catch {
+          // bỏ qua lỗi storage
+        }
+        return { ok: false, message: "Lỗi kết nối khi lưu giao diện." };
+      } finally {
+        setUpdatingTheme(false);
+      }
+    },
+    [theme, getIdToken]
+  );
+
+  return (
+    <ThemeContext.Provider value={{ theme, updatingTheme, setAppTheme }}>
+      {children}
+    </ThemeContext.Provider>
+  );
+}
+
+export function useTheme() {
+  return useContext(ThemeContext);
+}

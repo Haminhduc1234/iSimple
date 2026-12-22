@@ -284,8 +284,8 @@ export default function HomePage() {
             toastMessage.variant === "error"
               ? "bg-rose-950 text-white border-rose-700"
               : toastMessage.variant === "success"
-              ? "bg-emerald-950 text-white border-emerald-700"
-              : "bg-slate-900 text-white border-slate-700"
+              ? "app-toast bg-emerald-950 text-white border-emerald-700"
+              : "app-toast bg-slate-900 text-white border-slate-700"
           }`}
         >
           <div
@@ -293,8 +293,8 @@ export default function HomePage() {
               toastMessage.variant === "error"
                 ? "bg-rose-600"
                 : toastMessage.variant === "success"
-                ? "bg-emerald-600"
-                : "bg-brand-500"
+                ? "app-toast-icon bg-emerald-600"
+                : "app-toast-icon bg-brand-500"
             }`}
           >
             <i

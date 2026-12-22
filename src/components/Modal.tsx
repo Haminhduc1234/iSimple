@@ -170,14 +170,14 @@ export default function Modal({
       >
         {hasHeader && (
           <div
-            className={`px-4 pt-4 pb-3 sm:px-6 sm:pt-6 sm:pb-3.5 border-b border-slate-100 flex items-start justify-between gap-2.5 sm:gap-3 shrink-0 ${headerClassName}`}
+            className={`app-modal-header px-4 pt-4 pb-3 sm:px-6 sm:pt-6 sm:pb-3.5 border-b border-slate-100 flex items-start justify-between gap-2.5 sm:gap-3 shrink-0 ${headerClassName}`}
           >
             <div className="min-w-0 flex-1">
               {customHeader ? (
                 customHeader
               ) : (
-                <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
-                  {icon && <i className={`fi ${icon} ${iconClassName}`} />}
+                <h3 className="app-modal-title font-bold text-slate-900 text-base flex items-center gap-2">
+                  {icon && <i className={`app-modal-icon fi ${icon} ${iconClassName}`} />}
                   <span className="truncate">{title}</span>
                 </h3>
               )}

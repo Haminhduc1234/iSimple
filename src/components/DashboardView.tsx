@@ -2,6 +2,8 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
+import { useTheme } from "@/context/ThemeContext";
+import { FirecrackerClusterIcon } from "./TetIcons";
 import { convertSolar2Lunar, doesEventOccurOnDate, getWeekdayNameVi } from "@/lib/lunar";
 import { calculateSavingsInterest, formatVND, toISODateString } from "@/lib/format";
 import { CalendarEvent, SavingsAccount, Transaction, WorkLog } from "@/types";
@@ -35,6 +37,49 @@ export default function DashboardView({
   onNavigate,
 }: DashboardViewProps) {
   const { user } = useAuth();
+  const { theme } = useTheme();
+  const calendarCardGradient =
+    theme === "christmas"
+      ? "from-emerald-700 via-emerald-800 to-red-800"
+      : theme === "tet"
+        ? "from-red-600 via-red-700 to-amber-700"
+        : "from-brand-600 via-brand-700 to-indigo-800";
+  const chartColors =
+    theme === "christmas"
+      ? {
+          income: "#15803d",
+          incomeGrad: "#16a34a",
+          incomeBadge: "bg-emerald-50/90 text-emerald-800 border-emerald-300/90",
+          expense: "#b91c1c",
+          expenseGrad: "#dc2626",
+          expenseBadge: "bg-red-50/90 text-red-700 border-red-300/90",
+          net: "#d97706",
+          netBadge: "bg-amber-50/90 text-amber-800 border-amber-300/90",
+          accent: "#15803d",
+        }
+      : theme === "tet"
+        ? {
+            income: "#d97706",
+            incomeGrad: "#f59e0b",
+            incomeBadge: "bg-amber-50/90 text-amber-800 border-amber-300/90",
+            expense: "#dc2626",
+            expenseGrad: "#ef4444",
+            expenseBadge: "bg-red-50/90 text-red-700 border-red-300/90",
+            net: "#059669",
+            netBadge: "bg-emerald-50/90 text-emerald-700 border-emerald-300/90",
+            accent: "#dc2626",
+          }
+        : {
+            income: "#059669",
+            incomeGrad: "#10b981",
+            incomeBadge: "bg-emerald-50 text-emerald-700 border-emerald-200/80",
+            expense: "#e11d48",
+            expenseGrad: "#f43f5e",
+            expenseBadge: "bg-rose-50 text-rose-700 border-rose-200/80",
+            net: "#2563eb",
+            netBadge: "bg-blue-50 text-blue-700 border-blue-200/80",
+            accent: "#4f46e5",
+          };
   const today = new Date();
   const todayISO = toISODateString(today);
   const [txChartMode, setTxChartMode] = useState<"all" | "month">("all");
@@ -306,19 +351,19 @@ export default function DashboardView({
         id: "income",
         value: last.income,
         y: getY(last.income),
-        classes: "bg-emerald-50 text-emerald-700 border-emerald-200/80",
+        classes: chartColors.incomeBadge,
       },
       {
         id: "expense",
         value: last.expense,
         y: getY(last.expense),
-        classes: "bg-rose-50 text-rose-700 border-rose-200/80",
+        classes: chartColors.expenseBadge,
       },
       {
         id: "net",
         value: last.net,
         y: getY(last.net),
-        classes: "bg-blue-50 text-blue-700 border-blue-200/80",
+        classes: chartColors.netBadge,
       },
     ].sort((a, b) => a.y - b.y);
 
@@ -454,14 +499,25 @@ export default function DashboardView({
         {/* Card Lịch Âm / Dương kèm danh sách sự kiện hôm nay & sắp tới */}
         <div
           onClick={() => onNavigate("calendar")}
-          className="relative overflow-hidden cursor-pointer active:scale-[0.99] transition-transform bg-gradient-to-br from-brand-600 via-brand-700 to-indigo-800 text-white rounded-3xl p-4 sm:p-6 shadow-md flex flex-col justify-between"
+          className={`relative overflow-hidden cursor-pointer active:scale-[0.99] transition-transform bg-gradient-to-br ${calendarCardGradient} text-white rounded-3xl p-4 sm:p-6 shadow-md flex flex-col justify-between`}
         >
           {/* Các khối hình học cách điệu ở nền */}
           <div className="pointer-events-none absolute -right-10 -top-10 w-40 h-40 rounded-full bg-white/10 blur-xs" />
           <div className="pointer-events-none absolute -right-3 -top-3 w-24 h-24 rounded-full border border-white/15" />
-          <div className="pointer-events-none absolute -left-8 -bottom-10 w-36 h-36 rounded-full bg-indigo-400/20" />
+          <div className="pointer-events-none absolute -left-8 -bottom-10 w-36 h-36 rounded-full bg-white/10" />
           <div className="pointer-events-none absolute right-6 bottom-3 w-14 h-14 rounded-2xl rotate-12 bg-white/10 border border-white/10" />
           <div className="pointer-events-none absolute left-1/2 top-4 w-2.5 h-2.5 rounded-full bg-amber-300/60" />
+          {theme === "christmas" && (
+            <span className="pointer-events-none absolute right-2 bottom-1 text-7xl sm:text-8xl leading-none opacity-25 select-none">
+              🎄
+            </span>
+          )}
+          {theme === "tet" && (
+            <div className="pointer-events-none absolute right-2 bottom-1 flex items-end gap-1 opacity-30 select-none">
+              <span className="text-4xl sm:text-5xl leading-none -mb-0.5">🌸</span>
+              <FirecrackerClusterIcon className="w-16 h-20 sm:w-20 sm:h-24 shrink-0" />
+            </div>
+          )}
 
           <div className="relative z-10">
             <div className="flex items-center justify-between gap-2">
@@ -602,7 +658,7 @@ export default function DashboardView({
                   type="button"
                   onClick={() => setTxChartMode("all")}
                   className={`px-2.5 py-1 rounded-lg transition-all ${txChartMode === "all"
-                    ? "bg-white text-slate-900 shadow-xs"
+                    ? "app-theme-btn shadow-xs"
                     : "text-slate-500 hover:text-slate-800"
                     }`}
                 >
@@ -615,7 +671,7 @@ export default function DashboardView({
                     setShowMonthPicker(true);
                   }}
                   className={`px-2.5 py-1 rounded-lg transition-all flex items-center gap-1 ${txChartMode === "month"
-                    ? "bg-brand-600 text-white shadow-xs"
+                    ? "app-theme-btn shadow-xs"
                     : "text-slate-500 hover:text-slate-800"
                     }`}
                 >
@@ -679,12 +735,12 @@ export default function DashboardView({
               >
                 <defs>
                   <linearGradient id="incomeAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#10b981" stopOpacity="0.35" />
-                    <stop offset="100%" stopColor="#10b981" stopOpacity="0" />
+                    <stop offset="0%" stopColor={chartColors.incomeGrad} stopOpacity="0.35" />
+                    <stop offset="100%" stopColor={chartColors.incomeGrad} stopOpacity="0" />
                   </linearGradient>
                   <linearGradient id="expenseAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#f43f5e" stopOpacity="0.32" />
-                    <stop offset="100%" stopColor="#f43f5e" stopOpacity="0" />
+                    <stop offset="0%" stopColor={chartColors.expenseGrad} stopOpacity="0.32" />
+                    <stop offset="100%" stopColor={chartColors.expenseGrad} stopOpacity="0" />
                   </linearGradient>
                 </defs>
 
@@ -736,7 +792,7 @@ export default function DashboardView({
                     d={incomeLinePath}
                     pathLength={1}
                     fill="none"
-                    stroke="#059669"
+                    stroke={chartColors.income}
                     strokeWidth="2.8"
                     strokeLinecap="round"
                     strokeLinejoin="round"
@@ -746,7 +802,7 @@ export default function DashboardView({
                     d={expenseLinePath}
                     pathLength={1}
                     fill="none"
-                    stroke="#e11d48"
+                    stroke={chartColors.expense}
                     strokeWidth="2.8"
                     strokeLinecap="round"
                     strokeLinejoin="round"
@@ -757,7 +813,7 @@ export default function DashboardView({
                     d={netLinePath}
                     pathLength={1}
                     fill="none"
-                    stroke="#2563eb"
+                    stroke={chartColors.net}
                     strokeWidth="2.4"
                     strokeLinecap="round"
                     strokeLinejoin="round"
@@ -791,7 +847,7 @@ export default function DashboardView({
                               y1={yTop}
                               x2={cx}
                               y2={yBottom}
-                              stroke="#6366f1"
+                              stroke={chartColors.accent}
                               strokeWidth="1.8"
                               strokeDasharray="3 2"
                               opacity="0.85"
@@ -805,7 +861,7 @@ export default function DashboardView({
                             y1={padTop}
                             x2={cx}
                             y2={baseLineY}
-                            stroke="#6366f1"
+                            stroke={chartColors.accent}
                             strokeDasharray="3 3"
                             strokeWidth="1.5"
                             opacity="0.7"
@@ -818,7 +874,7 @@ export default function DashboardView({
                             cx={cx}
                             cy={yIncome}
                             r={isDaySelected ? "5.2" : "4"}
-                            fill="#059669"
+                            fill={chartColors.income}
                             stroke="#fff"
                             strokeWidth={isDaySelected ? "2" : "1.6"}
                             className="animate-chart-dot"
@@ -832,7 +888,7 @@ export default function DashboardView({
                             cx={cx}
                             cy={yExpense}
                             r={isDaySelected ? "5.2" : "4"}
-                            fill="#e11d48"
+                            fill={chartColors.expense}
                             stroke="#fff"
                             strokeWidth={isDaySelected ? "2" : "1.6"}
                             className="animate-chart-dot"
@@ -846,7 +902,7 @@ export default function DashboardView({
                             cx={cx}
                             cy={yNet}
                             r={isDaySelected ? "5" : "3.6"}
-                            fill="#2563eb"
+                            fill={chartColors.net}
                             stroke="#fff"
                             strokeWidth={isDaySelected ? "2" : "1.5"}
                             className="animate-chart-dot"
@@ -860,7 +916,7 @@ export default function DashboardView({
                           textAnchor="middle"
                           fontSize="11"
                           fontWeight={isDaySelected || isTodayPoint ? "800" : "600"}
-                          fill={isDaySelected || isTodayPoint ? "#4f46e5" : "#64748b"}
+                          fill={isDaySelected || isTodayPoint ? chartColors.accent : "#64748b"}
                         >
                           {d.label}
                         </text>

@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useAuth } from "@/context/AuthContext";
+import { useTheme } from "@/context/ThemeContext";
 import { isFirebaseConfigured } from "@/lib/firebase";
 import { formatTimeAgo } from "@/lib/format";
 import { AppNotification } from "@/types";
@@ -62,6 +63,46 @@ export default function AppShell({
   children,
 }: AppShellProps) {
   const { user, signOut } = useAuth();
+  const { theme } = useTheme();
+  const centerBtnStyle =
+    theme === "christmas"
+      ? {
+          active:
+            "bg-gradient-to-tr from-emerald-700 via-emerald-600 to-red-600 shadow-[0_12px_28px_rgba(21,128,61,0.5)] scale-105",
+          idle:
+            "bg-gradient-to-tr from-emerald-600 via-emerald-600 to-red-500 shadow-[0_10px_24px_rgba(21,128,61,0.4)]",
+        }
+      : theme === "tet"
+        ? {
+            active:
+              "bg-gradient-to-tr from-red-700 via-red-600 to-amber-500 shadow-[0_12px_28px_rgba(185,28,28,0.5)] scale-105",
+            idle:
+              "bg-gradient-to-tr from-red-600 via-red-600 to-amber-500 shadow-[0_10px_24px_rgba(185,28,28,0.4)]",
+          }
+        : {
+            active:
+              "bg-gradient-to-tr from-brand-700 via-brand-600 to-indigo-600 shadow-[0_12px_28px_rgba(37,99,235,0.55)] scale-105",
+            idle:
+              "bg-gradient-to-tr from-brand-600 via-brand-600 to-indigo-600 shadow-[0_10px_24px_rgba(37,99,235,0.45)]",
+          };
+  const bottomBarBg =
+    theme === "christmas"
+      ? "bg-emerald-50/55 border border-emerald-200/70"
+      : theme === "tet"
+        ? "bg-amber-50/60 border border-amber-200/80"
+        : "bg-white/30";
+  const sidebarActiveClass =
+    theme === "christmas"
+      ? "bg-gradient-to-r from-emerald-600 to-red-600 text-white shadow-sm"
+      : theme === "tet"
+        ? "bg-gradient-to-r from-red-600 to-amber-500 text-white shadow-sm"
+        : "bg-brand-600 text-white shadow-sm";
+  const mobileActiveClass =
+    theme === "christmas"
+      ? "bg-emerald-600/15 text-emerald-700"
+      : theme === "tet"
+        ? "bg-red-600/15 text-red-700"
+        : "bg-brand-600/15 text-brand-700";
   const isAdminOrSuper = user?.role === "admin" || user?.role === "super_admin";
 
   const [showNotifBox, setShowNotifBox] = useState(false);
@@ -119,7 +160,7 @@ export default function AppShell({
     ];
 
   return (
-    <div className="min-h-screen flex flex-col md:flex-row bg-slate-100">
+    <div className="min-h-screen flex flex-col md:flex-row">
       {/* Desktop Sidebar */}
       <aside className="hidden md:flex md:w-64 lg:w-72 md:flex-col md:fixed md:inset-y-0 bg-white border-r border-slate-200 z-30">
         <div className="flex items-center gap-3 px-6 h-16 border-b border-slate-100">
@@ -135,7 +176,7 @@ export default function AppShell({
                 key={item.id}
                 onClick={() => onTabChange(item.id)}
                 className={`w-full flex items-center justify-between px-3.5 py-3 rounded-2xl text-sm font-semibold transition-all ${isActive
-                  ? "bg-brand-50 text-brand-700 shadow-xs"
+                  ? sidebarActiveClass
                   : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                   }`}
               >
@@ -221,7 +262,7 @@ export default function AppShell({
                 className="flex items-center gap-2 pl-1 pr-2 py-1 rounded-full hover:bg-slate-100 transition-colors"
                 aria-label="Tài khoản"
               >
-                <div className="w-9 h-9 rounded-full bg-brand-100 text-brand-700 font-bold text-sm flex items-center justify-center">
+                <div className="w-9 h-9 rounded-full app-theme-avatar font-bold text-sm flex items-center justify-center shadow-xs">
                   {user.displayName.charAt(0).toUpperCase()}
                 </div>
                 <span className="hidden sm:inline text-sm font-semibold text-slate-800 max-w-[120px] truncate">
@@ -233,12 +274,12 @@ export default function AppShell({
             {/* Popover Box Thông báo ngay cạnh nút Chuông */}
             {showNotifBox && (
               <div className="animate-popover absolute right-0 top-12 w-[calc(100vw-2rem)] sm:w-[400px] bg-slate-100/95 backdrop-blur-xl rounded-3xl shadow-[0_20px_50px_-12px_rgba(15,23,42,0.28)] border border-slate-200/90 ring-1 ring-slate-900/5 z-50 overflow-hidden">
-                <div className="px-4 py-3.5 border-b border-slate-200/80 flex items-center justify-between gap-2 bg-white">
+                <div className="app-modal-header px-4 py-3.5 border-b border-slate-200/80 flex items-center justify-between gap-2 bg-white">
                   <div className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center">
+                    <div className="app-notif-bell w-7 h-7 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center">
                       <i className="fi fi-sr-bell text-sm" />
                     </div>
-                    <span className="font-bold text-slate-900 text-sm">Thông báo</span>
+                    <span className="app-modal-title font-bold text-slate-900 text-sm">Thông báo</span>
                     {unreadCount > 0 && (
                       <span className="px-2 py-0.5 rounded-full bg-lunar-100 text-lunar-700 text-[11px] font-bold">
                         {unreadCount} mới
@@ -266,7 +307,9 @@ export default function AppShell({
                   >
                     <span
                       className={
-                        pushStatus === "enabled" ? "text-emerald-700" : "text-slate-600"
+                        pushStatus === "enabled"
+                          ? "app-push-status-on text-brand-700"
+                          : "app-push-status-off text-slate-600"
                       }
                     >
                       {togglingPush
@@ -280,7 +323,7 @@ export default function AppShell({
                               : "Đang tắt"}
                     </span>
                     <span
-                      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${pushStatus === "enabled" ? "bg-emerald-500" : "bg-slate-300"
+                      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${pushStatus === "enabled" ? "app-theme-btn" : "bg-slate-300"
                         }`}
                     >
                       <span
@@ -387,7 +430,7 @@ export default function AppShell({
                                 }`}
                             >
                               <div
-                                className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${iconColors}`}
+                                className={`app-notif-bell w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${iconColors}`}
                               >
                                 <i className="fi fi-sr-bell-ring text-xs" />
                               </div>
@@ -453,7 +496,7 @@ export default function AppShell({
       {/* Mobile Bottom Navigation - Hiệu ứng Liquid Glass, Thu Chi nổi bật chính giữa */}
       <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 px-2.5 pb-2 pt-1 pointer-events-none">
         <div
-          className={`relative pointer-events-auto mx-auto max-w-md h-[68px] rounded-[30px] bg-white/30 backdrop-blur-3xl backdrop-saturate-150 shadow-[0_14px_38px_-6px_rgba(15,23,42,0.18)] px-2 grid ${isAdminOrSuper ? "grid-cols-5" : "grid-cols-3"
+          className={`relative pointer-events-auto mx-auto max-w-md h-[68px] rounded-[30px] ${bottomBarBg} backdrop-blur-3xl backdrop-saturate-150 shadow-[0_14px_38px_-6px_rgba(15,23,42,0.18)] px-2 grid ${isAdminOrSuper ? "grid-cols-5" : "grid-cols-3"
             } items-center`}
         >
           {/* Lớp ánh sáng phản chiếu bề mặt kính lỏng */}
@@ -474,8 +517,8 @@ export default function AppShell({
                 >
                   <div
                     className={`w-[56px] h-[56px] rounded-full flex items-center justify-center text-white transition-all ${isActive
-                      ? "bg-gradient-to-tr from-brand-700 via-brand-600 to-indigo-600 shadow-[0_12px_28px_rgba(37,99,235,0.55)] scale-105"
-                      : "bg-gradient-to-tr from-brand-600 via-brand-600 to-indigo-600 shadow-[0_10px_24px_rgba(37,99,235,0.45)]"
+                      ? centerBtnStyle.active
+                      : centerBtnStyle.idle
                       }`}
                   >
                     <i className={`fi ${isActive ? item.activeIcon : item.icon} text-[22px]`} />
@@ -491,7 +534,7 @@ export default function AppShell({
                 aria-label={item.mobileLabel || item.label}
                 title={item.mobileLabel || item.label}
                 className={`relative z-10 flex items-center justify-center py-2 px-1 rounded-2xl transition-all active:scale-95 ${isActive
-                  ? "text-brand-700"
+                  ? mobileActiveClass
                   : "text-slate-600 hover:text-slate-900"
                   }`}
               >

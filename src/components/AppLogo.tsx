@@ -14,7 +14,7 @@ export default function AppLogo({ size = "md" }: AppLogoProps) {
 
   return (
     <div
-      className={`${sizeClass} bg-gradient-to-br from-brand-600 to-indigo-700 text-white flex items-center justify-center shadow-sm shrink-0`}
+      className={`${sizeClass} app-logo-bg text-white flex items-center justify-center shadow-sm shrink-0`}
     >
       <svg
         viewBox="0 0 36 36"

@@ -2,10 +2,250 @@
 @tailwind components;
 @tailwind utilities;
 
+:root,
+[data-theme="default"] {
+  --brand-50: 239 246 255;
+  --brand-100: 219 234 254;
+  --brand-200: 191 219 254;
+  --brand-300: 147 197 253;
+  --brand-400: 96 165 250;
+  --brand-500: 59 130 246;
+  --brand-600: 37 99 235;
+  --brand-700: 29 78 216;
+  --brand-800: 30 64 175;
+  --brand-900: 30 58 138;
+  --app-bg: #f1f5f9;
+  --logo-bg: linear-gradient(135deg, #2563eb 0%, #4338ca 100%);
+  --theme-today-bg: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+  --theme-btn-bg: linear-gradient(135deg, #059669 0%, #047857 100%);
+  --theme-avatar-bg: #dbeafe;
+  --theme-avatar-fg: #1d4ed8;
+  --theme-chip-bg: #eff6ff;
+  --theme-chip-border: #2563eb;
+  --theme-chip-fg: #1d4ed8;
+}
+
+.app-logo-bg {
+  background: var(--logo-bg);
+}
+
+.app-theme-today {
+  background: var(--theme-today-bg);
+  color: #ffffff;
+}
+
+.app-theme-btn {
+  background: var(--theme-btn-bg);
+  color: #ffffff;
+}
+
+.app-theme-avatar {
+  background: var(--theme-avatar-bg);
+  color: var(--theme-avatar-fg);
+}
+
+.app-theme-chip-active {
+  background: var(--theme-chip-bg);
+  border-color: var(--theme-chip-border);
+  color: var(--theme-chip-fg);
+}
+
+/* Theme: Đón Giáng sinh (Xanh thông Noel + Đỏ berry + Tuyết nhẹ) */
+[data-theme="christmas"] {
+  --brand-50: 240 253 244;
+  --brand-100: 220 252 231;
+  --brand-200: 187 247 208;
+  --brand-300: 134 239 172;
+  --brand-400: 74 222 128;
+  --brand-500: 22 163 74;
+  --brand-600: 21 128 61;
+  --brand-700: 22 101 52;
+  --brand-800: 20 83 45;
+  --brand-900: 15 62 35;
+  --app-bg:
+    radial-gradient(circle at 12% 18%, rgba(16, 185, 129, 0.14) 0%, transparent 42%),
+    radial-gradient(circle at 88% 82%, rgba(220, 38, 38, 0.10) 0%, transparent 40%),
+    linear-gradient(135deg, #ecfdf5 0%, #f8fafc 48%, #fff1f2 100%);
+  --logo-bg: linear-gradient(135deg, #15803d 0%, #166534 55%, #dc2626 135%);
+  --theme-today-bg: linear-gradient(135deg, #15803d 0%, #166534 60%, #dc2626 140%);
+  --theme-btn-bg: linear-gradient(135deg, #16a34a 0%, #15803d 65%, #b91c1c 150%);
+  --theme-avatar-bg: linear-gradient(135deg, #dcfce7 0%, #fee2e2 100%);
+  --theme-avatar-fg: #166534;
+  --theme-chip-bg: linear-gradient(135deg, #dcfce7 0%, #f0fdf4 100%);
+  --theme-chip-border: #15803d;
+  --theme-chip-fg: #166534;
+}
+
+[data-theme="christmas"] .app-card {
+  border-color: rgba(167, 243, 208, 0.8);
+  box-shadow: 0 6px 24px -4px rgba(21, 128, 61, 0.10), 0 2px 6px -1px rgba(220, 38, 38, 0.05);
+}
+
+[data-theme="christmas"] .app-btn-primary,
+[data-theme="christmas"] button.bg-brand-600 {
+  background: linear-gradient(135deg, #16a34a 0%, #15803d 65%, #b91c1c 155%);
+  box-shadow: 0 6px 18px -4px rgba(21, 128, 61, 0.35);
+}
+
+[data-theme="christmas"] .app-btn-secondary {
+  border-color: rgba(110, 231, 183, 0.9);
+  background: rgba(240, 253, 244, 0.75);
+  color: #166534;
+}
+
+[data-theme="christmas"] header {
+  background: rgba(240, 253, 244, 0.9) !important;
+  border-bottom-color: rgba(167, 243, 208, 0.8) !important;
+}
+
+[data-theme="christmas"] aside {
+  background: linear-gradient(180deg, #f0fdf4 0%, #ffffff 55%, #fff1f2 100%) !important;
+  border-right-color: rgba(167, 243, 208, 0.75) !important;
+}
+
+[data-theme="christmas"] .app-modal-header {
+  background: linear-gradient(135deg, #ecfdf5 0%, #ffffff 55%, #fff1f2 100%) !important;
+  border-bottom-color: rgba(167, 243, 208, 0.85) !important;
+}
+
+[data-theme="christmas"] .app-modal-title,
+[data-theme="christmas"] .app-modal-header h3,
+[data-theme="christmas"] .app-modal-header h4 {
+  color: #14532d !important;
+}
+
+[data-theme="christmas"] .app-modal-icon,
+[data-theme="christmas"] .app-modal-header h3 i.fi,
+[data-theme="christmas"] .app-modal-header h4 i.fi,
+[data-theme="christmas"] .app-card > div > h3 i.fi,
+[data-theme="christmas"] .app-card > h3 i.fi {
+  color: #15803d !important;
+}
+
+[data-theme="christmas"] .app-notif-bell {
+  background: linear-gradient(135deg, #dcfce7 0%, #fee2e2 100%) !important;
+  color: #15803d !important;
+}
+
+[data-theme="christmas"] .app-push-status-on {
+  color: #14532d !important;
+}
+
+[data-theme="christmas"] .app-push-status-off {
+  color: #4b6b57 !important;
+}
+
+[data-theme="christmas"] .app-toast {
+  background: linear-gradient(135deg, #14532d 0%, #166534 72%, #7f1d1d 145%) !important;
+  border-color: rgba(134, 239, 172, 0.55) !important;
+  box-shadow: 0 16px 36px -8px rgba(20, 83, 45, 0.45) !important;
+}
+
+[data-theme="christmas"] .app-toast-icon {
+  background: linear-gradient(135deg, #16a34a 0%, #15803d 100%) !important;
+}
+
+/* Theme: Tết cổ truyền Việt Nam (Đỏ son may mắn + Vàng mai) */
+[data-theme="tet"] {
+  --brand-50: 254 242 242;
+  --brand-100: 254 226 226;
+  --brand-200: 254 202 202;
+  --brand-300: 252 165 165;
+  --brand-400: 248 113 113;
+  --brand-500: 239 68 68;
+  --brand-600: 210 38 48;
+  --brand-700: 185 28 28;
+  --brand-800: 153 27 27;
+  --brand-900: 127 29 29;
+  --app-bg:
+    radial-gradient(circle at 10% 14%, rgba(245, 158, 11, 0.16) 0%, transparent 40%),
+    radial-gradient(circle at 90% 85%, rgba(220, 38, 38, 0.13) 0%, transparent 42%),
+    linear-gradient(135deg, #fffbeb 0%, #fff7ed 48%, #fff1f2 100%);
+  --logo-bg: linear-gradient(135deg, #dc2626 0%, #b91c1c 58%, #f59e0b 135%);
+  --theme-today-bg: linear-gradient(135deg, #dc2626 0%, #b91c1c 60%, #d97706 140%);
+  --theme-btn-bg: linear-gradient(135deg, #dc2626 0%, #b91c1c 62%, #d97706 145%);
+  --theme-avatar-bg: linear-gradient(135deg, #fee2e2 0%, #fef3c7 100%);
+  --theme-avatar-fg: #b91c1c;
+  --theme-chip-bg: linear-gradient(135deg, #fef2f2 0%, #fffbeb 100%);
+  --theme-chip-border: #dc2626;
+  --theme-chip-fg: #b91c1c;
+}
+
+[data-theme="tet"] .app-card {
+  border-color: rgba(252, 211, 77, 0.65);
+  box-shadow: 0 6px 24px -4px rgba(185, 28, 28, 0.08), 0 2px 6px -1px rgba(245, 158, 11, 0.08);
+}
+
+[data-theme="tet"] .app-btn-primary,
+[data-theme="tet"] button.bg-brand-600 {
+  background: linear-gradient(135deg, #dc2626 0%, #b91c1c 65%, #d97706 145%);
+  box-shadow: 0 6px 18px -4px rgba(185, 28, 28, 0.35);
+}
+
+[data-theme="tet"] .app-btn-secondary {
+  border-color: rgba(252, 211, 77, 0.9);
+  background: rgba(255, 251, 235, 0.8);
+  color: #991b1b;
+}
+
+[data-theme="tet"] header {
+  background: rgba(255, 251, 235, 0.92) !important;
+  border-bottom-color: rgba(252, 211, 77, 0.65) !important;
+}
+
+[data-theme="tet"] aside {
+  background: linear-gradient(180deg, #fffbeb 0%, #ffffff 55%, #fff1f2 100%) !important;
+  border-right-color: rgba(252, 211, 77, 0.6) !important;
+}
+
+[data-theme="tet"] .app-modal-header {
+  background: linear-gradient(135deg, #fffbeb 0%, #ffffff 55%, #fff1f2 100%) !important;
+  border-bottom-color: rgba(252, 211, 77, 0.7) !important;
+}
+
+[data-theme="tet"] .app-modal-title,
+[data-theme="tet"] .app-modal-header h3,
+[data-theme="tet"] .app-modal-header h4 {
+  color: #991b1b !important;
+}
+
+[data-theme="tet"] .app-modal-icon,
+[data-theme="tet"] .app-modal-header h3 i.fi,
+[data-theme="tet"] .app-modal-header h4 i.fi,
+[data-theme="tet"] .app-card > div > h3 i.fi,
+[data-theme="tet"] .app-card > h3 i.fi {
+  color: #dc2626 !important;
+}
+
+[data-theme="tet"] .app-notif-bell {
+  background: linear-gradient(135deg, #fee2e2 0%, #fef3c7 100%) !important;
+  color: #dc2626 !important;
+}
+
+[data-theme="tet"] .app-push-status-on {
+  color: #991b1b !important;
+}
+
+[data-theme="tet"] .app-push-status-off {
+  color: #9a5b5b !important;
+}
+
+[data-theme="tet"] .app-toast {
+  background: linear-gradient(135deg, #7f1d1d 0%, #991b1b 70%, #b45309 145%) !important;
+  border-color: rgba(252, 211, 77, 0.55) !important;
+  box-shadow: 0 16px 36px -8px rgba(153, 27, 27, 0.45) !important;
+}
+
+[data-theme="tet"] .app-toast-icon {
+  background: linear-gradient(135deg, #dc2626 0%, #d97706 100%) !important;
+}
+
 @layer base {
   html,
   body {
-    @apply bg-slate-100 text-slate-900 antialiased text-base;
+    background: var(--app-bg);
+    background-attachment: fixed;
+    @apply text-slate-900 antialiased text-base;
     -webkit-tap-highlight-color: transparent;
   }
 
@@ -186,6 +426,34 @@
 
 .animate-shimmer {
   animation: shimmer 1.4s infinite ease-in-out;
+}
+
+@keyframes theme-fall {
+  0% {
+    transform: translate3d(0, -10vh, 0) rotate(0deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.75;
+  }
+  88% {
+    opacity: 0.65;
+  }
+  100% {
+    transform: translate3d(24px, 108vh, 0) rotate(220deg);
+    opacity: 0;
+  }
+}
+
+.animate-theme-fall {
+  animation: theme-fall linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-theme-fall {
+    animation: none;
+    display: none;
+  }
 }
 
 /* Căn chỉnh Flaticon UIcons mượt mà với text */

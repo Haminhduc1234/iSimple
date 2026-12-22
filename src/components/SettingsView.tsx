@@ -2,8 +2,9 @@
 
 import React, { useMemo, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
+import { useTheme } from "@/context/ThemeContext";
 import { calculateSavingsInterest, formatVND, toISODateString } from "@/lib/format";
-import { Family, SavingsAccount, UserProfile, UserRole } from "@/types";
+import { AppTheme, Family, SavingsAccount, UserProfile, UserRole } from "@/types";
 import ActionMenu from "@/components/ActionMenu";
 import ConfirmModal from "@/components/ConfirmModal";
 import DateInput from "@/components/DateInput";
@@ -78,6 +79,7 @@ export default function SettingsView({
   onNotify,
 }: SettingsViewProps) {
   const { user } = useAuth();
+  const { theme, updatingTheme, setAppTheme } = useTheme();
   const isSuperAdmin = user?.role === "super_admin";
   const isAdminOrSuper = user?.role === "admin" || isSuperAdmin;
 
@@ -379,6 +381,46 @@ export default function SettingsView({
 
   return (
     <div className="space-y-3 sm:space-y-5">
+      {/* Phong cách giao diện (Theme toàn app - Admin) */}
+      <div className="app-card px-3.5 py-2.5 sm:px-5 sm:py-3 flex flex-wrap items-center justify-between gap-2.5">
+        <span className="text-sm font-bold text-slate-900 flex items-center gap-2 shrink-0">
+          <i className="fi fi-rr-palette text-brand-600 text-sm" />
+          <span>Giao diện</span>
+          {updatingTheme && <i className="fi fi-rr-spinner animate-spin text-xs text-slate-400" />}
+        </span>
+
+        <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100/90 border border-slate-200/70">
+          {(
+            [
+              { id: "default" as AppTheme, label: "Mặc định", icon: "✨" },
+              { id: "christmas" as AppTheme, label: "Giáng sinh", icon: "🎄" },
+              { id: "tet" as AppTheme, label: "Tết", icon: "🌸" },
+            ]
+          ).map((item) => {
+            const isActive = theme === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                disabled={updatingTheme}
+                onClick={async () => {
+                  if (isActive) return;
+                  const res = await setAppTheme(item.id);
+                  notifyResult(res.ok ? "Đã đổi giao diện" : "Lỗi đổi giao diện", res);
+                }}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all active:scale-95 disabled:opacity-60 ${isActive
+                  ? "bg-white text-brand-700 shadow-xs ring-1 ring-brand-200"
+                  : "text-slate-600 hover:text-slate-900"
+                  }`}
+              >
+                <span className="text-xs leading-none">{item.icon}</span>
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {/* Danh sách tài khoản + Nút mở Popup tạo tài khoản */}
       <div className="relative overflow-hidden app-card bg-gradient-to-tr from-sky-50/40 via-white to-brand-50/40 p-3.5 sm:p-6 space-y-3 sm:space-y-4">
         <div className="pointer-events-none absolute -left-10 -bottom-10 w-36 h-36 rounded-full bg-sky-400/15" />
@@ -391,7 +433,7 @@ export default function SettingsView({
           <button
             type="button"
             onClick={() => setShowCreateUserModal(true)}
-            className="min-h-[40px] px-3.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 active:scale-95 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition-all"
+            className="min-h-[40px] px-3.5 py-2 rounded-xl app-theme-btn hover:opacity-95 active:scale-95 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5 shadow-sm transition-all"
           >
             <i className="fi fi-rr-user-add text-xs sm:text-sm" />
             <span>Tạo tài khoản</span>
@@ -533,7 +575,7 @@ export default function SettingsView({
             <button
               type="button"
               onClick={() => setShowCreateFamilyModal(true)}
-              className="min-h-[40px] px-3.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 active:scale-95 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition-all"
+              className="min-h-[40px] px-3.5 py-2 rounded-xl app-theme-btn hover:opacity-95 active:scale-95 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5 shadow-sm transition-all"
             >
               <i className="fi fi-rr-plus text-xs sm:text-sm" />
               <span>Tạo gia đình</span>
@@ -678,7 +720,7 @@ export default function SettingsView({
           <button
             type="button"
             onClick={openCreateSavingsModal}
-            className="min-h-[40px] px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5 shadow-sm transition-all shrink-0"
+            className="min-h-[40px] px-3.5 py-2 rounded-xl app-theme-btn hover:opacity-95 active:scale-95 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5 shadow-sm transition-all shrink-0"
           >
             <i className="fi fi-rr-plus-small text-base" />
             <span>Tạo tài khoản</span>

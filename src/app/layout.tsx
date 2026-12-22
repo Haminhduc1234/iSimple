@@ -4,6 +4,8 @@ import "@flaticon/flaticon-uicons/css/regular/rounded.css";
 import "@flaticon/flaticon-uicons/css/solid/rounded.css";
 import "./globals.css";
 import { AuthProvider } from "@/context/AuthContext";
+import { ThemeProvider } from "@/context/ThemeContext";
+import ThemeDecoration from "@/components/ThemeDecoration";
 
 const inter = Inter({
   subsets: ["latin", "vietnamese"],
@@ -44,8 +46,13 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="vi" className={inter.variable}>
-      <body className="font-sans min-h-screen bg-slate-50 text-slate-900">
-        <AuthProvider>{children}</AuthProvider>
+      <body className="font-sans min-h-screen text-slate-900">
+        <AuthProvider>
+          <ThemeProvider>
+            <ThemeDecoration />
+            {children}
+          </ThemeProvider>
+        </AuthProvider>
       </body>
     </html>
   );
