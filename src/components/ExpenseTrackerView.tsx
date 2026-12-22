@@ -890,7 +890,7 @@ export default function ExpenseTrackerView({
               onClick={() => setShowHistory(true)}
               title="Lịch sử giao dịch"
               aria-label="Lịch sử giao dịch"
-              className="relative w-10 h-10 rounded-2xl bg-gradient-to-tr from-brand-600 to-indigo-600 hover:from-brand-700 hover:to-indigo-700 active:scale-95 text-white shadow-[0_6px_16px_-4px_rgba(37,99,235,0.45)] ring-2 ring-white/80 flex items-center justify-center transition-all"
+              className="relative w-10 h-10 rounded-2xl app-logo-bg hover:brightness-95 active:scale-95 text-white shadow-md ring-2 ring-white/80 flex items-center justify-center transition-all"
             >
               <i className="fi fi-rr-time-past text-lg" />
             </button>

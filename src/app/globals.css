@@ -23,6 +23,26 @@
   --theme-chip-bg: #eff6ff;
   --theme-chip-border: #2563eb;
   --theme-chip-fg: #1d4ed8;
+  --loading-bg: linear-gradient(135deg, #f0f9ff 0%, #f1f5f9 50%, rgba(238, 242, 255, 0.85) 100%);
+  --loading-orb-a: rgba(96, 165, 250, 0.22);
+  --loading-orb-b: rgba(129, 140, 248, 0.22);
+  --loading-orb-c: rgba(52, 211, 153, 0.14);
+  --loading-orb-d: rgba(251, 191, 36, 0.14);
+  --loading-ring-a: rgba(147, 197, 253, 0.4);
+  --loading-ring-b: rgba(165, 180, 252, 0.4);
+  --loading-sq-a-bg: rgba(191, 219, 254, 0.28);
+  --loading-sq-a-border: rgba(147, 197, 253, 0.35);
+  --loading-sq-b-bg: rgba(253, 230, 138, 0.28);
+  --loading-sq-b-border: rgba(252, 211, 77, 0.35);
+  --loading-dot-a: rgba(52, 211, 153, 0.45);
+  --loading-dot-b: rgba(251, 191, 36, 0.5);
+  --loading-halo: linear-gradient(45deg, rgba(59, 130, 246, 0.32), rgba(56, 189, 248, 0.2), rgba(99, 102, 241, 0.32));
+  --loading-spin-t: #2563eb;
+  --loading-spin-r: #6366f1;
+  --loading-b1: #2563eb;
+  --loading-b2: #3b82f6;
+  --loading-b3: #4f46e5;
+  --loading-bar: linear-gradient(90deg, #3b82f6, #6366f1, #2563eb);
 }
 
 .app-logo-bg {
@@ -50,6 +70,24 @@
   color: var(--theme-chip-fg);
 }
 
+.app-loading-bg { background: var(--loading-bg); }
+.app-loading-orb-a { background: var(--loading-orb-a); }
+.app-loading-orb-b { background: var(--loading-orb-b); }
+.app-loading-orb-c { background: var(--loading-orb-c); }
+.app-loading-orb-d { background: var(--loading-orb-d); }
+.app-loading-ring-a { border-color: var(--loading-ring-a); }
+.app-loading-ring-b { border-color: var(--loading-ring-b); }
+.app-loading-sq-a { background: var(--loading-sq-a-bg); border-color: var(--loading-sq-a-border); }
+.app-loading-sq-b { background: var(--loading-sq-b-bg); border-color: var(--loading-sq-b-border); }
+.app-loading-dot-a { background: var(--loading-dot-a); }
+.app-loading-dot-b { background: var(--loading-dot-b); }
+.app-loading-halo { background: var(--loading-halo); }
+.app-loading-spin { border-top-color: var(--loading-spin-t); border-right-color: var(--loading-spin-r); }
+.app-loading-b1 { background: var(--loading-b1); }
+.app-loading-b2 { background: var(--loading-b2); }
+.app-loading-b3 { background: var(--loading-b3); }
+.app-loading-bar { background: var(--loading-bar); }
+
 /* Theme: Đón Giáng sinh (Xanh thông Noel + Đỏ berry + Tuyết nhẹ) */
 [data-theme="christmas"] {
   --brand-50: 240 253 244;
@@ -74,6 +112,26 @@
   --theme-chip-bg: linear-gradient(135deg, #dcfce7 0%, #f0fdf4 100%);
   --theme-chip-border: #15803d;
   --theme-chip-fg: #166534;
+  --loading-bg: linear-gradient(135deg, #ecfdf5 0%, #ffffff 50%, rgba(255, 241, 242, 0.85) 100%);
+  --loading-orb-a: rgba(52, 211, 153, 0.22);
+  --loading-orb-b: rgba(248, 113, 113, 0.2);
+  --loading-orb-c: rgba(52, 211, 153, 0.14);
+  --loading-orb-d: rgba(248, 113, 113, 0.12);
+  --loading-ring-a: rgba(110, 231, 183, 0.45);
+  --loading-ring-b: rgba(252, 165, 165, 0.4);
+  --loading-sq-a-bg: rgba(167, 243, 208, 0.32);
+  --loading-sq-a-border: rgba(110, 231, 183, 0.4);
+  --loading-sq-b-bg: rgba(254, 202, 202, 0.28);
+  --loading-sq-b-border: rgba(252, 165, 165, 0.35);
+  --loading-dot-a: rgba(16, 185, 129, 0.48);
+  --loading-dot-b: rgba(239, 68, 68, 0.45);
+  --loading-halo: linear-gradient(45deg, rgba(16, 185, 129, 0.3), rgba(110, 231, 183, 0.2), rgba(239, 68, 68, 0.3));
+  --loading-spin-t: #15803d;
+  --loading-spin-r: #dc2626;
+  --loading-b1: #15803d;
+  --loading-b2: #16a34a;
+  --loading-b3: #dc2626;
+  --loading-bar: linear-gradient(90deg, #16a34a, #15803d, #dc2626);
 }
 
 [data-theme="christmas"] .app-card {
@@ -169,6 +227,26 @@
   --theme-chip-bg: linear-gradient(135deg, #fef2f2 0%, #fffbeb 100%);
   --theme-chip-border: #dc2626;
   --theme-chip-fg: #b91c1c;
+  --loading-bg: linear-gradient(135deg, #fffbeb 0%, rgba(255, 247, 237, 0.7) 50%, rgba(255, 241, 242, 0.88) 100%);
+  --loading-orb-a: rgba(251, 191, 36, 0.24);
+  --loading-orb-b: rgba(248, 113, 113, 0.22);
+  --loading-orb-c: rgba(251, 191, 36, 0.15);
+  --loading-orb-d: rgba(248, 113, 113, 0.14);
+  --loading-ring-a: rgba(252, 211, 77, 0.48);
+  --loading-ring-b: rgba(252, 165, 165, 0.4);
+  --loading-sq-a-bg: rgba(253, 230, 138, 0.34);
+  --loading-sq-a-border: rgba(252, 211, 77, 0.45);
+  --loading-sq-b-bg: rgba(254, 202, 202, 0.28);
+  --loading-sq-b-border: rgba(252, 165, 165, 0.35);
+  --loading-dot-a: rgba(245, 158, 11, 0.5);
+  --loading-dot-b: rgba(220, 38, 38, 0.45);
+  --loading-halo: linear-gradient(45deg, rgba(220, 38, 38, 0.3), rgba(251, 191, 36, 0.28), rgba(185, 28, 28, 0.3));
+  --loading-spin-t: #dc2626;
+  --loading-spin-r: #f59e0b;
+  --loading-b1: #dc2626;
+  --loading-b2: #f59e0b;
+  --loading-b3: #b91c1c;
+  --loading-bar: linear-gradient(90deg, #dc2626, #f59e0b, #b91c1c);
 }
 
 [data-theme="tet"] .app-card {

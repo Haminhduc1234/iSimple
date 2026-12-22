@@ -202,25 +202,25 @@ export default function HomePage() {
 
   if (loading) {
     return (
-      <div className="relative overflow-hidden min-h-[100dvh] flex items-center justify-center bg-gradient-to-br from-sky-50 via-slate-100 to-indigo-50/80 p-6">
+      <div className="app-loading-bg relative overflow-hidden min-h-[100dvh] flex items-center justify-center p-6">
         {/* Các khối ánh sáng & hình học cách điệu ở nền màn hình loading */}
-        <div className="pointer-events-none absolute -top-20 -left-20 w-72 h-72 rounded-full bg-brand-400/20 blur-3xl animate-pulse" />
-        <div className="pointer-events-none absolute -bottom-24 -right-20 w-80 h-80 rounded-full bg-indigo-400/20 blur-3xl animate-pulse" />
-        <div className="pointer-events-none absolute top-1/4 -right-10 w-40 h-40 rounded-full bg-emerald-400/12" />
-        <div className="pointer-events-none absolute bottom-1/4 -left-10 w-36 h-36 rounded-full bg-amber-400/12" />
-        <div className="pointer-events-none absolute top-16 left-10 sm:left-24 w-24 h-24 rounded-full border-2 border-brand-300/35" />
-        <div className="pointer-events-none absolute bottom-20 right-10 sm:right-24 w-20 h-20 rounded-full border-2 border-indigo-300/35" />
-        <div className="pointer-events-none absolute top-28 right-8 sm:right-32 w-12 h-12 rounded-2xl rotate-12 bg-brand-200/25 border border-brand-300/30" />
-        <div className="pointer-events-none absolute bottom-28 left-8 sm:left-28 w-10 h-10 rounded-xl -rotate-12 bg-amber-200/25 border border-amber-300/30" />
-        <div className="pointer-events-none absolute top-1/2 left-16 w-3 h-3 rounded-full bg-emerald-400/45" />
-        <div className="pointer-events-none absolute top-20 left-1/2 w-2.5 h-2.5 rounded-full bg-amber-400/50" />
+        <div className="app-loading-orb-a pointer-events-none absolute -top-20 -left-20 w-72 h-72 rounded-full blur-3xl animate-pulse" />
+        <div className="app-loading-orb-b pointer-events-none absolute -bottom-24 -right-20 w-80 h-80 rounded-full blur-3xl animate-pulse" />
+        <div className="app-loading-orb-c pointer-events-none absolute top-1/4 -right-10 w-40 h-40 rounded-full" />
+        <div className="app-loading-orb-d pointer-events-none absolute bottom-1/4 -left-10 w-36 h-36 rounded-full" />
+        <div className="app-loading-ring-a pointer-events-none absolute top-16 left-10 sm:left-24 w-24 h-24 rounded-full border-2" />
+        <div className="app-loading-ring-b pointer-events-none absolute bottom-20 right-10 sm:right-24 w-20 h-20 rounded-full border-2" />
+        <div className="app-loading-sq-a pointer-events-none absolute top-28 right-8 sm:right-32 w-12 h-12 rounded-2xl rotate-12 border" />
+        <div className="app-loading-sq-b pointer-events-none absolute bottom-28 left-8 sm:left-28 w-10 h-10 rounded-xl -rotate-12 border" />
+        <div className="app-loading-dot-a pointer-events-none absolute top-1/2 left-16 w-3 h-3 rounded-full" />
+        <div className="app-loading-dot-b pointer-events-none absolute top-20 left-1/2 w-2.5 h-2.5 rounded-full" />
 
         <div className="relative z-10 flex flex-col items-center gap-5">
           {/* Logo nổi bật kèm vòng hào quang xoay */}
           <div className="relative flex items-center justify-center">
-            <div className="absolute -inset-3 rounded-3xl bg-gradient-to-tr from-brand-500/30 via-sky-400/20 to-indigo-500/30 blur-md animate-pulse" />
+            <div className="app-loading-halo absolute -inset-3 rounded-3xl blur-md animate-pulse" />
             <div className="relative w-20 h-20 rounded-3xl flex items-center justify-center">
-              <span className="absolute inset-0 rounded-3xl border-2 border-transparent border-t-brand-600 border-r-indigo-500 animate-spin" />
+              <span className="app-loading-spin absolute inset-0 rounded-3xl border-2 border-transparent animate-spin" />
               <AppLogo size="lg" />
             </div>
           </div>
@@ -228,15 +228,15 @@ export default function HomePage() {
           <div className="text-center space-y-1.5">
             <h1 className="text-xl font-extrabold tracking-tight text-slate-900">iSimple</h1>
             <div className="flex items-center justify-center gap-1.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-brand-600 animate-bounce [animation-delay:-0.3s]" />
-              <span className="w-1.5 h-1.5 rounded-full bg-brand-500 animate-bounce [animation-delay:-0.15s]" />
-              <span className="w-1.5 h-1.5 rounded-full bg-indigo-600 animate-bounce" />
+              <span className="app-loading-b1 w-1.5 h-1.5 rounded-full animate-bounce [animation-delay:-0.3s]" />
+              <span className="app-loading-b2 w-1.5 h-1.5 rounded-full animate-bounce [animation-delay:-0.15s]" />
+              <span className="app-loading-b3 w-1.5 h-1.5 rounded-full animate-bounce" />
             </div>
           </div>
 
           {/* Thanh tiến trình shimmer mượt */}
           <div className="w-44 h-1.5 rounded-full bg-slate-200 overflow-hidden">
-            <div className="w-2/5 h-full rounded-full bg-gradient-to-r from-brand-500 via-indigo-500 to-brand-600 animate-shimmer" />
+            <div className="app-loading-bar w-2/5 h-full rounded-full animate-shimmer" />
           </div>
         </div>
       </div>

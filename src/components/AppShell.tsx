@@ -85,24 +85,19 @@ export default function AppShell({
             idle:
               "bg-gradient-to-tr from-brand-600 via-brand-600 to-indigo-600 shadow-[0_10px_24px_rgba(37,99,235,0.45)]",
           };
-  const bottomBarBg =
-    theme === "christmas"
-      ? "bg-emerald-50/55 border border-emerald-200/70"
-      : theme === "tet"
-        ? "bg-amber-50/60 border border-amber-200/80"
-        : "bg-white/30";
+  const bottomBarBg = "bg-white/30";
   const sidebarActiveClass =
     theme === "christmas"
-      ? "bg-gradient-to-r from-emerald-600 to-red-600 text-white shadow-sm"
+      ? "text-emerald-700 font-bold"
       : theme === "tet"
-        ? "bg-gradient-to-r from-red-600 to-amber-500 text-white shadow-sm"
-        : "bg-brand-600 text-white shadow-sm";
+        ? "text-red-700 font-bold"
+        : "text-brand-700 font-bold";
   const mobileActiveClass =
     theme === "christmas"
-      ? "bg-emerald-600/15 text-emerald-700"
+      ? "text-emerald-700"
       : theme === "tet"
-        ? "bg-red-600/15 text-red-700"
-        : "bg-brand-600/15 text-brand-700";
+        ? "text-red-700"
+        : "text-brand-700";
   const isAdminOrSuper = user?.role === "admin" || user?.role === "super_admin";
 
   const [showNotifBox, setShowNotifBox] = useState(false);

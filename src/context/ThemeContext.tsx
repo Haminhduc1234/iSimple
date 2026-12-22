@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useState } from "react";
 import { AppTheme } from "@/types";
 import { useAuth } from "@/context/AuthContext";
 
@@ -39,21 +39,24 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setTheme] = useState<AppTheme>("default");
   const [updatingTheme, setUpdatingTheme] = useState(false);
 
-  // Đọc cache local ngay khi mount để hạn chế nháy màu
-  useEffect(() => {
+  // Đồng bộ state React từ data-theme / localStorage ngay trước khi trình duyệt vẽ lại
+  useLayoutEffect(() => {
     try {
+      const domTheme = document.documentElement.getAttribute("data-theme") as AppTheme | null;
       const cached = localStorage.getItem(THEME_CACHE_KEY) as AppTheme | null;
-      if (cached && VALID_THEMES.includes(cached)) {
-        setTheme(cached);
-        applyThemeToDom(cached);
-      } else {
-        applyThemeToDom("default");
-      }
+      const initial =
+        (domTheme && VALID_THEMES.includes(domTheme) && domTheme) ||
+        (cached && VALID_THEMES.includes(cached) && cached) ||
+        "default";
+      setTheme(initial);
+      applyThemeToDom(initial);
     } catch {
       applyThemeToDom("default");
     }
+  }, []);
 
-    // Đồng bộ theme chung từ server
+  // Đồng bộ theme chung từ server
+  useEffect(() => {
     let active = true;
     fetch("/api/theme", { cache: "no-store" })
       .then((res) => res.json())

@@ -39,13 +39,18 @@ export const viewport: Viewport = {
   themeColor: "#2563eb",
 };
 
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('isimple_app_theme');if(t!=='christmas'&&t!=='tet')t='default';document.documentElement.setAttribute('data-theme',t);var c=t==='christmas'?'#15803d':t==='tet'?'#d22630':'#2563eb';var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',c);}catch(e){}})();`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="vi" className={inter.variable}>
+    <html lang="vi" className={inter.variable} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body className="font-sans min-h-screen text-slate-900">
         <AuthProvider>
           <ThemeProvider>
