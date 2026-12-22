@@ -178,6 +178,20 @@ export default function DashboardView({
     return list;
   }, [events, todayISO]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // const txSummary = useMemo(() => {
+  //   let income = 0;
+  //   let expense = 0;
+  //   const source =
+  //     txChartMode === "month"
+  //       ? transactions.filter((t) => t.date.startsWith(selectedMonthPrefix))
+  //       : transactions;
+  //   for (const t of source) {
+  //     if (t.type === "income") income += t.amount;
+  //     else expense += t.amount;
+  //   }
+  //   return { income, expense, balance: income - expense };
+  // }, [transactions, txChartMode, selectedMonthPrefix]);
+
   const familySavingsAccounts = useMemo(() => {
     if (!user?.familyId) return [];
     return savingsAccounts.filter((item) => item.familyId === user.familyId);
@@ -838,6 +852,51 @@ export default function DashboardView({
             );
           })()}
           </div>
+
+          {/* 1 Card gộp Tổng thu, Tổng chi & Số dư (tạm ẩn) */}
+          {/* {!loadingTx && (
+            <div className="relative z-10 overflow-hidden rounded-2xl bg-gradient-to-r from-emerald-50/90 via-sky-50/80 to-rose-50/85 p-3 sm:p-4 mt-3.5 shadow-xs">
+              <div className="pointer-events-none absolute -right-5 -top-5 w-20 h-20 rounded-full bg-rose-400/15" />
+              <div className="pointer-events-none absolute -left-5 -bottom-5 w-20 h-20 rounded-full bg-emerald-400/15" />
+              <div className="pointer-events-none absolute left-1/2 -top-3 w-10 h-10 rounded-xl rotate-12 bg-brand-400/10" />
+
+              <div className="relative z-10 grid grid-cols-1 lg:grid-cols-3 divide-y lg:divide-y-0 lg:divide-x divide-slate-200/70">
+                <div className="pb-2 lg:pb-0 lg:pr-3 flex items-center justify-between gap-2 min-w-0">
+                  <p className="text-xs font-semibold text-emerald-800 flex items-center gap-1.5 shrink-0">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                    <span>Tổng thu</span>
+                  </p>
+                  <span className="text-sm sm:text-base font-extrabold text-emerald-800 truncate tabular-nums">
+                    {formatVND(txSummary.income)}
+                  </span>
+                </div>
+
+                <div className="py-2 lg:py-0 lg:px-3 flex items-center justify-between gap-2 min-w-0">
+                  <p className="text-xs font-semibold text-rose-800 flex items-center gap-1.5 shrink-0">
+                    <span className="w-2 h-2 rounded-full bg-rose-500" />
+                    <span>Tổng chi</span>
+                  </p>
+                  <span className="text-sm sm:text-base font-extrabold text-rose-800 truncate tabular-nums">
+                    {formatVND(txSummary.expense)}
+                  </span>
+                </div>
+
+                <div className="pt-2 lg:pt-0 lg:pl-3 flex items-center justify-between gap-2 min-w-0">
+                  <p className="text-xs font-semibold text-brand-800 flex items-center gap-1.5 shrink-0">
+                    <span className="w-2 h-2 rounded-full bg-brand-600" />
+                    <span>Số dư</span>
+                  </p>
+                  <span
+                    className={`text-sm sm:text-base font-extrabold truncate tabular-nums ${txSummary.balance >= 0 ? "text-brand-800" : "text-rose-700"
+                      }`}
+                  >
+                    {txSummary.balance >= 0 ? "" : "-"}
+                    {formatVND(Math.abs(txSummary.balance))}
+                  </span>
+                </div>
+              </div>
+            </div>
+          )} */}
         </div>
       </div>
 

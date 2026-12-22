@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { formatVND, toISODateString } from "@/lib/format";
+import { exportTransactionsExcel } from "@/lib/export-excel";
 import { FundHistoryAction, MoneyFund, Transaction, TransactionType } from "@/types";
 import ActionMenu from "@/components/ActionMenu";
 import ConfirmModal from "@/components/ConfirmModal";
@@ -157,6 +158,7 @@ export default function ExpenseTrackerView({
   yesterday.setDate(today.getDate() - 1);
   const yesterdayISO = toISODateString(yesterday);
   const [showHistory, setShowHistory] = useState(false);
+  const [exportingExcel, setExportingExcel] = useState(false);
   const [showFilter, setShowFilter] = useState(false);
   const [filterType, setFilterType] = useState<"all" | TransactionType>("all");
   const [filterFromDate, setFilterFromDate] = useState("");
@@ -806,47 +808,21 @@ export default function ExpenseTrackerView({
       .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
   }, [transactions, filterType, filterFromDate, filterToDate, filterCreator, filterFund]);
 
-  const filteredSummary = useMemo(() => {
-    let income = 0;
-    let expense = 0;
-    for (const t of filteredTransactions) {
-      if (t.type === "income") income += t.amount;
-      else expense += t.amount;
+  const handleExportExcel = async () => {
+    if (filteredTransactions.length === 0 || exportingExcel) return;
+    setExportingExcel(true);
+    try {
+      await exportTransactionsExcel({
+        transactions: filteredTransactions,
+        fromDate: filterFromDate || undefined,
+        toDate: filterToDate || undefined,
+      });
+    } catch (err) {
+      console.error("Lỗi xuất Excel:", err);
+      onNotify?.("Lỗi xuất file", "Không thể tạo file Excel. Vui lòng thử lại.", "error");
+    } finally {
+      setExportingExcel(false);
     }
-    return { income, expense, balance: income - expense };
-  }, [filteredTransactions]);
-
-  const handleExportCsv = () => {
-    if (filteredTransactions.length === 0) return;
-    const escapeCsv = (val: string) => `"${val.replace(/"/g, '""')}"`;
-    const header = ["Ngày", "Loại", "Danh mục", "Số tiền (VNĐ)", "Nguồn tiền", "Ghi chú", "Người tạo", "Người sửa"];
-    const rows = filteredTransactions.map((t) => [
-      t.date.split("-").reverse().join("/"),
-      t.type === "income" ? "Thu" : "Chi",
-      t.category,
-      String(t.amount),
-      t.type === "expense" ? (t.fundName ? `Quỹ: ${t.fundName}` : "Khả dụng") : "",
-      t.note || "",
-      t.createdByName || "",
-      t.updatedByName || "",
-    ]);
-    const csvContent =
-      "\uFEFF" +
-      [header.map(escapeCsv).join(","), ...rows.map((r) => r.map(escapeCsv).join(","))].join("\n");
-
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    const suffix =
-      filterFromDate || filterToDate
-        ? `_${filterFromDate || "dau"}_${filterToDate || "cuoi"}`
-        : "";
-    a.download = `lich-su-thu-chi${suffix}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
   };
 
   // Nhóm giao dịch theo ngày
@@ -1149,7 +1125,7 @@ export default function ExpenseTrackerView({
         size="lg"
         zIndex={90}
         headerClassName="bg-gradient-to-r from-emerald-50/50 via-white to-teal-50/50 !p-3.5 sm:!p-5 !items-center"
-        bodyClassName="!p-0 flex flex-col !overflow-hidden min-h-0"
+        bodyClassName="!p-0"
         customHeader={
           <div className="flex items-center gap-2 min-w-0">
             <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
@@ -1189,70 +1165,19 @@ export default function ExpenseTrackerView({
             </button>
             <button
               type="button"
-              disabled={filteredTransactions.length === 0}
-              onClick={handleExportCsv}
-              title="Export CSV"
-              aria-label="Export CSV"
+              disabled={filteredTransactions.length === 0 || exportingExcel}
+              onClick={handleExportExcel}
+              title="Xuất Excel (.xlsx)"
+              aria-label="Xuất Excel"
               className="h-9 px-2.5 sm:px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50 transition-all"
             >
-              <i className="fi fi-rr-download text-xs" />
-              <span className="hidden sm:inline">Export CSV</span>
-              <span className="sm:hidden">CSV</span>
+              <i className={`fi ${exportingExcel ? "fi-rr-spinner animate-spin" : "fi-rr-download"} text-xs`} />
+              <span className="hidden sm:inline">{exportingExcel ? "Đang xuất..." : "Xuất Excel"}</span>
+              <span className="sm:hidden">{exportingExcel ? "..." : "Excel"}</span>
             </button>
           </div>
         }
       >
-        {/* 1 Card gộp Tổng thu, Tổng chi & Số dư */}
-        {!loadingTx && (
-          <div className="shrink-0 p-3 sm:p-4 pb-2.5 sm:pb-3 bg-white border-b border-slate-100">
-            <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-emerald-50/90 via-sky-50/80 to-rose-50/85 p-3 sm:p-4 shadow-xs">
-              <div className="pointer-events-none absolute -right-5 -top-5 w-20 h-20 rounded-full bg-rose-400/15" />
-              <div className="pointer-events-none absolute -left-5 -bottom-5 w-20 h-20 rounded-full bg-emerald-400/15" />
-              <div className="pointer-events-none absolute left-1/2 -top-3 w-10 h-10 rounded-xl rotate-12 bg-brand-400/10" />
-
-              <div className="relative z-10 grid grid-cols-1 lg:grid-cols-3 divide-y lg:divide-y-0 lg:divide-x divide-slate-200/70">
-                {/* Tổng thu */}
-                <div className="pb-2 lg:pb-0 lg:pr-3 flex items-center justify-between gap-2 min-w-0">
-                  <p className="text-xs font-semibold text-emerald-800 flex items-center gap-1.5 shrink-0">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                    <span>Tổng thu</span>
-                  </p>
-                  <span className="text-sm sm:text-base font-extrabold text-emerald-800 truncate tabular-nums">
-                    {formatVND(filteredSummary.income)}
-                  </span>
-                </div>
-
-                {/* Tổng chi */}
-                <div className="py-2 lg:py-0 lg:px-3 flex items-center justify-between gap-2 min-w-0">
-                  <p className="text-xs font-semibold text-rose-800 flex items-center gap-1.5 shrink-0">
-                    <span className="w-2 h-2 rounded-full bg-rose-500" />
-                    <span>Tổng chi</span>
-                  </p>
-                  <span className="text-sm sm:text-base font-extrabold text-rose-800 truncate tabular-nums">
-                    {formatVND(filteredSummary.expense)}
-                  </span>
-                </div>
-
-                {/* Số dư */}
-                <div className="pt-2 lg:pt-0 lg:pl-3 flex items-center justify-between gap-2 min-w-0">
-                  <p className="text-xs font-semibold text-brand-800 flex items-center gap-1.5 shrink-0">
-                    <span className="w-2 h-2 rounded-full bg-brand-600" />
-                    <span>Số dư</span>
-                  </p>
-                  <span
-                    className={`text-sm sm:text-base font-extrabold truncate tabular-nums ${filteredSummary.balance >= 0 ? "text-brand-800" : "text-rose-700"
-                      }`}
-                  >
-                    {filteredSummary.balance >= 0 ? "" : "-"}
-                    {formatVND(Math.abs(filteredSummary.balance))}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        <div className="flex-1 min-h-0 overflow-y-auto">
         {loadingTx ? (
           <div className="p-3.5 sm:p-5">
             <LoadingState label="Đang tải lịch sử giao dịch..." />
@@ -1263,13 +1188,13 @@ export default function ExpenseTrackerView({
             <p className="text-sm">Không có giao dịch nào phù hợp bộ lọc.</p>
           </div>
         ) : (
-          <div className="bg-white">
+          <div className="bg-white pb-2.5">
             {groupedByDate.map(([dateStr, items]) => (
               <div key={dateStr}>
-                <div className="px-3.5 py-1.5 sm:px-5 bg-slate-50/95 border-y border-slate-100 text-[11px] font-bold text-slate-500">
+                <div className="px-3 py-1 sm:px-4 text-[10px] font-bold text-slate-500">
                   Ngày {dateStr.split("-").reverse().join("/")}
                 </div>
-                <div className="divide-y divide-slate-100">
+                <div className="px-2.5 sm:px-4 space-y-1.5">
                   {items.map((tx) => (
                     <SwipeableRow
                       key={tx.id}
@@ -1281,45 +1206,50 @@ export default function ExpenseTrackerView({
                         setOpenSwipedTxId((prev) => (prev === tx.id ? null : prev));
                       }}
                       deleteAriaLabel="Xóa giao dịch ngay"
-                      containerClassName="bg-white"
-                      contentClassName="bg-white cursor-pointer px-3.5 py-2 sm:px-5 sm:py-2.5 flex items-center justify-between gap-2 hover:bg-slate-50"
+                      containerClassName={`rounded-xl ${tx.type === "income" ? "bg-emerald-50/70" : "bg-rose-50/70"}`}
+                      contentClassName={`cursor-pointer px-2.5 py-2 sm:px-3 flex items-center justify-between gap-2 transition-colors ${tx.type === "income"
+                        ? "bg-emerald-50/80 hover:bg-emerald-100/70"
+                        : "bg-rose-50/80 hover:bg-rose-100/70"
+                        }`}
                     >
-                      <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="flex items-start gap-2 min-w-0 flex-1">
                         <div
-                          className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center shrink-0 ${tx.type === "income"
+                          className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${tx.type === "income"
                             ? "bg-emerald-100 text-emerald-700"
                             : "bg-rose-100 text-rose-700"
                             }`}
                         >
-                          <i className={`fi ${getCategoryIcon(tx.category, tx.type)} text-xs sm:text-sm`} />
+                          <i className={`fi ${getCategoryIcon(tx.category, tx.type)} text-xs`} />
                         </div>
-                        <div className="min-w-0">
-                          <p className="text-xs sm:text-sm text-slate-900 truncate leading-snug">
-                            <span className="font-semibold">{tx.note || tx.category}</span>
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <p className="text-xs sm:text-[13px] font-semibold text-slate-900 break-words leading-snug">
+                            {tx.note || tx.category}
+                          </p>
+                          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] leading-tight">
                             {tx.type === "expense" && (
                               tx.fundName ? (
-                                <span className="ml-1.5 px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-bold">
+                                <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">
                                   Quỹ: {tx.fundName}
                                 </span>
                               ) : (
-                                <span className="ml-1.5 px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                                <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">
                                   Khả dụng
                                 </span>
                               )
                             )}
-                          </p>
-                          {(tx.createdByName || tx.updatedByName) && (
-                            <p className="text-[10px] sm:text-[11px] text-slate-400 truncate leading-tight">
-                              {tx.createdByName ? `Tạo: ${tx.createdByName}` : ""}
-                              {tx.updatedByName ? ` · Sửa: ${tx.updatedByName}` : ""}
-                            </p>
-                          )}
+                            {(tx.createdByName || tx.updatedByName) && (
+                              <span className="text-slate-400">
+                                {tx.createdByName ? `Tạo: ${tx.createdByName}` : ""}
+                                {tx.updatedByName ? ` · Sửa: ${tx.updatedByName}` : ""}
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-1 shrink-0">
+                      <div className="flex items-center gap-0.5 shrink-0">
                         <span
-                          className={`text-xs sm:text-sm font-bold ${tx.type === "income" ? "text-emerald-600" : "text-rose-600"
+                          className={`text-xs sm:text-sm font-extrabold tabular-nums whitespace-nowrap ${tx.type === "income" ? "text-emerald-600" : "text-rose-600"
                             }`}
                         >
                           {formatVND(tx.amount)}
@@ -1336,7 +1266,6 @@ export default function ExpenseTrackerView({
             ))}
           </div>
         )}
-        </div>
       </Modal>
 
       {/* Popup Bộ lọc lịch sử giao dịch (nằm đè lên popup lịch sử) */}
@@ -1976,7 +1905,7 @@ export default function ExpenseTrackerView({
               Chưa có lịch sử biến động nào cho quỹ này.
             </div>
           ) : (
-            <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 -mx-1 px-1">
+            <div className="max-h-[60vh] overflow-y-auto space-y-2.5 pr-1 -mr-1">
               {historyFundTarget.history.map((item) => {
                 const isAdd = item.action === "add";
                 const isSpend = item.action === "spend";
@@ -1988,52 +1917,64 @@ export default function ExpenseTrackerView({
                     : isSpend
                       ? "Chi từ quỹ"
                       : "Rút khỏi quỹ";
+                const actionIcon = isCreate
+                  ? "fi-rr-plus-circle"
+                  : isAdd
+                    ? "fi-rr-arrow-small-up"
+                    : isSpend
+                      ? "fi-rr-shopping-cart"
+                      : "fi-rr-arrow-small-down";
                 const sign = isAdd ? "+" : isCreate ? "" : "-";
                 return (
                   <div
                     key={item.id}
-                    className="py-2.5 flex items-center justify-between gap-2 text-xs"
+                    className="p-3 rounded-2xl bg-slate-50/80 border border-slate-200/75 space-y-2"
                   >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span
-                          className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold ${isAdd
-                            ? "bg-emerald-100 text-emerald-700"
-                            : isCreate
-                              ? "bg-slate-100 text-slate-700"
-                              : "bg-rose-100 text-rose-700"
-                            }`}
-                        >
-                          {actionLabel}
-                        </span>
-                        <span className="font-semibold text-slate-700 truncate">
-                          {item.actorName}
-                        </span>
-                      </div>
-                      {item.note && (
-                        <p className="text-[11px] text-slate-500 mt-0.5 truncate">
-                          {item.note}
-                        </p>
-                      )}
-                      <p className="text-[10px] text-slate-400 mt-0.5">
-                        {new Date(item.createdAt).toLocaleString("vi-VN")}
-                      </p>
-                    </div>
-                    <div className="text-right shrink-0">
+                    <div className="flex items-start justify-between gap-2">
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-bold shrink-0 ${isAdd
+                          ? "bg-emerald-100 text-emerald-700"
+                          : isCreate
+                            ? "bg-brand-100 text-brand-700"
+                            : "bg-rose-100 text-rose-700"
+                          }`}
+                      >
+                        <i className={`fi ${actionIcon} text-xs leading-none`} />
+                        <span>{actionLabel}</span>
+                      </span>
                       <p
-                        className={`font-extrabold ${isAdd
+                        className={`text-sm font-extrabold tabular-nums ${isAdd
                           ? "text-emerald-600"
                           : isCreate
-                            ? "text-slate-700"
+                            ? "text-brand-700"
                             : "text-rose-600"
                           }`}
                       >
                         {sign}
                         {formatVND(item.amount)}
                       </p>
-                      <p className="text-[10px] text-slate-400">
-                        Còn: {formatVND(item.balanceAfter)}
+                    </div>
+
+                    {item.note && (
+                      <p className="text-xs text-slate-700 whitespace-pre-wrap break-words leading-relaxed bg-white rounded-xl px-2.5 py-2 border border-slate-200/60">
+                        {item.note}
                       </p>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-slate-500 pt-1 border-t border-slate-200/60">
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                        <span className="inline-flex items-center gap-1">
+                          <i className="fi fi-rr-user text-[10px] text-slate-400" />
+                          <span className="font-semibold text-slate-700">{item.actorName}</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-slate-400">
+                          <i className="fi fi-rr-clock text-[10px]" />
+                          <span>{new Date(item.createdAt).toLocaleString("vi-VN")}</span>
+                        </span>
+                      </div>
+                      <span className="text-slate-500">
+                        Số dư: <strong className="text-slate-800 tabular-nums">{formatVND(item.balanceAfter)}</strong>
+                      </span>
                     </div>
                   </div>
                 );
