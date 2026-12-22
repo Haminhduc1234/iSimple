@@ -159,8 +159,8 @@ export default function DashboardView({
   );
 
   const upcomingEvents = useMemo(() => {
-    const list: { event: CalendarEvent; occurrenceDate: string }[] = [];
-    for (let i = 1; i <= 30 && list.length < 5; i++) {
+    const list: { event: CalendarEvent; occurrenceDate: string; daysLeft: number }[] = [];
+    for (let i = 1; i <= 7; i++) {
       const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i);
       const iso = toISODateString(d);
       const [ld, lm, , leap] = convertSolar2Lunar(
@@ -170,8 +170,7 @@ export default function DashboardView({
       );
       for (const ev of events) {
         if (doesEventOccurOnDate(ev, iso, { lunarDay: ld, lunarMonth: lm, isLeap: leap })) {
-          list.push({ event: ev, occurrenceDate: iso });
-          if (list.length >= 5) break;
+          list.push({ event: ev, occurrenceDate: iso, daysLeft: i });
         }
       }
     }
@@ -452,7 +451,7 @@ export default function DashboardView({
     <div className="space-y-3 sm:space-y-5">
       {/* Lịch Âm / Dương (không năm) & Biểu đồ tăng trưởng Thu / Chi */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 sm:gap-5">
-        {/* Card Lịch Âm / Dương với các khối cách điệu ở nền */}
+        {/* Card Lịch Âm / Dương kèm danh sách sự kiện hôm nay & sắp tới */}
         <div
           onClick={() => onNavigate("calendar")}
           className="relative overflow-hidden cursor-pointer active:scale-[0.99] transition-transform bg-gradient-to-br from-brand-600 via-brand-700 to-indigo-800 text-white rounded-3xl p-4 sm:p-6 shadow-md flex flex-col justify-between"
@@ -464,24 +463,103 @@ export default function DashboardView({
           <div className="pointer-events-none absolute right-6 bottom-3 w-14 h-14 rounded-2xl rotate-12 bg-white/10 border border-white/10" />
           <div className="pointer-events-none absolute left-1/2 top-4 w-2.5 h-2.5 rounded-full bg-amber-300/60" />
 
-          <div className="relative z-10 flex items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="px-3 py-1 rounded-full bg-white/20 backdrop-blur-xs text-xs font-semibold">
-                {getWeekdayNameVi(today)}
-              </span>
-              {user?.familyName && (
-                <span className="px-3 py-1 rounded-full bg-white/20 backdrop-blur-xs text-xs font-semibold flex items-center gap-1.5">
-                  <i className="fi fi-rr-home text-[11px]" />
-                  <span>{user.familyName}</span>
+          <div className="relative z-10">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="px-3 py-1 rounded-full bg-white/20 backdrop-blur-xs text-xs font-semibold">
+                  {getWeekdayNameVi(today)}
                 </span>
+                {user?.familyName && (
+                  <span className="px-3 py-1 rounded-full bg-white/20 backdrop-blur-xs text-xs font-semibold flex items-center gap-1.5">
+                    <i className="fi fi-rr-home text-[11px]" />
+                    <span>{user.familyName}</span>
+                  </span>
+                )}
+              </div>
+              <span className="w-8 h-8 rounded-full text-white flex items-center justify-center shrink-0">
+                <i className="fi fi-rr-angle-small-right text-lg" />
+              </span>
+            </div>
+
+            {/* Danh sách Sự kiện hôm nay & trong 7 ngày tới kèm đếm ngược */}
+            <div className="mt-4 pt-3 border-t border-white/20">
+              {loadingEvents ? (
+                <p className="text-xs text-white/75">Đang tải sự kiện...</p>
+              ) : todayEvents.length === 0 && upcomingEvents.length === 0 ? (
+                <p className="text-xs text-white/70 flex items-center gap-1.5">
+                  <i className="fi fi-rr-calendar-check text-xs" />
+                  <span>Không có sự kiện nào trong 7 ngày tới.</span>
+                </p>
+              ) : (
+                <div className="space-y-1 max-h-36 overflow-y-auto pr-0.5">
+                  {todayEvents.map((ev) => (
+                    <div
+                      key={ev.id}
+                      className="px-2.5 py-1.5 rounded-xl bg-white/15 backdrop-blur-xs flex items-center gap-2 text-xs"
+                    >
+                      <span className="px-1.5 py-0.5 rounded-md bg-rose-400/35 ring-1 ring-rose-200/50 text-white text-[10px] font-bold shrink-0">
+                        Hôm nay
+                      </span>
+                      <p className="truncate flex-1">
+                        <span className="font-semibold text-white">{ev.title}</span>
+                        {ev.note && (
+                          <span className="text-white/70 font-normal"> · {ev.note}</span>
+                        )}
+                      </p>
+                      {ev.isLunarRecurring && (
+                        <span className="px-1.5 py-0.5 rounded bg-amber-300/25 text-amber-100 text-[9px] font-bold shrink-0">
+                          ÂL
+                        </span>
+                      )}
+                      {ev.isSolarRecurring && (
+                        <span className="px-1.5 py-0.5 rounded bg-sky-300/25 text-sky-100 text-[9px] font-bold shrink-0">
+                          Năm
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                  {upcomingEvents.map(({ event: ev, occurrenceDate, daysLeft }) => {
+                    const countdownLabel =
+                      daysLeft === 1 ? "Ngày mai" : `${daysLeft} ngày nữa`;
+                    const badgeClass =
+                      daysLeft === 1
+                        ? "bg-amber-300/35 ring-1 ring-amber-200/50 text-amber-50"
+                        : "bg-white/20 text-white";
+                    return (
+                      <div
+                        key={`${ev.id}-${occurrenceDate}`}
+                        className="px-2.5 py-1.5 rounded-xl bg-white/10 flex items-center gap-2 text-xs"
+                      >
+                        <span
+                          className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold shrink-0 tabular-nums ${badgeClass}`}
+                        >
+                          {countdownLabel}
+                        </span>
+                        <p className="truncate flex-1">
+                          <span className="font-semibold text-white/95">{ev.title}</span>
+                          {ev.note && (
+                            <span className="text-white/65 font-normal"> · {ev.note}</span>
+                          )}
+                        </p>
+                        {ev.isLunarRecurring && (
+                          <span className="px-1.5 py-0.5 rounded bg-amber-300/25 text-amber-100 text-[9px] font-bold shrink-0">
+                            ÂL
+                          </span>
+                        )}
+                        {ev.isSolarRecurring && (
+                          <span className="px-1.5 py-0.5 rounded bg-sky-300/25 text-sky-100 text-[9px] font-bold shrink-0">
+                            Năm
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               )}
             </div>
-            <span className="w-8 h-8 rounded-full text-white flex items-center justify-center shrink-0">
-              <i className="fi fi-rr-angle-small-right text-lg" />
-            </span>
           </div>
 
-          <div className="relative z-10 grid grid-cols-2 gap-4 mt-5 pt-4 border-t border-white/20">
+          <div className="relative z-10 grid grid-cols-2 gap-4 mt-4 pt-3.5 border-t border-white/20">
             <div>
               <p className="text-[11px] uppercase font-semibold text-white/80">Dương lịch</p>
               <p className="text-3xl sm:text-4xl font-extrabold mt-1 tracking-tight">
@@ -1054,107 +1132,6 @@ export default function DashboardView({
                     >
                       {String(item.day).padStart(2, "0")}
                     </span>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Sự kiện hôm nay & Sự kiện sắp tới (không có nút action) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-5">
-        <div className="relative overflow-hidden app-card bg-gradient-to-tr from-sky-50/60 via-white to-indigo-50/50 p-3.5 sm:p-5">
-          <div className="pointer-events-none absolute -left-8 -bottom-8 w-32 h-32 rounded-full bg-sky-400/15" />
-          <div className="pointer-events-none absolute right-4 top-3 w-12 h-12 rounded-2xl rotate-12 bg-indigo-400/10 border border-indigo-200/40" />
-          <div className="pointer-events-none absolute right-20 bottom-4 w-3 h-3 rounded-full bg-brand-400/30" />
-          <h3 className="relative z-10 font-bold text-slate-900 text-sm sm:text-base flex items-center gap-2 mb-3">
-            <i className="fi fi-sr-calendar-day text-brand-600" />
-            <span>Sự kiện hôm nay ({todayEvents.length})</span>
-          </h3>
-
-          {loadingEvents ? (
-            <LoadingState compact label="Đang tải sự kiện..." />
-          ) : todayEvents.length === 0 ? (
-            <p className="relative z-10 text-sm text-slate-400 py-2">Không có sự kiện nào hôm nay.</p>
-          ) : (
-            <div className="relative z-10 divide-y divide-slate-200/90">
-              {todayEvents.map((ev) => (
-                <div
-                  key={ev.id}
-                  onClick={() => onNavigate("calendar")}
-                  className="cursor-pointer py-2 px-1.5 hover:bg-white/70 rounded-lg transition-colors flex items-center gap-2"
-                >
-                  <span className="w-6 h-6 rounded-lg bg-brand-100/80 text-brand-600 flex items-center justify-center shrink-0">
-                    <i
-                      className={`fi ${ev.isLunarRecurring || ev.isSolarRecurring
-                          ? "fi-rr-refresh"
-                          : "fi-sr-calendar-star"
-                        } text-xs`}
-                    />
-                  </span>
-                  <p className="text-xs sm:text-sm text-slate-900 truncate flex-1">
-                    <span className="font-semibold">{ev.title}</span>
-                    {ev.note && (
-                      <span className="text-slate-400 font-normal"> · {ev.note}</span>
-                    )}
-                  </p>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="relative overflow-hidden app-card bg-gradient-to-bl from-amber-50/60 via-white to-rose-50/45 p-3.5 sm:p-5">
-          <div className="pointer-events-none absolute -right-8 -bottom-10 w-36 h-36 rounded-full bg-orange-400/15" />
-          <div className="pointer-events-none absolute left-1/2 -top-6 w-16 h-16 rounded-full border-2 border-amber-300/35" />
-          <div className="pointer-events-none absolute left-5 bottom-3 w-9 h-9 rounded-xl -rotate-12 bg-rose-300/15" />
-          <h3 className="relative z-10 font-bold text-slate-900 text-sm sm:text-base flex items-center gap-2 mb-3">
-            <i className="fi fi-rr-calendar-clock text-amber-600" />
-            <span>Sự kiện sắp tới ({upcomingEvents.length})</span>
-          </h3>
-
-          {loadingEvents ? (
-            <LoadingState compact label="Đang tải sự kiện..." />
-          ) : upcomingEvents.length === 0 ? (
-            <p className="relative z-10 text-sm text-slate-400 py-2">Chưa có sự kiện sắp tới.</p>
-          ) : (
-            <div className="relative z-10 divide-y divide-slate-200/90">
-              {upcomingEvents.map(({ event: ev, occurrenceDate }) => {
-                const [, evMonth, evDay] = occurrenceDate.split("-");
-                return (
-                  <div
-                    key={`${ev.id}-${occurrenceDate}`}
-                    onClick={() => onNavigate("calendar")}
-                    className="cursor-pointer py-2 px-1.5 hover:bg-white/70 rounded-lg transition-colors flex items-center gap-2"
-                  >
-                    <span className="w-6 h-6 rounded-lg bg-amber-100/80 text-amber-700 flex items-center justify-center shrink-0">
-                      <i
-                        className={`fi ${ev.isLunarRecurring || ev.isSolarRecurring
-                            ? "fi-rr-refresh"
-                            : "fi-rr-calendar-clock"
-                          } text-xs`}
-                      />
-                    </span>
-                    <span className="px-1.5 py-0.5 rounded-md bg-amber-50 border border-amber-200/70 text-amber-800 text-[11px] font-bold shrink-0 tabular-nums">
-                      {evDay}/{evMonth}
-                    </span>
-                    <p className="text-xs sm:text-sm text-slate-900 truncate flex-1">
-                      <span className="font-semibold">{ev.title}</span>
-                      {ev.note && (
-                        <span className="text-slate-400 font-normal"> · {ev.note}</span>
-                      )}
-                    </p>
-                    {ev.isLunarRecurring && (
-                      <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold shrink-0">
-                        ÂL
-                      </span>
-                    )}
-                    {ev.isSolarRecurring && (
-                      <span className="px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 text-[10px] font-bold shrink-0">
-                        Năm
-                      </span>
-                    )}
                   </div>
                 );
               })}
