@@ -98,6 +98,7 @@ export default function DashboardView({
   const txTooltipRef = useRef<HTMLDivElement | null>(null);
   const [txTooltipLeft, setTxTooltipLeft] = useState<number>(4);
   const [txContainerWidth, setTxContainerWidth] = useState<number>(560);
+  const [txChartMeasured, setTxChartMeasured] = useState<boolean>(false);
 
   useEffect(() => {
     const el = txChartOuterRef.current;
@@ -105,6 +106,7 @@ export default function DashboardView({
     const updateWidth = () => {
       if (el.clientWidth > 0) {
         setTxContainerWidth(Math.round(el.clientWidth));
+        setTxChartMeasured(true);
       }
     };
     updateWidth();
@@ -698,7 +700,7 @@ export default function DashboardView({
 
           {/* Biểu đồ xu hướng Thu / Chi (bấm mốc ngày để xem tooltip chi tiết) */}
           <div ref={txChartOuterRef} className="relative">
-            {!loadingTx && yAxisMarkers.length > 0 && (
+            {!loadingTx && txChartMeasured && yAxisMarkers.length > 0 && (
               <div
                 className="pointer-events-none select-none absolute left-1 top-0 z-10"
                 style={{ height: `${svgHeight}px` }}
@@ -725,7 +727,7 @@ export default function DashboardView({
             }}
             className="w-full overflow-x-auto pb-1.5"
           >
-            {loadingTx ? (
+            {loadingTx || !txChartMeasured ? (
               <LoadingState compact variant="chart" label="Đang tải biểu đồ thu chi..." />
             ) : (
               <svg

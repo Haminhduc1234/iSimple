@@ -156,16 +156,15 @@ export function useAppData() {
       return;
     }
 
-    setLoadingStates({
+    setLoadingStates((s) => ({
+      ...s,
       transactions: true,
       events: true,
       workLogs: true,
       notifications: true,
-      users: true,
-      families: true,
       savings: true,
       funds: true,
-    });
+    }));
 
     // Firestore real-time subscriptions (không dùng orderBy chung với where để tránh cần Composite Index)
     const txQuery = userFamilyId
@@ -177,8 +176,10 @@ export function useAppData() {
         const list = snap.docs
           .map((d) => ({ id: d.id, ...d.data() } as Transaction))
           .sort((a, b) => b.createdAt - a.createdAt);
-        setTransactions(list);
-        setLoadingStates((s) => ({ ...s, transactions: false }));
+        if (!snap.empty || !snap.metadata.fromCache) {
+          setTransactions(list);
+          setLoadingStates((s) => (s.transactions ? { ...s, transactions: false } : s));
+        }
       },
       (err) => {
         console.error("Lỗi đọc transactions:", err);
@@ -272,46 +273,6 @@ export function useAppData() {
           setLoadingStates((s) => ({ ...s, notifications: false }));
         }
       );
-    }
-
-    const isAdminOrSuper = userRole === "admin" || userRole === "super_admin";
-    let unsubUsers: (() => void) | undefined;
-    let unsubFamilies: (() => void) | undefined;
-
-    if (isAdminOrSuper) {
-      const usersQuery = query(collection(db, "users"));
-      unsubUsers = onSnapshot(
-        usersQuery,
-        (snap) => {
-          const list = snap.docs.map((d) => d.data() as UserProfile);
-          setUsersList(list);
-          setLoadingStates((s) => ({ ...s, users: false }));
-        },
-        (err) => {
-          console.error("Lỗi đọc users:", err);
-          setLoadingStates((s) => ({ ...s, users: false }));
-        }
-      );
-
-      const familiesQuery = query(collection(db, "families"));
-      unsubFamilies = onSnapshot(
-        familiesQuery,
-        (snap) => {
-          const list = snap.docs
-            .map((d) => ({ id: d.id, ...d.data() } as Family))
-            .sort((a, b) => b.createdAt - a.createdAt);
-          setFamilies(list);
-          setLoadingStates((s) => ({ ...s, families: false }));
-        },
-        (err) => {
-          console.error("Lỗi đọc families:", err);
-          setLoadingStates((s) => ({ ...s, families: false }));
-        }
-      );
-    } else {
-      setUsersList([]);
-      setFamilies([]);
-      setLoadingStates((s) => ({ ...s, users: false, families: false }));
     }
 
     let personalLogs: WorkLog[] = [];
@@ -436,15 +397,61 @@ export function useAppData() {
       unsubAllNotif();
       unsubPersonalNotif();
       if (unsubFamilyNotif) unsubFamilyNotif();
-      if (unsubUsers) unsubUsers();
-      if (unsubFamilies) unsubFamilies();
       unsubPersonalWorkLogs();
       unsubPersonalSavings();
       if (unsubFamilySavings) unsubFamilySavings();
       unsubFunds();
       if (unsubFamilyWorkLogs) unsubFamilyWorkLogs();
     };
-  }, [userUid, userFamilyId, userRole]);
+  }, [userUid, userFamilyId]);
+
+  // Subscription riêng cho Admin (users & families) để đổi userRole không reset biểu đồ Thu/Chi
+  useEffect(() => {
+    if (!userUid || !isFirebaseConfigured || !db) return;
+    const isAdminOrSuper = userRole === "admin" || userRole === "super_admin";
+    if (!isAdminOrSuper) {
+      setUsersList([]);
+      setFamilies([]);
+      setLoadingStates((s) => ({ ...s, users: false, families: false }));
+      return;
+    }
+
+    setLoadingStates((s) => ({ ...s, users: true, families: true }));
+    const usersQuery = query(collection(db, "users"));
+    const unsubUsers = onSnapshot(
+      usersQuery,
+      (snap) => {
+        const list = snap.docs.map((d) => d.data() as UserProfile);
+        setUsersList(list);
+        setLoadingStates((s) => ({ ...s, users: false }));
+      },
+      (err) => {
+        console.error("Lỗi đọc users:", err);
+        setLoadingStates((s) => ({ ...s, users: false }));
+      }
+    );
+
+    const familiesQuery = query(collection(db, "families"));
+    const unsubFamilies = onSnapshot(
+      familiesQuery,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...d.data() } as Family))
+          .sort((a, b) => b.createdAt - a.createdAt);
+        setFamilies(list);
+        setLoadingStates((s) => ({ ...s, families: false }));
+      },
+      (err) => {
+        console.error("Lỗi đọc families:", err);
+        setLoadingStates((s) => ({ ...s, families: false }));
+      }
+    );
+
+    return () => {
+      unsubUsers();
+      unsubFamilies();
+    };
+  }, [userUid, userRole]);
 
   // Lắng nghe Foreground FCM Messages
   useEffect(() => {
