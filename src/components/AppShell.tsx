@@ -229,7 +229,11 @@ export default function AppShell({
             <button
               onClick={() => {
                 setShowNotifBox((prev) => {
-                  if (prev) setVisibleNotifCount(15);
+                  if (prev) {
+                    setVisibleNotifCount(15);
+                  } else {
+                    console.log("[Notifications] Danh sách thông báo:", notifications);
+                  }
                   return !prev;
                 });
                 setShowProfileMenu(false);

@@ -590,22 +590,22 @@ export default function ExpenseTrackerView({
     setAmount(new Intl.NumberFormat("vi-VN").format(Number(digits)));
   };
 
-  const [hiddenRecentNotes, setHiddenRecentNotes] = useState<Record<TransactionType, string[]>>({
+  const [localRecentNotes, setLocalRecentNotes] = useState<Record<TransactionType, string[]>>({
     expense: [],
     income: [],
   });
 
   useEffect(() => {
     try {
-      const raw = window.localStorage.getItem("isimple_hidden_recent_notes");
+      const raw = window.localStorage.getItem("isimple_local_recent_notes");
       if (!raw) return;
       const parsed = JSON.parse(raw) as Partial<Record<TransactionType, unknown>>;
-      setHiddenRecentNotes({
+      setLocalRecentNotes({
         expense: Array.isArray(parsed.expense)
-          ? parsed.expense.filter((x): x is string => typeof x === "string")
+          ? parsed.expense.filter((x): x is string => typeof x === "string").slice(0, 5)
           : [],
         income: Array.isArray(parsed.income)
-          ? parsed.income.filter((x): x is string => typeof x === "string")
+          ? parsed.income.filter((x): x is string => typeof x === "string").slice(0, 5)
           : [],
       });
     } catch {
@@ -613,17 +613,18 @@ export default function ExpenseTrackerView({
     }
   }, []);
 
-  const handleHideRecentNote = (noteText: string) => {
-    const key = noteText.trim().toLowerCase();
-    if (!key) return;
-    setHiddenRecentNotes((prev) => {
-      if (prev[type].includes(key)) return prev;
+  const saveLocalRecentNote = (txType: TransactionType, noteText: string) => {
+    const trimmed = noteText.trim();
+    if (!trimmed) return;
+    const lower = trimmed.toLowerCase();
+    setLocalRecentNotes((prev) => {
+      const filtered = prev[txType].filter((item) => item.trim().toLowerCase() !== lower);
       const next = {
         ...prev,
-        [type]: [...prev[type], key],
+        [txType]: [trimmed, ...filtered].slice(0, 5),
       };
       try {
-        window.localStorage.setItem("isimple_hidden_recent_notes", JSON.stringify(next));
+        window.localStorage.setItem("isimple_local_recent_notes", JSON.stringify(next));
       } catch {
         // Ignore storage quota errors
       }
@@ -631,21 +632,24 @@ export default function ExpenseTrackerView({
     });
   };
 
-  const recentNotes = useMemo(() => {
-    const hiddenSet = new Set(hiddenRecentNotes[type]);
-    const seen = new Set<string>();
-    const list: string[] = [];
-    for (const tx of transactions) {
-      if (tx.type !== type || !tx.note) continue;
-      const trimmed = tx.note.trim();
-      const lower = trimmed.toLowerCase();
-      if (!trimmed || hiddenSet.has(lower) || seen.has(lower)) continue;
-      seen.add(lower);
-      list.push(trimmed);
-      if (list.length >= 5) break;
-    }
-    return list;
-  }, [transactions, type, hiddenRecentNotes]);
+  const handleHideRecentNote = (noteText: string) => {
+    const key = noteText.trim().toLowerCase();
+    if (!key) return;
+    setLocalRecentNotes((prev) => {
+      const next = {
+        ...prev,
+        [type]: prev[type].filter((item) => item.trim().toLowerCase() !== key),
+      };
+      try {
+        window.localStorage.setItem("isimple_local_recent_notes", JSON.stringify(next));
+      } catch {
+        // Ignore storage quota errors
+      }
+      return next;
+    });
+  };
+
+  const recentNotes = localRecentNotes[type];
 
   const numericAmount = Number(amount.replace(/\D/g, "")) || 0;
 
@@ -694,7 +698,7 @@ export default function ExpenseTrackerView({
     setSelectedFundId("");
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const numericAmount = Number(amount.replace(/\D/g, ""));
     if (!numericAmount || numericAmount <= 0 || isExpenseOverBudget) return;
@@ -720,7 +724,31 @@ export default function ExpenseTrackerView({
           "success"
         );
       } else {
-        const useFund = type === "expense" ? selectedSourceFund : null;
+        const selectEl = e.currentTarget.elements.namedItem(
+          "sourceFundId"
+        ) as HTMLSelectElement | null;
+        const effectiveFundId =
+          type === "expense" ? selectEl?.value || selectedFundId : "";
+        const selectedOption =
+          selectEl && selectEl.selectedIndex >= 0
+            ? selectEl.options[selectEl.selectedIndex]
+            : null;
+        const matchedFund =
+          effectiveFundId
+            ? moneyFunds.find((f) => f.id === effectiveFundId) || selectedSourceFund
+            : null;
+        const effectiveFundName =
+          matchedFund?.name?.trim() ||
+          selectedOption?.dataset?.fundName?.trim() ||
+          "";
+        const useFund =
+          type === "expense" && effectiveFundId
+            ? {
+                id: effectiveFundId,
+                name: effectiveFundName,
+                amount: matchedFund?.amount ?? 0,
+              }
+            : null;
         await onAddTransaction({
           type,
           amount: numericAmount,
@@ -729,8 +757,8 @@ export default function ExpenseTrackerView({
           note: note.trim(),
           ...(useFund ? { fundId: useFund.id, fundName: useFund.name } : {}),
         });
-        if (useFund) {
-          const nextBalance = Math.max(0, useFund.amount - numericAmount);
+        if (useFund && matchedFund) {
+          const nextBalance = Math.max(0, matchedFund.amount - numericAmount);
           await onUpdateFund?.(useFund.id, {
             amount: nextBalance,
             historyEntry: {
@@ -741,12 +769,17 @@ export default function ExpenseTrackerView({
             },
           });
           setSelectedFundId("");
+        } else if (useFund) {
+          setSelectedFundId("");
         }
         onNotify?.(
           type === "income" ? "Đã lưu khoản thu" : "Đã lưu khoản chi",
-          `${formatVND(numericAmount)} • ${category}${useFund ? ` (Từ quỹ ${useFund.name})` : ""}${note.trim() ? ` (${note.trim()})` : ""}`,
+          `${formatVND(numericAmount)} • ${category}${useFund?.name ? ` (Từ quỹ ${useFund.name})` : ""}${note.trim() ? ` (${note.trim()})` : ""}`,
           "success"
         );
+      }
+      if (note.trim()) {
+        saveLocalRecentNote(type, note.trim());
       }
       setAmount("");
       setNote("");
@@ -965,6 +998,7 @@ export default function ExpenseTrackerView({
               Nguồn tiền chi
             </label>
             <select
+              name="sourceFundId"
               value={selectedFundId}
               onChange={(e) => setSelectedFundId(e.target.value)}
               aria-label="Nguồn tiền chi"
@@ -979,7 +1013,12 @@ export default function ExpenseTrackerView({
                     ? f.amount + editingTx.amount
                     : f.amount;
                 return (
-                  <option key={f.id} value={f.id} disabled={effectiveMax <= 0}>
+                  <option
+                    key={f.id}
+                    value={f.id}
+                    data-fund-name={f.name}
+                    disabled={effectiveMax <= 0}
+                  >
                     Quỹ: {f.name} ({formatVND(f.amount)})
                   </option>
                 );
@@ -1206,21 +1245,10 @@ export default function ExpenseTrackerView({
                         setOpenSwipedTxId((prev) => (prev === tx.id ? null : prev));
                       }}
                       deleteAriaLabel="Xóa giao dịch ngay"
-                      containerClassName={`rounded-xl ${tx.type === "income" ? "bg-emerald-50/70" : "bg-rose-50/70"}`}
-                      contentClassName={`cursor-pointer px-2.5 py-2 sm:px-3 flex items-center justify-between gap-2 transition-colors ${tx.type === "income"
-                        ? "bg-emerald-50/80 hover:bg-emerald-100/70"
-                        : "bg-rose-50/80 hover:bg-rose-100/70"
-                        }`}
+                      containerClassName={`bg-slate-50/70 border-l-4 ${tx.type === "income" ? "border-l-emerald-500" : "border-l-rose-500"}`}
+                      contentClassName="cursor-pointer px-2.5 py-2 sm:px-3 flex items-center justify-between gap-2 transition-colors bg-slate-50/70 hover:bg-slate-100/80"
                     >
-                      <div className="flex items-start gap-2 min-w-0 flex-1">
-                        <div
-                          className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${tx.type === "income"
-                            ? "bg-emerald-100 text-emerald-700"
-                            : "bg-rose-100 text-rose-700"
-                            }`}
-                        >
-                          <i className={`fi ${getCategoryIcon(tx.category, tx.type)} text-xs`} />
-                        </div>
+                      <div className="flex items-start min-w-0 flex-1">
                         <div className="min-w-0 flex-1 space-y-0.5">
                           <p className="text-xs sm:text-[13px] font-semibold text-slate-900 break-words leading-snug">
                             {tx.note || tx.category}
@@ -1247,7 +1275,7 @@ export default function ExpenseTrackerView({
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-0.5 shrink-0">
+                      <div className="flex items-center gap-2 shrink-0">
                         <span
                           className={`text-xs sm:text-sm font-extrabold tabular-nums whitespace-nowrap ${tx.type === "income" ? "text-emerald-600" : "text-rose-600"
                             }`}

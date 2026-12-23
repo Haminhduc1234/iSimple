@@ -620,8 +620,18 @@ export function useAppData() {
   const addTransaction = useCallback(
     async (data: Omit<Transaction, "id" | "userId" | "createdAt">) => {
       if (!user || !isFirebaseConfigured || !db) return;
+      const resolvedFundName =
+        data.type === "expense"
+          ? data.fundName?.trim() ||
+            (data.fundId
+              ? moneyFunds.find((f) => f.id === data.fundId)?.name?.trim() || ""
+              : "")
+          : "";
       const newTx: Omit<Transaction, "id"> = {
         ...data,
+        ...(data.type === "expense" && data.fundId
+          ? { fundId: data.fundId, ...(resolvedFundName ? { fundName: resolvedFundName } : {}) }
+          : {}),
         userId: user.uid,
         createdByName: user.displayName,
         ...(user.familyId ? { familyId: user.familyId } : {}),
@@ -636,7 +646,7 @@ export function useAppData() {
         const typeLabel = data.type === "income" ? "Thu mới" : "Chi mới";
         const sourceText =
           data.type === "expense"
-            ? ` (${data.fundName ? `Quỹ: ${data.fundName}` : "Khả dụng"})`
+            ? ` (${resolvedFundName ? `Quỹ: ${resolvedFundName}` : "Khả dụng"})`
             : "";
         void sendNotification({
           title: `${typeLabel}: ${formatVND(data.amount)} (${data.category})`,
@@ -651,7 +661,7 @@ export function useAppData() {
         }).catch((err) => console.error("Lỗi gửi thông báo nền:", err));
       }
     },
-    [user, sendNotification]
+    [user, moneyFunds, sendNotification]
   );
 
   const adjustFundByDelta = useCallback(

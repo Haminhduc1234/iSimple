@@ -84,10 +84,10 @@ export default function ActionMenu({
         ref={buttonRef}
         type="button"
         onClick={handleToggle}
-        className="w-9 h-9 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 active:scale-95 flex items-center justify-center transition-colors"
+        className="p-0 h-7 w-auto rounded-md text-slate-500 hover:text-slate-800 active:scale-95 flex items-center justify-center transition-colors"
         aria-label="Thao tác"
       >
-        <i className="fi fi-rr-menu-dots-vertical text-base" />
+        <i className="fi fi-rr-menu-dots-vertical text-sm leading-none" />
       </button>
 
       {open &&
