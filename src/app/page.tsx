@@ -27,6 +27,14 @@ export default function HomePage() {
   const [activeTab, setActiveTab] = useState<AppTab>("dashboard");
   const [screenAnimClass, setScreenAnimClass] = useState<string>("animate-screen");
 
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+    }
+  }, [activeTab]);
+
   const handleTabChange = useCallback(
     (nextTab: AppTab) => {
       if (nextTab === activeTab) return;

@@ -622,8 +622,8 @@ export default function LunarCalendarView({
                     {inCurrentMonth && log?.otHours > 0 && (
                       <span
                         className={`text-[9px] px-1 rounded font-bold ${isHighlighted
-                          ? "bg-emerald-400/30 text-white"
-                          : "bg-emerald-100 text-emerald-700"
+                          ? "bg-white/25 text-white"
+                          : "app-ot-badge bg-emerald-100 text-emerald-700"
                           }`}
                       >
                         +{log.otHours}h
@@ -661,7 +661,7 @@ export default function LunarCalendarView({
               <i className="fi fi-rr-clock text-emerald-600" />
               <span>OT (Tháng {viewMonth + 1})</span>
             </h3>
-            <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[11px] font-bold">
+            <span className="app-ot-badge px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[11px] font-bold">
               {otStats.totalEffectiveOtHours}h
             </span>
           </div>
@@ -873,10 +873,10 @@ export default function LunarCalendarView({
         {/* Nhập giờ Tăng ca (OT) */}
         <form
           onSubmit={handleSaveModalWorkLog}
-          className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200/80 space-y-3"
+          className="app-ot-panel p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200/80 space-y-3"
         >
           <h5 className="font-bold text-slate-900 text-sm flex items-center gap-2">
-            <i className="fi fi-rr-clock text-emerald-600" />
+            <i className="app-ot-text fi fi-rr-clock text-emerald-600" />
             <span>OT</span>
           </h5>
 
@@ -909,8 +909,8 @@ export default function LunarCalendarView({
                   type="button"
                   onClick={() => setModalOtHours(h)}
                   className={`px-3 py-1 rounded-xl border text-xs font-bold transition-all active:scale-95 ${active
-                    ? "bg-emerald-600 border-emerald-600 text-white shadow-xs"
-                    : "bg-white border-emerald-200 text-emerald-700 hover:bg-emerald-100/70"
+                    ? "app-theme-btn border-transparent text-white shadow-xs"
+                    : "app-ot-chip bg-white border-emerald-200 text-emerald-700 hover:bg-emerald-100/70"
                     }`}
                 >
                   {h}h
@@ -952,7 +952,7 @@ export default function LunarCalendarView({
           </div>
 
           {modalParsedHours > 0 && baseSalary > 0 && (
-            <p className="text-xs text-emerald-800 font-medium">
+            <p className="app-ot-text text-xs text-emerald-800 font-medium">
               Ước tính lương OT: <strong>{formatVND(Math.round(modalEstimatedPay))}</strong>
             </p>
           )}
@@ -1005,10 +1005,10 @@ export default function LunarCalendarView({
                 />
                 <path
                   d="M24 32C24 24.268 30.268 18 38 18H82C89.732 18 96 24.268 96 32V38H24V32Z"
-                  fill="#EFF6FF"
+                  fill="rgb(var(--brand-50))"
                 />
-                <rect x="40" y="11" width="6" height="12" rx="3" fill="#3B82F6" />
-                <rect x="74" y="11" width="6" height="12" rx="3" fill="#3B82F6" />
+                <rect x="40" y="11" width="6" height="12" rx="3" fill="rgb(var(--brand-500))" />
+                <rect x="74" y="11" width="6" height="12" rx="3" fill="rgb(var(--brand-500))" />
                 <circle cx="48" cy="54" r="3" fill="#94A3B8" />
                 <circle cx="72" cy="54" r="3" fill="#94A3B8" />
                 <path
@@ -1017,10 +1017,10 @@ export default function LunarCalendarView({
                   strokeWidth="2.5"
                   strokeLinecap="round"
                 />
-                <circle cx="90" cy="24" r="9" fill="#DBEAFE" />
+                <circle cx="90" cy="24" r="9" fill="rgb(var(--brand-100))" />
                 <path
                   d="M90 20.5V27.5M86.5 24H93.5"
-                  stroke="#2563EB"
+                  stroke="rgb(var(--brand-600))"
                   strokeWidth="2"
                   strokeLinecap="round"
                 />
@@ -1309,13 +1309,13 @@ export default function LunarCalendarView({
 
           <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
             <p className="text-[11px] font-semibold text-slate-500 uppercase">Tổng giờ OT</p>
-            <p className="text-lg font-bold text-emerald-700 mt-1">
+            <p className="app-ot-text text-lg font-bold text-emerald-700 mt-1">
               {otStats.totalEffectiveOtHours} giờ
             </p>
           </div>
 
-          <div className="p-3.5 rounded-2xl bg-emerald-600 text-white shadow-sm">
-            <p className="text-[11px] font-semibold text-emerald-100 uppercase">Tổng lương OT</p>
+          <div className="p-3.5 rounded-2xl app-theme-btn shadow-sm">
+            <p className="text-[11px] font-semibold text-white/80 uppercase">Tổng lương OT</p>
             <p className="text-lg font-extrabold mt-1">
               {formatVND(Math.round(otStats.totalOtPay))}
             </p>

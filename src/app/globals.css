@@ -203,6 +203,25 @@
   background: linear-gradient(135deg, #16a34a 0%, #15803d 100%) !important;
 }
 
+[data-theme="christmas"] .app-ot-badge {
+  background: #dcfce7 !important;
+  color: #15803d !important;
+}
+
+[data-theme="christmas"] .app-ot-text {
+  color: #15803d !important;
+}
+
+[data-theme="christmas"] .app-ot-panel {
+  background: linear-gradient(135deg, rgba(236, 253, 245, 0.9) 0%, rgba(255, 241, 242, 0.55) 100%) !important;
+  border-color: rgba(167, 243, 208, 0.9) !important;
+}
+
+[data-theme="christmas"] .app-ot-chip {
+  border-color: rgba(110, 231, 183, 0.9) !important;
+  color: #15803d !important;
+}
+
 /* Theme: Tết cổ truyền Việt Nam (Đỏ son may mắn + Vàng mai) */
 [data-theme="tet"] {
   --brand-50: 254 242 242;
@@ -316,6 +335,25 @@
 
 [data-theme="tet"] .app-toast-icon {
   background: linear-gradient(135deg, #dc2626 0%, #d97706 100%) !important;
+}
+
+[data-theme="tet"] .app-ot-badge {
+  background: #fef3c7 !important;
+  color: #b91c1c !important;
+}
+
+[data-theme="tet"] .app-ot-text {
+  color: #b91c1c !important;
+}
+
+[data-theme="tet"] .app-ot-panel {
+  background: linear-gradient(135deg, rgba(255, 251, 235, 0.95) 0%, rgba(255, 241, 242, 0.75) 100%) !important;
+  border-color: rgba(252, 211, 77, 0.85) !important;
+}
+
+[data-theme="tet"] .app-ot-chip {
+  border-color: rgba(252, 211, 77, 0.9) !important;
+  color: #b91c1c !important;
 }
 
 @layer base {
