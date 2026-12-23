@@ -26,16 +26,30 @@ if (apiKey && projectId && messagingSenderId && appId) {
 
   const messaging = firebase.messaging();
 
-  messaging.onBackgroundMessage((payload) => {
+  messaging.onBackgroundMessage(async (payload) => {
     if (payload.notification) {
       return;
     }
 
+    let theme = "default";
+    try {
+      const res = await fetch("/api/theme", { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        if (data && (data.theme === "christmas" || data.theme === "tet")) {
+          theme = data.theme;
+        }
+      }
+    } catch {
+      // Fallback về icon mặc định nếu lỗi mạng
+    }
+
+    const themeIcon = `/icons/${theme}-192.png`;
     const title = payload.data?.title || "Thông báo mới từ iSimple";
     const options = {
       body: payload.data?.body || "",
-      icon: "/icon-192.png",
-      badge: "/icon-192.png",
+      icon: themeIcon,
+      badge: themeIcon,
       tag: payload.data?.tag || "isimple-push",
       renotify: false,
       data: payload.data || {},
