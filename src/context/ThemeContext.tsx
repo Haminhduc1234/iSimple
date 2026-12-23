@@ -5,6 +5,7 @@ import { AppTheme } from "@/types";
 import { useAuth } from "@/context/AuthContext";
 
 const THEME_CACHE_KEY = "isimple_app_theme";
+const THEME_ACK_KEY = "isimple_ack_theme";
 const VALID_THEMES: AppTheme[] = ["default", "christmas", "tet"];
 
 const THEME_META_COLORS: Record<AppTheme, string> = {
@@ -16,13 +17,17 @@ const THEME_META_COLORS: Record<AppTheme, string> = {
 interface ThemeContextType {
   theme: AppTheme;
   updatingTheme: boolean;
+  hasThemeUpdate: boolean;
   setAppTheme: (nextTheme: AppTheme) => Promise<{ ok: boolean; message: string }>;
+  applyThemeUpdate: () => Promise<void>;
 }
 
 const ThemeContext = createContext<ThemeContextType>({
   theme: "default",
   updatingTheme: false,
+  hasThemeUpdate: false,
   setAppTheme: async () => ({ ok: false, message: "" }),
+  applyThemeUpdate: async () => {},
 });
 
 function setHeadLink(rel: string, href: string, sizes?: string) {
@@ -56,6 +61,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const { getIdToken } = useAuth();
   const [theme, setTheme] = useState<AppTheme>("default");
   const [updatingTheme, setUpdatingTheme] = useState(false);
+  const [hasThemeUpdate, setHasThemeUpdate] = useState(false);
 
   // Đồng bộ state React từ data-theme / localStorage ngay trước khi trình duyệt vẽ lại
   useLayoutEffect(() => {
@@ -80,10 +86,18 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       .then((res) => res.json())
       .then((data: { ok?: boolean; theme?: AppTheme }) => {
         if (!active || !data.ok || !data.theme || !VALID_THEMES.includes(data.theme)) return;
-        setTheme(data.theme);
-        applyThemeToDom(data.theme);
+        const serverTheme = data.theme;
+        setTheme(serverTheme);
+        applyThemeToDom(serverTheme);
         try {
-          localStorage.setItem(THEME_CACHE_KEY, data.theme);
+          const acked = localStorage.getItem(THEME_ACK_KEY) as AppTheme | null;
+          if (!acked || !VALID_THEMES.includes(acked)) {
+            localStorage.setItem(THEME_ACK_KEY, serverTheme);
+            setHasThemeUpdate(false);
+          } else {
+            setHasThemeUpdate(acked !== serverTheme);
+          }
+          localStorage.setItem(THEME_CACHE_KEY, serverTheme);
         } catch {
           // bỏ qua lỗi storage
         }
@@ -105,9 +119,11 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       applyThemeToDom(nextTheme);
       try {
         localStorage.setItem(THEME_CACHE_KEY, nextTheme);
+        localStorage.setItem(THEME_ACK_KEY, nextTheme);
       } catch {
         // bỏ qua lỗi storage
       }
+      setHasThemeUpdate(false);
 
       setUpdatingTheme(true);
       try {
@@ -148,8 +164,33 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     [theme, getIdToken]
   );
 
+  const applyThemeUpdate = useCallback(async () => {
+    try {
+      localStorage.setItem(THEME_ACK_KEY, theme);
+      localStorage.setItem(THEME_CACHE_KEY, theme);
+    } catch {
+      // bỏ qua lỗi storage
+    }
+    setHasThemeUpdate(false);
+    applyThemeToDom(theme);
+    setHeadLink("manifest", `/api/manifest?theme=${theme}&t=${Date.now()}`);
+    if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
+      try {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.update()));
+      } catch {
+        // bỏ qua lỗi cập nhật SW
+      }
+    }
+    if (typeof window !== "undefined") {
+      window.location.reload();
+    }
+  }, [theme]);
+
   return (
-    <ThemeContext.Provider value={{ theme, updatingTheme, setAppTheme }}>
+    <ThemeContext.Provider
+      value={{ theme, updatingTheme, hasThemeUpdate, setAppTheme, applyThemeUpdate }}
+    >
       {children}
     </ThemeContext.Provider>
   );

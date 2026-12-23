@@ -63,7 +63,7 @@ export default function AppShell({
   children,
 }: AppShellProps) {
   const { user, signOut } = useAuth();
-  const { theme } = useTheme();
+  const { theme, hasThemeUpdate, applyThemeUpdate } = useTheme();
   const centerBtnStyle =
     theme === "christmas"
       ? {
@@ -224,8 +224,19 @@ export default function AppShell({
             {visibleNavItems.find((i) => i.id === activeTab)?.label || "Tổng quan"}
           </div>
 
-          {/* Bell Icon + User Avatar + Popover Box */}
-          <div ref={headerActionsRef} className="flex items-center gap-2.5 relative">
+          {/* Nút cập nhật giao diện/icon + Bell Icon + User Avatar + Popover Box */}
+          <div ref={headerActionsRef} className="flex items-center gap-2 relative">
+            {hasThemeUpdate && (
+              <button
+                type="button"
+                onClick={() => void applyThemeUpdate()}
+                className="h-8 px-2.5 sm:px-3 rounded-full app-theme-btn text-white text-[11px] sm:text-xs font-bold flex items-center gap-1.5 shadow-sm hover:opacity-95 active:scale-95 transition-all whitespace-nowrap"
+                title="Có giao diện/icon mới, bấm để cập nhật"
+              >
+                <i className="fi fi-rr-refresh text-xs leading-none" />
+                <span>Cập nhật</span>
+              </button>
+            )}
             <button
               onClick={() => {
                 setShowNotifBox((prev) => {
