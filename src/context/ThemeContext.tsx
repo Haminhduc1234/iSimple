@@ -25,6 +25,20 @@ const ThemeContext = createContext<ThemeContextType>({
   setAppTheme: async () => ({ ok: false, message: "" }),
 });
 
+function setHeadLink(rel: string, href: string, sizes?: string) {
+  if (typeof document === "undefined") return;
+  let link = document.head.querySelector(`link[rel="${rel}"]`) as HTMLLinkElement | null;
+  if (!link) {
+    link = document.createElement("link");
+    link.rel = rel;
+    if (sizes) link.setAttribute("sizes", sizes);
+    document.head.appendChild(link);
+  }
+  if (link.getAttribute("href") !== href) {
+    link.setAttribute("href", href);
+  }
+}
+
 function applyThemeToDom(theme: AppTheme) {
   if (typeof document === "undefined") return;
   document.documentElement.setAttribute("data-theme", theme);
@@ -32,6 +46,10 @@ function applyThemeToDom(theme: AppTheme) {
   if (meta) {
     meta.setAttribute("content", THEME_META_COLORS[theme]);
   }
+  setHeadLink("icon", `/icons/${theme}-192.png`, "192x192");
+  setHeadLink("shortcut icon", `/icons/${theme}-192.png`);
+  setHeadLink("apple-touch-icon", `/icons/${theme}-180.png`, "180x180");
+  setHeadLink("manifest", `/api/manifest?theme=${theme}`);
 }
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {

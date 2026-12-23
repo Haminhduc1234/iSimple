@@ -17,13 +17,13 @@ export const metadata: Metadata = {
   title: "iSimple — Lịch Âm Dương, Thu Chi & Thông Báo",
   description:
     "Ứng dụng web PWA đa nền tảng (Desktop & Mobile) xem Lịch Âm Dương Việt Nam, Quản lý Thu Chi hàng ngày và Bắn thông báo.",
-  manifest: "/manifest.json",
+  manifest: "/api/manifest",
   icons: {
     icon: [
-      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
-      { url: "/icon-512.png", sizes: "512x512", type: "image/png" },
+      { url: "/icons/default-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/default-512.png", sizes: "512x512", type: "image/png" },
     ],
-    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+    apple: [{ url: "/icons/default-180.png", sizes: "180x180", type: "image/png" }],
   },
   appleWebApp: {
     capable: true,
@@ -39,7 +39,7 @@ export const viewport: Viewport = {
   themeColor: "#2563eb",
 };
 
-const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('isimple_app_theme');if(t!=='christmas'&&t!=='tet')t='default';document.documentElement.setAttribute('data-theme',t);var c=t==='christmas'?'#15803d':t==='tet'?'#d22630':'#2563eb';var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',c);}catch(e){}})();`;
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('isimple_app_theme');if(t!=='christmas'&&t!=='tet')t='default';document.documentElement.setAttribute('data-theme',t);var c=t==='christmas'?'#15803d':t==='tet'?'#d22630':'#2563eb';var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',c);var h=document.head;var setL=function(r,u,s){var l=h.querySelector('link[rel="'+r+'"]');if(!l){l=document.createElement('link');l.rel=r;if(s)l.sizes=s;h.appendChild(l);}l.href=u;};setL('icon','/icons/'+t+'-192.png','192x192');setL('shortcut icon','/icons/'+t+'-192.png');setL('apple-touch-icon','/icons/'+t+'-180.png','180x180');}catch(e){}})();`;
 
 export default function RootLayout({
   children,
