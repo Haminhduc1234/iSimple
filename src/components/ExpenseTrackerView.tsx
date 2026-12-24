@@ -684,7 +684,7 @@ export default function ExpenseTrackerView({
     setCategory(tx.category);
     setDate(tx.date);
     setNote(tx.note || "");
-    setSelectedFundId(tx.type === "expense" ? tx.fundId || "" : "");
+    setSelectedFundId(tx.fundId || "");
     if (typeof window !== "undefined") {
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
@@ -706,7 +706,7 @@ export default function ExpenseTrackerView({
     setSubmitting(true);
     try {
       if (editingTxId) {
-        const useFund = type === "expense" ? selectedSourceFund : null;
+        const useFund = selectedSourceFund;
         await onUpdateTransaction(editingTxId, {
           type,
           amount: numericAmount,
@@ -727,8 +727,7 @@ export default function ExpenseTrackerView({
         const selectEl = e.currentTarget.elements.namedItem(
           "sourceFundId"
         ) as HTMLSelectElement | null;
-        const effectiveFundId =
-          type === "expense" ? selectEl?.value || selectedFundId : "";
+        const effectiveFundId = selectEl?.value || selectedFundId;
         const selectedOption =
           selectEl && selectEl.selectedIndex >= 0
             ? selectEl.options[selectEl.selectedIndex]
@@ -741,14 +740,13 @@ export default function ExpenseTrackerView({
           matchedFund?.name?.trim() ||
           selectedOption?.dataset?.fundName?.trim() ||
           "";
-        const useFund =
-          type === "expense" && effectiveFundId
-            ? {
-                id: effectiveFundId,
-                name: effectiveFundName,
-                amount: matchedFund?.amount ?? 0,
-              }
-            : null;
+        const useFund = effectiveFundId
+          ? {
+              id: effectiveFundId,
+              name: effectiveFundName,
+              amount: matchedFund?.amount ?? 0,
+            }
+          : null;
         await onAddTransaction({
           type,
           amount: numericAmount,
@@ -758,11 +756,14 @@ export default function ExpenseTrackerView({
           ...(useFund ? { fundId: useFund.id, fundName: useFund.name } : {}),
         });
         if (useFund && matchedFund) {
-          const nextBalance = Math.max(0, matchedFund.amount - numericAmount);
+          const isIncome = type === "income";
+          const nextBalance = isIncome
+            ? matchedFund.amount + numericAmount
+            : Math.max(0, matchedFund.amount - numericAmount);
           await onUpdateFund?.(useFund.id, {
             amount: nextBalance,
             historyEntry: {
-              action: "spend",
+              action: isIncome ? "add" : "spend",
               amount: numericAmount,
               balanceAfter: nextBalance,
               note: `${category}${note.trim() ? ` - ${note.trim()}` : ""}`,
@@ -774,7 +775,13 @@ export default function ExpenseTrackerView({
         }
         onNotify?.(
           type === "income" ? "Đã lưu khoản thu" : "Đã lưu khoản chi",
-          `${formatVND(numericAmount)} • ${category}${useFund?.name ? ` (Từ quỹ ${useFund.name})` : ""}${note.trim() ? ` (${note.trim()})` : ""}`,
+          `${formatVND(numericAmount)} • ${category}${
+            useFund?.name
+              ? type === "income"
+                ? ` (Vào quỹ ${useFund.name})`
+                : ` (Từ quỹ ${useFund.name})`
+              : ""
+          }${note.trim() ? ` (${note.trim()})` : ""}`,
           "success"
         );
       }
@@ -835,8 +842,8 @@ export default function ExpenseTrackerView({
       .filter((t) => (filterCreator === "all" ? true : t.userId === filterCreator))
       .filter((t) => {
         if (filterFund === "all") return true;
-        if (filterFund === "available") return t.type === "expense" && !t.fundId;
-        return t.type === "expense" && t.fundId === filterFund;
+        if (filterFund === "available") return !t.fundId;
+        return t.fundId === filterFund;
       })
       .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
   }, [transactions, filterType, filterFromDate, filterToDate, filterCreator, filterFund]);
@@ -930,13 +937,21 @@ export default function ExpenseTrackerView({
           </div>
         </div>
 
-        {/* Toggle Thu / Chi to rõ */}
-        <div className="grid grid-cols-2 gap-2 p-1.5 bg-slate-100 rounded-2xl">
+        {/* Toggle Thu / Chi liền mạch với hiệu ứng trượt mượt */}
+        <div className="relative grid grid-cols-2 bg-slate-100 rounded-2xl overflow-hidden">
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none absolute top-0 bottom-0 left-0 w-1/2 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              type === "expense"
+                ? "translate-x-0 bg-rose-600 rounded-l-2xl rounded-r-none"
+                : "translate-x-full bg-emerald-600 rounded-r-2xl rounded-l-none"
+            }`}
+          />
           <button
             type="button"
             onClick={() => handleTypeChange("expense")}
-            className={`min-h-[46px] rounded-xl text-sm font-bold transition-all ${type === "expense"
-              ? "bg-rose-600 text-white shadow-sm"
+            className={`relative z-10 min-h-[42px] text-sm font-bold transition-colors duration-200 ${type === "expense"
+              ? "text-white"
               : "text-slate-600 hover:text-slate-900"
               }`}
           >
@@ -945,8 +960,8 @@ export default function ExpenseTrackerView({
           <button
             type="button"
             onClick={() => handleTypeChange("income")}
-            className={`min-h-[46px] rounded-xl text-sm font-bold transition-all ${type === "income"
-              ? "bg-emerald-600 text-white shadow-sm"
+            className={`relative z-10 min-h-[42px] text-sm font-bold transition-colors duration-200 ${type === "income"
+              ? "text-white"
               : "text-slate-600 hover:text-slate-900"
               }`}
           >
@@ -992,16 +1007,16 @@ export default function ExpenseTrackerView({
           )}
         </div>
 
-        {type === "expense" && moneyFunds.length > 0 && (
+        {moneyFunds.length > 0 && (
           <div>
             <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-              Nguồn tiền chi
+              {type === "expense" ? "Nguồn tiền chi" : "Thêm vào quỹ"}
             </label>
             <select
               name="sourceFundId"
               value={selectedFundId}
               onChange={(e) => setSelectedFundId(e.target.value)}
-              aria-label="Nguồn tiền chi"
+              aria-label={type === "expense" ? "Nguồn tiền chi" : "Thêm vào quỹ"}
               className="app-select !min-h-[42px] !py-2 text-xs sm:text-sm font-medium"
             >
               <option value="">
@@ -1017,7 +1032,7 @@ export default function ExpenseTrackerView({
                     key={f.id}
                     value={f.id}
                     data-fund-name={f.name}
-                    disabled={effectiveMax <= 0}
+                    disabled={type === "expense" && effectiveMax <= 0}
                   >
                     Quỹ: {f.name} ({formatVND(f.amount)})
                   </option>
@@ -1137,7 +1152,7 @@ export default function ExpenseTrackerView({
         <button
           type="submit"
           disabled={submitting || numericAmount <= 0 || isExpenseOverBudget}
-          className="app-btn-primary disabled:opacity-50"
+          className="app-btn-primary !min-h-[54px] sm:!min-h-[56px] !py-3.5 text-base font-bold disabled:opacity-50"
         >
           {submitting ? (
             <>
@@ -1254,16 +1269,14 @@ export default function ExpenseTrackerView({
                             {tx.note || tx.category}
                           </p>
                           <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] leading-tight">
-                            {tx.type === "expense" && (
-                              tx.fundName ? (
-                                <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">
-                                  Quỹ: {tx.fundName}
-                                </span>
-                              ) : (
-                                <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">
-                                  Khả dụng
-                                </span>
-                              )
+                            {tx.fundName ? (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">
+                                Quỹ: {tx.fundName}
+                              </span>
+                            ) : (
+                              <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">
+                                Khả dụng
+                              </span>
                             )}
                             {(tx.createdByName || tx.updatedByName) && (
                               <span className="text-slate-400">
@@ -1487,20 +1500,20 @@ export default function ExpenseTrackerView({
                 </span>
               </div>
 
-              {activeDetailTx.type === "expense" && (
-                <div className="flex items-center justify-between py-1.5 border-b border-slate-100">
-                  <span className="text-slate-500">Nguồn tiền</span>
-                  {activeDetailTx.fundName ? (
-                    <span className="px-2 py-0.5 rounded-lg bg-amber-100 text-amber-800 text-xs font-bold">
-                      Quỹ: {activeDetailTx.fundName}
-                    </span>
-                  ) : (
-                    <span className="px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-bold">
-                      Khả dụng
-                    </span>
-                  )}
-                </div>
-              )}
+              <div className="flex items-center justify-between py-1.5 border-b border-slate-100">
+                <span className="text-slate-500">
+                  {activeDetailTx.type === "income" ? "Đích đến" : "Nguồn tiền"}
+                </span>
+                {activeDetailTx.fundName ? (
+                  <span className="px-2 py-0.5 rounded-lg bg-amber-100 text-amber-800 text-xs font-bold">
+                    Quỹ: {activeDetailTx.fundName}
+                  </span>
+                ) : (
+                  <span className="px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-bold">
+                    Khả dụng
+                  </span>
+                )}
+              </div>
 
               <div className="py-1.5 border-b border-slate-100">
                 <span className="text-slate-500 block mb-1">Ghi chú</span>

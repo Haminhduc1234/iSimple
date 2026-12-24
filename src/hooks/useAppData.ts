@@ -628,15 +628,13 @@ export function useAppData() {
     async (data: Omit<Transaction, "id" | "userId" | "createdAt">) => {
       if (!user || !isFirebaseConfigured || !db) return;
       const resolvedFundName =
-        data.type === "expense"
-          ? data.fundName?.trim() ||
-            (data.fundId
-              ? moneyFunds.find((f) => f.id === data.fundId)?.name?.trim() || ""
-              : "")
-          : "";
+        data.fundName?.trim() ||
+        (data.fundId
+          ? moneyFunds.find((f) => f.id === data.fundId)?.name?.trim() || ""
+          : "");
       const newTx: Omit<Transaction, "id"> = {
         ...data,
-        ...(data.type === "expense" && data.fundId
+        ...(data.fundId
           ? { fundId: data.fundId, ...(resolvedFundName ? { fundName: resolvedFundName } : {}) }
           : {}),
         userId: user.uid,
@@ -651,10 +649,9 @@ export function useAppData() {
       // Chỉ bắn thông báo cho các thành viên cùng Gia đình (nếu chưa có gia đình thì không bắn cho người ngoài)
       if (user.familyId) {
         const typeLabel = data.type === "income" ? "Thu mới" : "Chi mới";
-        const sourceText =
-          data.type === "expense"
-            ? ` (${resolvedFundName ? `Quỹ: ${resolvedFundName}` : "Khả dụng"})`
-            : "";
+        const sourceText = resolvedFundName
+          ? ` (${data.type === "income" ? "Vào quỹ" : "Quỹ"}: ${resolvedFundName})`
+          : " (Khả dụng)";
         void sendNotification({
           title: `${typeLabel}: ${formatVND(data.amount)} (${data.category})`,
           body: `${user.displayName} vừa tạo ${data.type === "income" ? "khoản thu" : "khoản chi"} ${formatVND(data.amount)}${sourceText}${data.note ? ` - ${data.note}` : ""}`,
@@ -736,42 +733,45 @@ export function useAppData() {
       if (!isFirebaseConfigured || !db) return;
 
       const firestorePatch = { ...patchBase };
-      if (data.fundId === "" || nextType === "income") {
+      if (data.fundId === "") {
         firestorePatch.fundId = deleteField();
         firestorePatch.fundName = deleteField();
       }
       await updateDoc(doc(db, "transactions", id), firestorePatch);
 
-      // Đồng bộ lại số dư Quỹ nếu giao dịch có liên kết quỹ
+      // Đồng bộ lại số dư Quỹ nếu giao dịch (thu hoặc chi) có liên kết quỹ
       if (oldTx) {
-        const oldFundId = oldTx.type === "expense" ? oldTx.fundId : undefined;
-        const resolvedNextFundId = nextType === "expense" ? nextFundId : undefined;
+        const oldFundId = oldTx.fundId;
+        const resolvedNextFundId = nextFundId;
+        const oldSigned = oldTx.type === "income" ? oldTx.amount : -oldTx.amount;
+        const nextSigned = nextType === "income" ? nextAmount : -nextAmount;
         const desc = `${nextCategory}${nextNote ? ` - ${nextNote}` : ""}`;
 
         if (oldFundId && oldFundId === resolvedNextFundId) {
-          const diff = nextAmount - oldTx.amount;
+          const diff = nextSigned - oldSigned;
           if (diff !== 0) {
             await adjustFundByDelta(
               oldFundId,
-              -diff,
-              diff > 0 ? "spend" : "add",
+              diff,
+              diff > 0 ? "add" : "spend",
               `Sửa giao dịch: ${desc}`
             );
           }
         } else {
           if (oldFundId) {
+            const reverseDelta = -oldSigned;
             await adjustFundByDelta(
               oldFundId,
-              oldTx.amount,
-              "add",
-              `Hoàn quỹ (sửa giao dịch): ${oldTx.category}${oldTx.note ? ` - ${oldTx.note}` : ""}`
+              reverseDelta,
+              reverseDelta > 0 ? "add" : "spend",
+              `${oldTx.type === "income" ? "Trừ lại quỹ" : "Hoàn quỹ"} (sửa giao dịch): ${oldTx.category}${oldTx.note ? ` - ${oldTx.note}` : ""}`
             );
           }
           if (resolvedNextFundId) {
             await adjustFundByDelta(
               resolvedNextFundId,
-              -nextAmount,
-              "spend",
+              nextSigned,
+              nextSigned > 0 ? "add" : "spend",
               desc
             );
           }
@@ -788,12 +788,13 @@ export function useAppData() {
 
       await deleteDoc(doc(db, "transactions", id));
 
-      if (targetTx && targetTx.type === "expense" && targetTx.fundId) {
+      if (targetTx && targetTx.fundId) {
+        const reverseDelta = targetTx.type === "income" ? -targetTx.amount : targetTx.amount;
         await adjustFundByDelta(
           targetTx.fundId,
-          targetTx.amount,
-          "add",
-          `Hoàn quỹ (xóa giao dịch): ${targetTx.category}${targetTx.note ? ` - ${targetTx.note}` : ""}`
+          reverseDelta,
+          reverseDelta > 0 ? "add" : "spend",
+          `${targetTx.type === "income" ? "Trừ lại quỹ" : "Hoàn quỹ"} (xóa giao dịch): ${targetTx.category}${targetTx.note ? ` - ${targetTx.note}` : ""}`
         );
       }
     },
