@@ -479,15 +479,23 @@ export default function AppShell({
 
             {/* Profile Popover */}
             {showProfileMenu && user && (
-              <div className="absolute right-0 top-12 w-60 bg-white rounded-2xl shadow-xl border border-slate-200 p-3 z-50">
-                <p className="text-sm font-bold text-slate-900 truncate">{user.displayName}</p>
-                <p className="text-xs text-slate-500 truncate mb-3">{user.email}</p>
+              <div className="absolute right-0 top-12 w-64 bg-white rounded-2xl shadow-xl border border-slate-200 p-3 z-50">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <p className="text-sm font-bold text-slate-900 truncate">{user.displayName}</p>
+                  {user.familyName && (
+                    <span className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 text-[10px] font-semibold max-w-[115px]">
+                      <i className="fi fi-rr-home text-[9px] shrink-0" />
+                      <span className="truncate">{user.familyName}</span>
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-slate-500 truncate mt-0.5">{user.email}</p>
                 <button
                   onClick={() => {
                     setShowProfileMenu(false);
                     signOut();
                   }}
-                  className="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold text-lunar-600 hover:bg-lunar-50"
+                  className="mt-3 w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold text-lunar-600 hover:bg-lunar-50"
                 >
                   <i className="fi fi-rr-sign-out-alt text-sm" />
                   <span>Đăng xuất</span>

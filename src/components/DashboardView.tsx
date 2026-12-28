@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import { FirecrackerClusterIcon } from "./TetIcons";
+import GreetingWeatherBar, { WeatherBadge } from "./GreetingWeatherBar";
 import { convertSolar2Lunar, doesEventOccurOnDate, getWeekdayNameVi } from "@/lib/lunar";
 import { calculateSavingsInterest, formatVND, toISODateString } from "@/lib/format";
 import { CalendarEvent, SavingsAccount, Transaction, WorkLog } from "@/types";
@@ -527,28 +528,20 @@ export default function DashboardView({
                 <span className="px-3 py-1 rounded-full bg-white/20 backdrop-blur-xs text-xs font-semibold">
                   {getWeekdayNameVi(today)}
                 </span>
-                {user?.familyName && (
-                  <span className="px-3 py-1 rounded-full bg-white/20 backdrop-blur-xs text-xs font-semibold flex items-center gap-1.5">
-                    <i className="fi fi-rr-home text-[11px]" />
-                    <span>{user.familyName}</span>
-                  </span>
-                )}
+                <WeatherBadge />
               </div>
               <span className="w-8 h-8 rounded-full text-white flex items-center justify-center shrink-0">
                 <i className="fi fi-rr-angle-small-right text-lg" />
               </span>
             </div>
 
-            {/* Danh sách Sự kiện hôm nay & trong 7 ngày tới kèm đếm ngược */}
-            <div className="mt-4 pt-3 border-t border-white/20">
+            {/* Lời chào thân thiện + nhiệt độ hiện tại & Danh sách sự kiện 7 ngày tới */}
+            <div className="mt-4 pt-3 border-t border-white/20 space-y-2.5">
+              <GreetingWeatherBar displayName={user?.displayName} variant="inline" showWeather={false} />
+
               {loadingEvents ? (
                 <p className="text-xs text-white/75">Đang tải sự kiện...</p>
-              ) : todayEvents.length === 0 && upcomingEvents.length === 0 ? (
-                <p className="text-xs text-white/70 flex items-center gap-1.5">
-                  <i className="fi fi-rr-calendar-check text-xs" />
-                  <span>Không có sự kiện nào trong 7 ngày tới.</span>
-                </p>
-              ) : (
+              ) : todayEvents.length === 0 && upcomingEvents.length === 0 ? null : (
                 <div className="space-y-1 max-h-36 overflow-y-auto pr-0.5">
                   {todayEvents.map((ev) => (
                     <div

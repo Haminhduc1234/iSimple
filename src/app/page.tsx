@@ -12,6 +12,7 @@ import NotificationsView from "@/components/NotificationsView";
 import SettingsView from "@/components/SettingsView";
 import AppLogo from "@/components/AppLogo";
 import NotificationDetailModal from "@/components/NotificationDetailModal";
+import SwipeableToast from "@/components/SwipeableToast";
 import { AppNotification } from "@/types";
 
 const TAB_ORDER: AppTab[] = [
@@ -270,9 +271,12 @@ export default function HomePage() {
       onDeleteNotification={deleteNotification}
       onDeleteAllNotifications={deleteAllNotifications}
     >
-      {/* Toast thông báo nổi (click để xem chi tiết) */}
+      {/* Toast thông báo nổi (click xem chi tiết, vuốt lên để tắt ngay) */}
       {toastMessage && (
-        <div
+        <SwipeableToast
+          title={toastMessage.title}
+          body={toastMessage.body}
+          variant={toastMessage.variant}
           onClick={() => {
             handleOpenPushTarget({
               title: toastMessage.title,
@@ -288,48 +292,8 @@ export default function HomePage() {
             });
             dismissToast();
           }}
-          className={`cursor-pointer fixed top-4 right-4 left-4 sm:left-auto sm:w-96 z-50 rounded-2xl p-4 shadow-xl border flex items-start gap-3 ${
-            toastMessage.variant === "error"
-              ? "bg-rose-950 text-white border-rose-700"
-              : toastMessage.variant === "success"
-              ? "app-toast bg-emerald-950 text-white border-emerald-700"
-              : "app-toast bg-slate-900 text-white border-slate-700"
-          }`}
-        >
-          <div
-            className={`w-9 h-9 rounded-xl text-white flex items-center justify-center shrink-0 ${
-              toastMessage.variant === "error"
-                ? "bg-rose-600"
-                : toastMessage.variant === "success"
-                ? "app-toast-icon bg-emerald-600"
-                : "app-toast-icon bg-brand-500"
-            }`}
-          >
-            <i
-              className={`fi ${
-                toastMessage.variant === "error"
-                  ? "fi-rr-exclamation"
-                  : toastMessage.variant === "success"
-                  ? "fi-sr-check-circle"
-                  : "fi-sr-bell-ring"
-              } text-base`}
-            />
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="font-bold text-sm truncate">{toastMessage.title}</p>
-            <p className="text-xs text-white/80 mt-0.5 line-clamp-3">{toastMessage.body}</p>
-          </div>
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              dismissToast();
-            }}
-            className="text-white/60 hover:text-white p-1"
-            aria-label="Đóng thông báo"
-          >
-            <i className="fi fi-rr-cross-small text-lg" />
-          </button>
-        </div>
+          onDismiss={dismissToast}
+        />
       )}
 
       <div key={activeTab} className={screenAnimClass}>

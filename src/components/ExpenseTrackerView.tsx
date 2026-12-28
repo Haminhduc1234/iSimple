@@ -893,7 +893,7 @@ export default function ExpenseTrackerView({
   const categories = type === "expense" ? EXPENSE_CATEGORIES : INCOME_CATEGORIES;
 
   return (
-    <div className="max-w-2xl mx-auto space-y-3 sm:space-y-5">
+    <div className="space-y-3 sm:space-y-5">
       <form
         onSubmit={handleSubmit}
         className="relative overflow-hidden app-card bg-gradient-to-tr from-brand-50/50 via-white to-sky-50/50 p-3.5 sm:p-5 space-y-3 sm:space-y-4"
@@ -1065,9 +1065,9 @@ export default function ExpenseTrackerView({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 sm:items-end gap-3">
           <div className="min-w-0">
-            <div className="flex items-center justify-between mb-1.5">
+            <div className="min-h-[22px] flex items-center justify-between mb-1.5">
               <label className="block text-xs font-semibold text-slate-600">Ngày</label>
               <div className="flex items-center gap-1">
                 <button
@@ -1100,7 +1100,7 @@ export default function ExpenseTrackerView({
             />
           </div>
           <div className="min-w-0">
-            <label className="block text-xs font-semibold text-slate-600 mb-1.5">Ghi chú</label>
+            <label className="min-h-[22px] flex items-center text-xs font-semibold text-slate-600 mb-1.5">Ghi chú</label>
             <input
               type="text"
               value={note}

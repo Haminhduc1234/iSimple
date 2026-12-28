@@ -907,8 +907,28 @@ export default function LunarCalendarView({
                 <button
                   key={h}
                   type="button"
-                  onClick={() => setModalOtHours(h)}
-                  className={`px-3 py-1 rounded-xl border text-xs font-bold transition-all active:scale-95 ${active
+                  disabled={savingWorkLog}
+                  onClick={async () => {
+                    const parsed = Number(h);
+                    setModalOtHours(h);
+                    setSavingWorkLog(true);
+                    try {
+                      await onSaveWorkLog({
+                        date: selectedISO,
+                        isDayOff: modalIsDayOff,
+                        otHours: parsed,
+                      });
+                      onNotify?.(
+                        "Đã lưu giờ OT",
+                        `Ngày ${selectedISO.split("-").reverse().join("/")}: ${parsed}h OT`,
+                        "success"
+                      );
+                      setShowEventModal(false);
+                    } finally {
+                      setSavingWorkLog(false);
+                    }
+                  }}
+                  className={`px-3 py-1 rounded-xl border text-xs font-bold transition-all active:scale-95 disabled:opacity-50 ${active
                     ? "app-theme-btn border-transparent text-white shadow-xs"
                     : "app-ot-chip bg-white border-emerald-200 text-emerald-700 hover:bg-emerald-100/70"
                     }`}
