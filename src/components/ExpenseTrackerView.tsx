@@ -573,11 +573,48 @@ export default function ExpenseTrackerView({
   const [note, setNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
+  const LAST_EXPENSE_FUND_KEY = "isimple_last_expense_fund_id";
+  const readLastExpenseFundId = () => {
+    try {
+      return window.localStorage.getItem(LAST_EXPENSE_FUND_KEY) || "";
+    } catch {
+      return "";
+    }
+  };
+  const saveLastExpenseFundId = (fundId: string) => {
+    try {
+      if (fundId) {
+        window.localStorage.setItem(LAST_EXPENSE_FUND_KEY, fundId);
+      } else {
+        window.localStorage.removeItem(LAST_EXPENSE_FUND_KEY);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  useEffect(() => {
+    const cachedFundId = readLastExpenseFundId();
+    if (cachedFundId) {
+      setSelectedFundId(cachedFundId);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (loadingFunds || editingTxId || type !== "expense" || !selectedFundId) return;
+    const found = moneyFunds.find((f) => f.id === selectedFundId);
+    if (!found || found.amount <= 0) {
+      setSelectedFundId("");
+    }
+  }, [loadingFunds, editingTxId, type, selectedFundId, moneyFunds]);
+
   const handleTypeChange = (nextType: TransactionType) => {
     setType(nextType);
     setCategory(nextType === "expense" ? EXPENSE_CATEGORIES[0].name : INCOME_CATEGORIES[0].name);
     if (nextType === "income") {
       setSelectedFundId("");
+    } else if (!editingTxId) {
+      setSelectedFundId(readLastExpenseFundId());
     }
   };
 
@@ -695,7 +732,7 @@ export default function ExpenseTrackerView({
     setAmount("");
     setNote("");
     setDate(todayISO);
-    setSelectedFundId("");
+    setSelectedFundId(type === "expense" ? readLastExpenseFundId() : "");
   };
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -717,7 +754,7 @@ export default function ExpenseTrackerView({
           fundName: useFund ? useFund.name : "",
         });
         setEditingTxId(null);
-        setSelectedFundId("");
+        setSelectedFundId(type === "expense" ? readLastExpenseFundId() : "");
         onNotify?.(
           "Đã cập nhật giao dịch",
           `${type === "income" ? "Thu" : "Chi"} ${formatVND(numericAmount)} • ${category}${note.trim() ? ` (${note.trim()})` : ""}`,
@@ -769,9 +806,20 @@ export default function ExpenseTrackerView({
               note: `${category}${note.trim() ? ` - ${note.trim()}` : ""}`,
             },
           });
-          setSelectedFundId("");
+          if (isIncome) {
+            setSelectedFundId("");
+          } else {
+            saveLastExpenseFundId(nextBalance > 0 ? useFund.id : "");
+            setSelectedFundId(nextBalance > 0 ? useFund.id : "");
+          }
         } else if (useFund) {
-          setSelectedFundId("");
+          if (type === "income") {
+            setSelectedFundId("");
+          } else {
+            saveLastExpenseFundId(useFund.id);
+          }
+        } else if (type === "expense") {
+          saveLastExpenseFundId("");
         }
         onNotify?.(
           type === "income" ? "Đã lưu khoản thu" : "Đã lưu khoản chi",
@@ -1015,7 +1063,13 @@ export default function ExpenseTrackerView({
             <select
               name="sourceFundId"
               value={selectedFundId}
-              onChange={(e) => setSelectedFundId(e.target.value)}
+              onChange={(e) => {
+                const nextId = e.target.value;
+                setSelectedFundId(nextId);
+                if (!editingTxId && type === "expense") {
+                  saveLastExpenseFundId(nextId);
+                }
+              }}
               aria-label={type === "expense" ? "Nguồn tiền chi" : "Thêm vào quỹ"}
               className="app-select !min-h-[42px] !py-2 text-xs sm:text-sm font-medium"
             >

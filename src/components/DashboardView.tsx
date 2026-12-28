@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import { FirecrackerClusterIcon } from "./TetIcons";
-import GreetingWeatherBar, { WeatherBadge } from "./GreetingWeatherBar";
+import GreetingWeatherBar, { TodayWeatherCard, WeatherBadge } from "./GreetingWeatherBar";
 import { convertSolar2Lunar, doesEventOccurOnDate, getWeekdayNameVi } from "@/lib/lunar";
 import { calculateSavingsInterest, formatVND, toISODateString } from "@/lib/format";
 import { CalendarEvent, SavingsAccount, Transaction, WorkLog } from "@/types";
@@ -539,9 +539,7 @@ export default function DashboardView({
             <div className="mt-4 pt-3 border-t border-white/20 space-y-2.5">
               <GreetingWeatherBar displayName={user?.displayName} variant="inline" showWeather={false} />
 
-              {loadingEvents ? (
-                <p className="text-xs text-white/75">Đang tải sự kiện...</p>
-              ) : todayEvents.length === 0 && upcomingEvents.length === 0 ? null : (
+              {loadingEvents || (todayEvents.length === 0 && upcomingEvents.length === 0) ? null : (
                 <div className="space-y-1 max-h-36 overflow-y-auto pr-0.5">
                   {todayEvents.map((ev) => (
                     <div
@@ -629,10 +627,13 @@ export default function DashboardView({
           </div>
         </div>
 
-        {/* Cột phải trên desktop: Biểu đồ đường Thu / Chi theo tháng */}
-        <div
-          className="lg:col-span-2 relative overflow-hidden app-card bg-gradient-to-br from-white via-white to-emerald-50/50 p-3.5 sm:p-5"
-        >
+        {/* Cột phải trên desktop: Biểu đồ thời tiết hôm nay & Biểu đồ đường Thu / Chi */}
+        <div className="lg:col-span-2 space-y-3 sm:space-y-5">
+          <TodayWeatherCard />
+
+          <div
+            className="relative overflow-hidden app-card bg-gradient-to-br from-white via-white to-emerald-50/50 p-3.5 sm:p-5"
+          >
           <div className="pointer-events-none absolute -left-10 -top-10 w-36 h-36 rounded-full bg-teal-400/15" />
           <div className="pointer-events-none absolute right-12 -bottom-10 w-32 h-32 rounded-full bg-rose-400/10" />
           <div className="pointer-events-none absolute right-5 top-12 w-8 h-8 rounded-xl rotate-45 border border-emerald-300/40 bg-emerald-200/20" />
@@ -1026,6 +1027,7 @@ export default function DashboardView({
               </div>
             </div>
           )} */}
+          </div>
         </div>
       </div>
 
