@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Modal from "./Modal";
 import DateInput from "./DateInput";
+import { useAuth } from "@/context/AuthContext";
 import { toISODateString } from "@/lib/format";
 import {
   EVN_REGION_INFO,
@@ -52,6 +53,9 @@ interface PowerOutageModalProps {
 }
 
 export default function PowerOutageModal({ open, onClose }: PowerOutageModalProps) {
+  const { user, getIdToken } = useAuth();
+  const isAdminOrSuper = user?.role === "admin" || user?.role === "super_admin";
+
   const todayISO = useMemo(() => toISODateString(new Date()), []);
   const tomorrowISO = useMemo(() => {
     const d = new Date();
@@ -61,24 +65,28 @@ export default function PowerOutageModal({ open, onClose }: PowerOutageModalProp
 
   const [provinceCode, setProvinceCode] = useState("ninh-binh");
   const [dateISO, setDateISO] = useState(todayISO);
-  const [selectedUnit, setSelectedUnit] = useState("all");
-  const [areaQuery, setAreaQuery] = useState("");
+  const [selectedUnit, setSelectedUnit] = useState("Điện lực Yên Khánh");
+  const [areaQuery, setAreaQuery] = useState("Khánh Hội");
   const [customerCode, setCustomerCode] = useState("");
   const [loading, setLoading] = useState(false);
+  const [savingDefaults, setSavingDefaults] = useState(false);
+  const [defaultStatusMsg, setDefaultStatusMsg] = useState<{ ok: boolean; text: string } | null>(
+    null
+  );
   const [data, setData] = useState<PowerOutageResponse | null>(null);
   const [errorMsg, setErrorMsg] = useState("");
 
   useEffect(() => {
     if (!open) return;
+    setDefaultStatusMsg(null);
     try {
-      const savedProvince = localStorage.getItem(POWER_PROVINCE_KEY);
-      if (savedProvince && findProvinceUnit(savedProvince)) {
-        setProvinceCode(savedProvince);
-      }
-      const savedUnit = localStorage.getItem(POWER_UNIT_KEY);
-      setSelectedUnit(savedUnit || "all");
       const savedAreaQuery = localStorage.getItem(POWER_AREA_QUERY_KEY);
-      setAreaQuery(savedAreaQuery || "");
+      if (savedAreaQuery === null) {
+        setAreaQuery("Khánh Hội");
+        localStorage.setItem(POWER_AREA_QUERY_KEY, "Khánh Hội");
+      } else {
+        setAreaQuery(savedAreaQuery);
+      }
       const savedCode = localStorage.getItem(POWER_CUSTOMER_CODE_KEY);
       setCustomerCode(savedCode || "");
     } catch {
@@ -86,13 +94,63 @@ export default function PowerOutageModal({ open, onClose }: PowerOutageModalProp
     }
   }, [open]);
 
+  const handleSaveGlobalDefaults = async () => {
+    setSavingDefaults(true);
+    setDefaultStatusMsg(null);
+    try {
+      const token = await getIdToken();
+      const res = await fetch("/api/power-outage/defaults", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          provinceCode,
+          selectedUnit,
+          areaQuery,
+          customerCode,
+        }),
+      });
+      const json = (await res.json()) as { ok?: boolean; message?: string; error?: string };
+      if (!res.ok || !json.ok) {
+        setDefaultStatusMsg({ ok: false, text: json.error || "Không thể lưu mặc định." });
+        return;
+      }
+      try {
+        localStorage.setItem(POWER_PROVINCE_KEY, provinceCode);
+        localStorage.setItem(POWER_UNIT_KEY, selectedUnit);
+        if (areaQuery.trim()) localStorage.setItem(POWER_AREA_QUERY_KEY, areaQuery.trim());
+        else localStorage.removeItem(POWER_AREA_QUERY_KEY);
+        if (customerCode.trim()) localStorage.setItem(POWER_CUSTOMER_CODE_KEY, customerCode.trim());
+        else localStorage.removeItem(POWER_CUSTOMER_CODE_KEY);
+      } catch {
+        // ignore storage errors
+      }
+      setDefaultStatusMsg({
+        ok: true,
+        text: json.message || "Đã lưu mặc định cho mọi thiết bị.",
+      });
+    } catch {
+      setDefaultStatusMsg({ ok: false, text: "Lỗi kết nối khi lưu cấu hình." });
+    } finally {
+      setSavingDefaults(false);
+    }
+  };
+
   const fetchOutages = useCallback(
     async (targetProvince: string, targetDate: string, refresh = false) => {
       setLoading(true);
       setErrorMsg("");
       try {
+        const useYenKhanhShortcut =
+          targetProvince === "ninh-binh" &&
+          normalizeVietnamese(selectedUnit).includes("yen khanh");
+        const madviParam = useYenKhanhShortcut
+          ? "&madvi=PNYK00&unitName=" + encodeURIComponent("Điện lực Yên Khánh")
+          : "";
         const res = await fetch(
-          `/api/power-outage?province=${encodeURIComponent(targetProvince)}&date=${encodeURIComponent(targetDate)}${refresh ? "&refresh=1" : ""}`,
+          `/api/power-outage?province=${encodeURIComponent(targetProvince)}&date=${encodeURIComponent(targetDate)}${madviParam}${refresh ? "&refresh=1" : ""}`,
           { cache: "no-store" }
         );
         const json = (await res.json()) as PowerOutageResponse;
@@ -109,7 +167,7 @@ export default function PowerOutageModal({ open, onClose }: PowerOutageModalProp
         setLoading(false);
       }
     },
-    []
+    [selectedUnit]
   );
 
   useEffect(() => {
@@ -182,7 +240,7 @@ export default function PowerOutageModal({ open, onClose }: PowerOutageModalProp
       open={open}
       onClose={onClose}
       size="lg"
-      title="Lịch cắt điện (34 tỉnh/thành mới)"
+      title="Lịch cắt điện — Điện lực Yên Khánh"
       icon="fi-rr-bolt"
       iconClassName="text-amber-600"
       bodyClassName="space-y-3.5"
@@ -199,48 +257,10 @@ export default function PowerOutageModal({ open, onClose }: PowerOutageModalProp
         </button>
       }
     >
-      {/* Bộ chọn tỉnh/thành mới + ngày */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      {/* Ngày tra cứu + lọc xã/phường/tuyến đường */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 sm:items-end gap-3">
         <div className="min-w-0">
-          <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-            Tỉnh / Thành phố mới
-          </label>
-          <select
-            value={provinceCode}
-            onChange={(e) => {
-              const next = e.target.value;
-              setProvinceCode(next);
-              setSelectedUnit("all");
-              try {
-                localStorage.setItem(POWER_PROVINCE_KEY, next);
-                localStorage.setItem(POWER_UNIT_KEY, "all");
-              } catch {
-                // ignore storage errors
-              }
-            }}
-            aria-label="Chọn tỉnh thành phố"
-            className="app-select !min-h-[42px] !py-2 text-xs sm:text-sm font-medium"
-          >
-            {groupedProvinces.map((group) => (
-              <optgroup key={group.region} label={group.label}>
-                {group.items.map((p) => (
-                  <option key={p.code} value={p.code}>
-                    {p.name}
-                    {p.mergedFrom.length > 0 ? ` (${p.mergedFrom.join(" + ")})` : ""}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-          {currentUnit && currentUnit.mergedFrom.length > 0 && (
-            <p className="text-[10px] text-slate-500 mt-1 truncate">
-              Hợp nhất từ: {currentUnit.mergedFrom.join(", ")}
-            </p>
-          )}
-        </div>
-
-        <div className="min-w-0">
-          <div className="min-h-[20px] flex items-center justify-between mb-1.5">
+          <div className="min-h-[22px] flex items-center justify-between mb-1.5">
             <label className="text-xs font-semibold text-slate-600">Ngày tra cứu</label>
             <div className="flex items-center gap-1">
               <button
@@ -269,45 +289,9 @@ export default function PowerOutageModal({ open, onClose }: PowerOutageModalProp
           </div>
           <DateInput value={dateISO} onChange={setDateISO} aria-label="Ngày tra cứu lịch cắt điện" />
         </div>
-      </div>
-
-      {/* Chọn khu vực/điện lực + lọc xã/phường/tuyến đường */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div className="min-w-0">
-          <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-            Khu vực / Điện lực ({unitOptions.length})
-          </label>
-          <select
-            value={selectedUnit}
-            onChange={(e) => {
-              const next = e.target.value;
-              setSelectedUnit(next);
-              try {
-                localStorage.setItem(POWER_UNIT_KEY, next);
-              } catch {
-                // ignore storage errors
-              }
-            }}
-            disabled={unitOptions.length === 0 && selectedUnit === "all"}
-            aria-label="Chọn khu vực điện lực"
-            className="app-select !min-h-[40px] !py-2 text-xs sm:text-sm font-medium disabled:opacity-60"
-          >
-            <option value="all">
-              Tất cả khu vực ({data?.items.length || 0} lịch)
-            </option>
-            {unitOptions.map((unitName) => {
-              const count = (data?.items || []).filter((i) => i.unitName === unitName).length;
-              return (
-                <option key={unitName} value={unitName}>
-                  {unitName} ({count})
-                </option>
-              );
-            })}
-          </select>
-        </div>
 
         <div className="min-w-0">
-          <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+          <label className="min-h-[22px] flex items-center text-xs font-semibold text-slate-600 mb-1.5">
             Tìm xã / phường / tuyến đường
           </label>
           <input
@@ -317,14 +301,13 @@ export default function PowerOutageModal({ open, onClose }: PowerOutageModalProp
               const next = e.target.value;
               setAreaQuery(next);
               try {
-                if (next.trim()) localStorage.setItem(POWER_AREA_QUERY_KEY, next);
-                else localStorage.removeItem(POWER_AREA_QUERY_KEY);
+                localStorage.setItem(POWER_AREA_QUERY_KEY, next);
               } catch {
                 // ignore storage errors
               }
             }}
             placeholder="VD: Khánh Hội, Yên Khánh..."
-            className="app-input !min-h-[40px] !py-2 text-xs sm:text-sm"
+            className="app-input !min-h-[42px] !py-2 text-xs sm:text-sm"
           />
         </div>
       </div>
@@ -355,28 +338,6 @@ export default function PowerOutageModal({ open, onClose }: PowerOutageModalProp
             Tự nhận diện: {EVN_REGION_INFO[detectedRegion].label}
           </p>
         )}
-      </div>
-
-      {/* Thông tin nguồn & trạng thái cache */}
-      <div className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
-        <span className="font-semibold flex items-center gap-1.5">
-          <i className="fi fi-rr-info text-brand-600" />
-          {activeEvnLabel}
-          {data?.cached && (
-            <span className="px-1.5 py-0.5 rounded bg-brand-50 text-brand-700 text-[10px] font-bold">
-              Cache
-            </span>
-          )}
-        </span>
-        <a
-          href={activePortalUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="font-bold text-brand-700 hover:underline flex items-center gap-1"
-        >
-          <span>Mở cổng EVN chính thức</span>
-          <i className="fi fi-rr-arrow-up-right-from-square text-[10px]" />
-        </a>
       </div>
 
       {/* Kết quả tra cứu */}

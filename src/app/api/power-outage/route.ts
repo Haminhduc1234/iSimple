@@ -218,12 +218,14 @@ async function fetchEvnNpcSubUnits(macty: string): Promise<NpcSubUnit[]> {
 
 async function fetchEvnNpcOutages(
   unit: PowerProvinceUnit,
-  dateISO: string
+  dateISO: string,
+  specificMadvi?: string,
+  specificUnitName?: string
 ): Promise<{ available: boolean; items: PowerOutageItem[]; message: string }> {
   const macty = unit.npcCompanyCode;
   const dmy = formatDateDMY(dateISO);
 
-  if (!macty) {
+  if (!macty && !specificMadvi) {
     return {
       available: false,
       items: [],
@@ -232,7 +234,9 @@ async function fetchEvnNpcOutages(
   }
 
   try {
-    const subUnits = await fetchEvnNpcSubUnits(macty);
+    const subUnits: NpcSubUnit[] = specificMadvi
+      ? [{ code: specificMadvi, name: specificUnitName || "Điện lực Yên Khánh" }]
+      : await fetchEvnNpcSubUnits(macty!);
     if (subUnits.length === 0) {
       return {
         available: false,
@@ -301,6 +305,8 @@ async function fetchEvnNpcOutages(
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const provinceCode = (searchParams.get("province") || "ninh-binh").trim().toLowerCase();
+  const specificMadvi = (searchParams.get("madvi") || "").trim().toUpperCase();
+  const specificUnitName = (searchParams.get("unitName") || "").trim();
   const todayISO = new Date().toISOString().slice(0, 10);
   const dateISO = /^\d{4}-\d{2}-\d{2}$/.test(searchParams.get("date") || "")
     ? (searchParams.get("date") as string)
@@ -316,7 +322,9 @@ export async function GET(request: NextRequest) {
   }
 
   const regionInfo = EVN_REGION_INFO[unit.evnRegion];
-  const cacheDocId = `${unit.code}_${dateISO}`;
+  const cacheDocId = specificMadvi
+    ? `${unit.code}_${specificMadvi}_${dateISO}`
+    : `${unit.code}_${dateISO}`;
   const admin = getFirebaseAdmin();
 
   // 1. Kiểm tra cache Firestore (TTL 2 giờ)
@@ -365,7 +373,7 @@ export async function GET(request: NextRequest) {
   // 2. Gọi nguồn EVN tương ứng
   let result: { available: boolean; items: PowerOutageItem[]; message: string };
   if (unit.evnRegion === "EVNNPC") {
-    result = await fetchEvnNpcOutages(unit, dateISO);
+    result = await fetchEvnNpcOutages(unit, dateISO, specificMadvi || undefined, specificUnitName || undefined);
   } else {
     result = {
       available: false,

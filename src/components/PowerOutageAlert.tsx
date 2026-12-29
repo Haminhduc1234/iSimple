@@ -88,40 +88,54 @@ export default function PowerOutageAlert() {
 
   useEffect(() => {
     let active = true;
-    let province = "ninh-binh";
-    let selectedUnit = "all";
-    let areaQuery = "";
 
-    try {
-      const savedProvince = localStorage.getItem(POWER_PROVINCE_KEY);
-      if (savedProvince && findProvinceUnit(savedProvince)) {
-        province = savedProvince;
-      }
-      selectedUnit = localStorage.getItem(POWER_UNIT_KEY) || "all";
-      areaQuery = localStorage.getItem(POWER_AREA_QUERY_KEY) || "";
-    } catch {
-      // ignore storage errors
-    }
+    const loadAlerts = async () => {
+      const province = "ninh-binh";
+      const selectedUnit = "Điện lực Yên Khánh";
+      let areaQuery = "Khánh Hội";
 
-    const q = normalizeVietnamese(areaQuery);
-    const now = new Date();
-
-    const filterUpcoming = (items: PowerOutageItem[]) =>
-      items.filter((item) => {
-        if (selectedUnit !== "all" && item.unitName !== selectedUnit) return false;
-        if (q && !normalizeVietnamese(`${item.area} ${item.unitName} ${item.reason}`).includes(q)) {
-          return false;
+      try {
+        const savedAreaQuery = localStorage.getItem(POWER_AREA_QUERY_KEY);
+        if (savedAreaQuery === null) {
+          localStorage.setItem(POWER_AREA_QUERY_KEY, "Khánh Hội");
+        } else {
+          areaQuery = savedAreaQuery;
         }
-        return isOutageStillUpcoming(item, now, todayISO);
-      });
+      } catch {
+        // ignore storage errors
+      }
 
-    Promise.all(
-      upcomingDates.map((dateISO) =>
-        fetch(`/api/power-outage?province=${encodeURIComponent(province)}&date=${dateISO}`)
-          .then((r) => r.json() as Promise<PowerOutageResponse>)
-          .catch(() => null)
-      )
-    ).then((responses) => {
+      if (!active) return;
+
+      const q = normalizeVietnamese(areaQuery);
+      const now = new Date();
+
+      const filterUpcoming = (items: PowerOutageItem[]) =>
+        items.filter((item) => {
+          if (item.unitName !== selectedUnit) return false;
+          if (q && !normalizeVietnamese(`${item.area} ${item.unitName} ${item.reason}`).includes(q)) {
+            return false;
+          }
+          return isOutageStillUpcoming(item, now, todayISO);
+        });
+
+      const useYenKhanhShortcut =
+        province === "ninh-binh" &&
+        normalizeVietnamese(selectedUnit).includes("yen khanh");
+      const madviParam = useYenKhanhShortcut
+        ? "&madvi=PNYK00&unitName=" + encodeURIComponent("Điện lực Yên Khánh")
+        : "";
+
+      const responses = await Promise.all(
+        upcomingDates.map((dateISO) =>
+          fetch(
+            `/api/power-outage?province=${encodeURIComponent(province)}&date=${dateISO}${madviParam}`
+          )
+            .then((r) => r.json() as Promise<PowerOutageResponse>)
+            .catch(() => null)
+        )
+      );
+
       if (!active) return;
       const seen = new Set<string>();
       const upcomingItems: PowerOutageItem[] = [];
@@ -148,17 +162,16 @@ export default function PowerOutageAlert() {
           a.unitName.localeCompare(b.unitName)
       );
 
-      const unitObj = findProvinceUnit(province);
-      const areaLabel =
-        areaQuery.trim() ||
-        (selectedUnit !== "all" ? selectedUnit : unitObj?.name || "khu vực của bạn");
+      const areaLabel = areaQuery.trim() || selectedUnit;
 
       setAlertInfo({
         count: upcomingItems.length,
         areaLabel,
         firstItem: upcomingItems[0],
       });
-    });
+    };
+
+    void loadAlerts();
 
     return () => {
       active = false;

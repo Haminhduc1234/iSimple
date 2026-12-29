@@ -9,6 +9,7 @@ import ConfirmModal from "@/components/ConfirmModal";
 import LoadingState from "@/components/LoadingState";
 import Modal from "@/components/Modal";
 import OtStackedBar, { OtChartLegend, formatOtTooltip } from "@/components/OtStackedBar";
+import PowerOutageModal from "@/components/PowerOutageModal";
 import SwipeableRow from "@/components/SwipeableRow";
 
 interface LunarCalendarViewProps {
@@ -79,6 +80,7 @@ export default function LunarCalendarView({
 
   // Popup & Input Lương cơ bản (mặc định ẩn dạng ***, chỉ lưu cache trên thiết bị)
   const [showSalaryModal, setShowSalaryModal] = useState(false);
+  const [showPowerModal, setShowPowerModal] = useState(false);
   const otScrollRef = useRef<HTMLDivElement | null>(null);
   const todayOtBarRef = useRef<HTMLButtonElement | null>(null);
   const [monthSlideDir, setMonthSlideDir] = useState<"left" | "right" | null>(null);
@@ -822,6 +824,30 @@ export default function LunarCalendarView({
         )}
       </div>
 
+      {/* Khối tra cứu lịch cắt điện ở cuối màn hình Calendar */}
+      <button
+        type="button"
+        onClick={() => setShowPowerModal(true)}
+        className="w-full text-left relative overflow-hidden app-card bg-gradient-to-br from-white via-white to-amber-50/60 p-4 sm:p-5 hover:shadow-md active:scale-[0.99] transition-all flex items-center justify-between gap-3"
+      >
+        <div className="pointer-events-none absolute -right-8 -top-8 w-28 h-28 rounded-full bg-amber-400/15" />
+        <div className="pointer-events-none absolute -left-8 -bottom-8 w-24 h-24 rounded-full bg-orange-400/10" />
+        <div className="relative z-10 flex items-center gap-3 min-w-0">
+          <span className="w-10 h-10 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center shrink-0">
+            <i className="fi fi-rr-bolt text-lg leading-none" />
+          </span>
+          <div className="min-w-0">
+            <h3 className="font-bold text-slate-900 text-sm sm:text-base truncate">
+              Lịch cắt điện
+            </h3>
+            <p className="text-xs text-slate-500 truncate mt-0.5">
+              Điện lực Yên Khánh · Ninh Bình
+            </p>
+          </div>
+        </div>
+        <i className="relative z-10 fi fi-rr-angle-small-right text-xl text-slate-400 shrink-0" />
+      </button>
+
       {/* Popup tạo & xem sự kiện + chấm công OT khi click vào ngày */}
       <Modal
         open={showEventModal}
@@ -1342,6 +1368,11 @@ export default function LunarCalendarView({
           </div>
         </div>
       </Modal>
+
+      <PowerOutageModal
+        open={showPowerModal}
+        onClose={() => setShowPowerModal(false)}
+      />
 
       <ConfirmModal
         open={Boolean(confirmDeleteEvent)}
