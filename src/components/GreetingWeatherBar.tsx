@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Modal from "./Modal";
+import PowerOutageModal from "./PowerOutageModal";
 
 const WEATHER_CACHE_KEY = "isimple_weather_cache_v3";
 const WEATHER_TTL_MS = 15 * 60 * 1000;
@@ -533,6 +534,7 @@ function ForecastModalContent({ weather }: { weather: WeatherData }) {
 export function TodayWeatherCard() {
   const { weather, loadingWeather } = useWeatherData();
   const [showForecastModal, setShowForecastModal] = useState(false);
+  const [showPowerModal, setShowPowerModal] = useState(false);
 
   if (loadingWeather) {
     return (
@@ -569,13 +571,40 @@ export function TodayWeatherCard() {
         />
 
         <div className="relative z-10 space-y-2">
-          <h3 className="font-bold text-slate-900 text-sm sm:text-base flex items-center gap-2">
-            <i className="fi fi-rr-cloud-sun text-brand-600" />
-            <span>Thời tiết</span>
-          </h3>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-bold text-slate-900 text-sm sm:text-base flex items-center gap-2">
+              <i className="fi fi-rr-cloud-sun text-brand-600" />
+              <span>Thời tiết</span>
+            </h3>
+            <span
+              role="button"
+              tabIndex={0}
+              onClick={(e) => {
+                e.stopPropagation();
+                setShowPowerModal(true);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setShowPowerModal(true);
+                }
+              }}
+              className="px-2.5 py-1 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-700 text-[11px] font-bold flex items-center gap-1 active:scale-95 transition-all"
+              title="Tra cứu lịch cắt điện theo 34 tỉnh/thành mới"
+            >
+              <i className="fi fi-rr-bolt text-[11px]" />
+              <span>Cắt điện</span>
+            </span>
+          </div>
           <TodayWeatherChart weather={weather} minimal />
         </div>
       </button>
+
+      <PowerOutageModal
+        open={showPowerModal}
+        onClose={() => setShowPowerModal(false)}
+      />
 
       {showForecastModal && (
         <Modal

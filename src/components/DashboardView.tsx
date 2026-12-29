@@ -5,6 +5,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import { FirecrackerClusterIcon } from "./TetIcons";
 import GreetingWeatherBar, { TodayWeatherCard, WeatherBadge } from "./GreetingWeatherBar";
+import PowerOutageAlert from "./PowerOutageAlert";
 import { convertSolar2Lunar, doesEventOccurOnDate, getWeekdayNameVi } from "@/lib/lunar";
 import { calculateSavingsInterest, formatVND, toISODateString } from "@/lib/format";
 import { CalendarEvent, SavingsAccount, Transaction, WorkLog } from "@/types";
@@ -497,6 +498,8 @@ export default function DashboardView({
 
   return (
     <div className="space-y-3 sm:space-y-5">
+      <PowerOutageAlert />
+
       {/* Lịch Âm / Dương (không năm) & Biểu đồ tăng trưởng Thu / Chi */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 sm:gap-5">
         {/* Card Lịch Âm / Dương kèm danh sách sự kiện hôm nay & sắp tới */}
