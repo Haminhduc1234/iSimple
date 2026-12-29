@@ -2,12 +2,8 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { toISODateString } from "@/lib/format";
-import { findProvinceUnit, normalizeVietnamese } from "@/lib/vietnam-power-units";
-import PowerOutageModal, {
-  POWER_AREA_QUERY_KEY,
-  POWER_PROVINCE_KEY,
-  POWER_UNIT_KEY,
-} from "./PowerOutageModal";
+import { normalizeVietnamese } from "@/lib/vietnam-power-units";
+import PowerOutageModal, { POWER_AREA_QUERY_KEY } from "./PowerOutageModal";
 
 interface PowerOutageItem {
   id: string;
@@ -26,33 +22,7 @@ interface PowerOutageResponse {
   items: PowerOutageItem[];
 }
 
-function parseOutageDateTime(dateISO: string, timeRaw: string): Date | null {
-  const trimmed = timeRaw.trim();
-  if (!trimmed) return null;
-
-  // Hỗ trợ dạng đầy đủ "YYYY-MM-DD HH:mm(:ss)" nếu có
-  const fullMatch = trimmed.match(/(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})/);
-  if (fullMatch) {
-    return new Date(
-      Number(fullMatch[1]),
-      Number(fullMatch[2]) - 1,
-      Number(fullMatch[3]),
-      Number(fullMatch[4]),
-      Number(fullMatch[5]),
-      0,
-      0
-    );
-  }
-
-  // Hỗ trợ "HH:mm" hoặc "HH:mm:ss" hoặc "HHhMM"
-  const [y, m, d] = dateISO.split("-").map(Number);
-  if (!y || !m || !d) return null;
-  const match = trimmed.match(/(\d{1,2})[:hH](\d{2})/);
-  if (!match) return null;
-  return new Date(y, m - 1, d, Number(match[1]), Number(match[2]), 0, 0);
-}
-
-function isOutageStillUpcoming(item: PowerOutageItem, _now: Date, todayISO: string): boolean {
+function isOutageStillUpcoming(item: PowerOutageItem, todayISO: string): boolean {
   // Giữ lại toàn bộ lịch của ngày hôm nay và các ngày sắp tới (kể cả lịch đã qua giờ trong hôm nay)
   return item.date >= todayISO;
 }
@@ -65,10 +35,11 @@ function formatDayLabel(dateISO: string, todayISO: string, tomorrowISO: string):
 
 export default function PowerOutageAlert() {
   const [modalOpen, setModalOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [alertInfo, setAlertInfo] = useState<{
     count: number;
     areaLabel: string;
-    firstItem: PowerOutageItem;
+    items: PowerOutageItem[];
   } | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
 
@@ -108,7 +79,6 @@ export default function PowerOutageAlert() {
       if (!active) return;
 
       const q = normalizeVietnamese(areaQuery);
-      const now = new Date();
 
       const filterUpcoming = (items: PowerOutageItem[]) =>
         items.filter((item) => {
@@ -116,15 +86,10 @@ export default function PowerOutageAlert() {
           if (q && !normalizeVietnamese(`${item.area} ${item.unitName} ${item.reason}`).includes(q)) {
             return false;
           }
-          return isOutageStillUpcoming(item, now, todayISO);
+          return isOutageStillUpcoming(item, todayISO);
         });
 
-      const useYenKhanhShortcut =
-        province === "ninh-binh" &&
-        normalizeVietnamese(selectedUnit).includes("yen khanh");
-      const madviParam = useYenKhanhShortcut
-        ? "&madvi=PNYK00&unitName=" + encodeURIComponent("Điện lực Yên Khánh")
-        : "";
+      const madviParam = "&madvi=PNYK00&unitName=" + encodeURIComponent("Điện lực Yên Khánh");
 
       const responses = await Promise.all(
         upcomingDates.map((dateISO) =>
@@ -167,7 +132,7 @@ export default function PowerOutageAlert() {
       setAlertInfo({
         count: upcomingItems.length,
         areaLabel,
-        firstItem: upcomingItems[0],
+        items: upcomingItems,
       });
     };
 
@@ -181,24 +146,60 @@ export default function PowerOutageAlert() {
   return (
     <>
       {alertInfo && (
-        <button
-          type="button"
-          onClick={() => setModalOpen(true)}
-          className="w-full text-left px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-2xl bg-gradient-to-r from-amber-50 via-orange-50/90 to-amber-50 border border-amber-200/90 hover:border-amber-300 shadow-xs active:scale-[0.99] transition-all flex items-center justify-between gap-2.5"
-        >
-          <div className="min-w-0 flex-1">
-            <p className="text-xs sm:text-sm font-extrabold text-amber-950 truncate leading-snug">
+        <div className="rounded-2xl bg-gradient-to-r from-amber-50 via-orange-50/90 to-amber-50 border border-amber-200/90 shadow-xs overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setExpanded((prev) => !prev)}
+            className="w-full text-left px-3.5 py-2.5 sm:px-4 flex items-center justify-between gap-2.5 hover:bg-amber-100/40 transition-colors"
+            aria-expanded={expanded}
+          >
+            <p className="text-xs sm:text-sm font-extrabold text-amber-950 truncate">
               Cắt điện: {alertInfo.count} lịch ({alertInfo.areaLabel})
             </p>
-            <p className="text-[11px] text-amber-800/90 truncate mt-0.5 tabular-nums">
-              {formatDayLabel(alertInfo.firstItem.date, todayISO, tomorrowISO)}
-              {alertInfo.firstItem.startTime
-                ? ` · ${alertInfo.firstItem.startTime}${alertInfo.firstItem.endTime ? `–${alertInfo.firstItem.endTime}` : ""}`
-                : ""}
-            </p>
-          </div>
-          <i className="fi fi-rr-angle-small-right text-lg text-amber-700 shrink-0" />
-        </button>
+            <i
+              className={`fi fi-rr-angle-small-down text-lg text-amber-700 shrink-0 transition-transform duration-200 ${
+                expanded ? "rotate-180" : ""
+              }`}
+            />
+          </button>
+
+          {expanded && (
+            <div className="px-3.5 pb-3 sm:px-4 pt-2 border-t border-amber-200/70 space-y-2">
+              <div className="space-y-1.5 max-h-56 overflow-y-auto pr-0.5">
+                {alertInfo.items.map((item) => (
+                  <div
+                    key={`${item.id}-${item.date}-${item.startTime}`}
+                    className="p-2.5 rounded-xl bg-white/80 space-y-1"
+                  >
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="font-bold text-amber-800 tabular-nums">
+                        {formatDayLabel(item.date, todayISO, tomorrowISO)}
+                        {item.startTime
+                          ? ` · ${item.startTime}${item.endTime ? `–${item.endTime}` : ""}`
+                          : ""}
+                      </span>
+                      <span className="text-slate-500 truncate">{item.unitName}</span>
+                    </div>
+                    <p className="text-xs font-semibold text-slate-800 leading-snug">
+                      {item.area}
+                    </p>
+                    {item.reason && (
+                      <p className="text-[11px] text-slate-500 leading-snug">{item.reason}</p>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setModalOpen(true)}
+                className="w-full py-1.5 rounded-xl bg-amber-100/80 hover:bg-amber-200/80 text-amber-900 text-xs font-bold transition-colors"
+              >
+                Mở tra cứu chi tiết
+              </button>
+            </div>
+          )}
+        </div>
       )}
 
       <PowerOutageModal
