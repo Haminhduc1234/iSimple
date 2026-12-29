@@ -1236,7 +1236,7 @@ export default function ExpenseTrackerView({
         bodyClassName="!p-0"
         customHeader={
           <div className="flex items-center gap-2 min-w-0">
-            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+            <div className="app-notif-bell w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
               <i className="fi fi-rr-time-past text-sm sm:text-base" />
             </div>
             <h3 className="font-bold text-slate-900 text-sm sm:text-lg truncate">
@@ -1299,8 +1299,15 @@ export default function ExpenseTrackerView({
           <div className="bg-white pb-2.5">
             {groupedByDate.map(([dateStr, items]) => (
               <div key={dateStr}>
-                <div className="px-3 py-1 sm:px-4 text-[10px] font-bold text-slate-500">
-                  Ngày {dateStr.split("-").reverse().join("/")}
+                <div className="px-3 py-1 sm:px-4 text-[10px] font-bold text-slate-500 flex items-center gap-1">
+                  <i className="fi fi-rr-calendar text-[10px] leading-none" />
+                  <span>
+                    {dateStr === todayISO
+                      ? "Hôm nay"
+                      : dateStr === yesterdayISO
+                        ? "Hôm qua"
+                        : dateStr.split("-").reverse().join("/")}
+                  </span>
                 </div>
                 <div className="px-2.5 sm:px-4 space-y-1.5">
                   {items.map((tx) => (
@@ -1333,9 +1340,20 @@ export default function ExpenseTrackerView({
                               </span>
                             )}
                             {(tx.createdByName || tx.updatedByName) && (
-                              <span className="text-slate-400">
-                                {tx.createdByName ? `Tạo: ${tx.createdByName}` : ""}
-                                {tx.updatedByName ? ` · Sửa: ${tx.updatedByName}` : ""}
+                              <span className="text-slate-400 inline-flex items-center gap-1 flex-wrap">
+                                {tx.createdByName && (
+                                  <span className="inline-flex items-center gap-0.5">
+                                    <i className="fi fi-rr-user text-[9px] leading-none" />
+                                    <span>{tx.createdByName}</span>
+                                  </span>
+                                )}
+                                {tx.updatedByName && (
+                                  <span className="inline-flex items-center gap-0.5">
+                                    {tx.createdByName && <span>·</span>}
+                                    <i className="fi fi-rr-pencil text-[9px] leading-none" />
+                                    <span>{tx.updatedByName}</span>
+                                  </span>
+                                )}
                               </span>
                             )}
                           </div>
